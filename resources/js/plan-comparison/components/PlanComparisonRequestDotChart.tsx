@@ -37,7 +37,7 @@ export function createRequestDotChartDefinition(
         if (point.credit > maxCredit) maxCredit = point.credit;
     }
     const safeMaxCredit = maxCredit > 0 ? maxCredit : 1;
-    const maxRadius = Math.max(4, Math.min(18, Math.sqrt(safeMaxCredit) * 1.65));
+    const maxRadius = Math.max(4, Math.min(12.5, Math.sqrt(safeMaxCredit) * 1.25));
 
     return defineChart({
         keyboard: true,
@@ -67,7 +67,10 @@ export function createRequestDotChartDefinition(
                     scale: logScale,
                     grid: true,
                     axis: {
+                        line: false,
                         ticks: {
+                            size: 0,
+                            padding: 8,
                             values: computeLogTickValues(niceDomain, width < 480 ? 4 : 6),
                             format: (value: number) => Number(value).toLocaleString('en-US'),
                         },

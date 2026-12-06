@@ -167,7 +167,8 @@ export function computeBarChartHeight(rowCount: number, planCount: number): numb
 }
 
 export function computeDotChartHeight(rowCount: number, planCount = 1): number {
-    return computeChartHeight(rowCount, planCount, 32);
+    const rowHeight = Math.max(36, Math.max(1, planCount) * 16 + 10);
+    return computeChartHeight(rowCount, planCount, rowHeight);
 }
 
 export function formatCompactRequests(value: number | null | undefined): string | null {
