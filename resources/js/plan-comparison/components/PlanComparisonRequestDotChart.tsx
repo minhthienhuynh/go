@@ -37,7 +37,7 @@ export function createRequestDotChartDefinition(
         if (point.credit > maxCredit) maxCredit = point.credit;
     }
     const safeMaxCredit = maxCredit > 0 ? maxCredit : 1;
-    const maxRadius = Math.max(4, Math.min(12.5, Math.sqrt(safeMaxCredit) * 1.25));
+    const maxRadius = Math.max(4, Math.min(11, Math.sqrt(safeMaxCredit) * 1.15));
 
     return defineChart({
         keyboard: true,
@@ -57,9 +57,10 @@ export function createRequestDotChartDefinition(
                     rScale: {
                         scale: () => scaleSqrt().domain([0, safeMaxCredit]).range([3, maxRadius]),
                     },
-                    fillOpacity: 0.82,
-                    stroke: 'Canvas',
-                    strokeWidth: 1,
+                    fillOpacity: 0.78,
+                    stroke: 'currentColor',
+                    strokeOpacity: 0.28,
+                    strokeWidth: 0.75,
                 }),
             ],
             scales: {
