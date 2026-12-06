@@ -89,7 +89,7 @@ export function createCreditBarChartDefinition(
     const labelById = buildLabelMap(rows);
     const yDomain = rows.map((row) => row.model.id);
     const planDomain = plans.map((plan) => plan.label);
-    const groupScale = scaleBand<string>().domain(planDomain).paddingInner(0.12);
+    const groupScale = scaleBand<string>().domain(planDomain).paddingInner(0.1).paddingOuter(0);
     const cfg = buildMetricConfig(rows, plans, metric);
     const barRows: CreditBarDatum[] = cfg.data;
 
@@ -108,8 +108,7 @@ export function createCreditBarChartDefinition(
                     y: 'modelId',
                     color: 'planLabel',
                     layout: group({ scale: groupScale }),
-                    inset: 1,
-                    radius: 3,
+                    radius: 4,
                 }),
                 createBarTipLabelMark(barRows, {
                     id: cfg.labelMarkId,
@@ -123,11 +122,16 @@ export function createCreditBarChartDefinition(
                     scale: cfg.xScale(width),
                     grid: true,
                     axis: {
-                        ticks: cfg.ticks(width),
+                        line: false,
+                        ticks: {
+                            size: 0,
+                            padding: 8,
+                            ...cfg.ticks(width),
+                        },
                     },
                 },
                 y: {
-                    scale: () => scaleBand<string>().domain(yDomain).paddingInner(0.18).paddingOuter(0.08),
+                    scale: () => scaleBand<string>().domain(yDomain).paddingInner(0.24).paddingOuter(0.12),
                     axis: buildModelYAxis(labelById),
                 },
             },

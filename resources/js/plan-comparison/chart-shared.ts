@@ -100,7 +100,10 @@ export function buildRequestDotData(
 
 export function buildModelYAxis(labelById: ReadonlyMap<string, string>) {
     return {
+        line: false,
         ticks: {
+            size: 0,
+            padding: 8,
             format: (id: string) => labelById.get(id) ?? id,
         },
     };
@@ -159,7 +162,7 @@ function computeChartHeight(rowCount: number, planCount: number, rowHeight: numb
 }
 
 export function computeBarChartHeight(rowCount: number, planCount: number): number {
-    const bandHeight = Math.max(24, Math.max(1, planCount) * 11 + 6);
+    const bandHeight = Math.max(28, Math.max(1, planCount) * 16 + 10);
     return computeChartHeight(rowCount, planCount, bandHeight);
 }
 
@@ -211,7 +214,8 @@ export function createBarTipLabelMark<TDatum extends { key: string; modelId: str
                     ? scaleBand<string>()
                           .domain([...options.planDomain])
                           .range([0, totalBandwidth])
-                          .paddingInner(0.12)
+                          .paddingInner(0.1)
+                          .paddingOuter(0)
                     : null;
 
             const nodes: SceneLabel[] = [];
