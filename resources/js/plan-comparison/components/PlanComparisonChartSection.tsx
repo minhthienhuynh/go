@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { RendererChart } from '@tanstack/charts/react/tooltip';
 import type { ChartTooltipBodyRenderContext } from '@tanstack/charts/react/tooltip';
 import type { ChartValue, DomChartDefinition } from '@tanstack/charts';
@@ -89,6 +90,7 @@ interface PlanComparisonChartSectionProps<
     definition: DomChartDefinition<TDatum, TXValue, TYValue>;
     height: number;
     ariaLabel: string;
+    headerAction?: ReactNode;
     footerNote?: string;
 }
 
@@ -104,15 +106,19 @@ export function PlanComparisonChartSection<
     definition,
     height,
     ariaLabel,
+    headerAction,
     footerNote,
 }: PlanComparisonChartSectionProps<TDatum, TXValue, TYValue>) {
     const renderer = useMemo(() => createChartMotionRenderer(), []);
 
     return (
         <section className="rounded-xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-zinc-800">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-50">{title}</h2>
-                <p className="text-xs text-slate-500 dark:text-zinc-400">{description}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-zinc-800">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-50">{title}</h2>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">{description}</p>
+                </div>
+                {headerAction}
             </div>
 
             <div className="px-2 py-2 sm:px-3">

@@ -1,6 +1,13 @@
-import { colorLegend, colorLegendItems } from '@tanstack/charts';
-import type { ChartPoint, ChartTooltipContent, ChartTooltipContentContext, ChartTooltipRow } from '@tanstack/charts';
+import { colorLegend, colorLegendItems, createMark } from '@tanstack/charts';
+import type {
+    ChartPoint,
+    ChartTooltipContent,
+    ChartTooltipContentContext,
+    ChartTooltipRow,
+    SceneLabel,
+} from '@tanstack/charts';
 import { motion } from '@tanstack/charts/motion';
+import { scaleBand } from '@tanstack/charts/scales/band';
 import { tooltip } from '@tanstack/charts/tooltip';
 import { portal } from '@tanstack/charts/tooltip/portal';
 import { fundingWithPlans, modelInfoFields } from './model-info';
@@ -158,6 +165,93 @@ export function computeBarChartHeight(rowCount: number, planCount: number): numb
 
 export function computeDotChartHeight(rowCount: number, planCount = 1): number {
     return computeChartHeight(rowCount, planCount, 32);
+}
+
+export function formatCompactRequests(value: number | null | undefined): string | null {
+    if (value == null || !Number.isFinite(value) || value <= 0) return null;
+    if (value >= 1_000_000) {
+        const m = value / 1_000_000;
+        return `${Number.isInteger(m) ? m : m.toFixed(1).replace(/\.0$/, '')}M req`;
+    }
+    if (value >= 1_000) {
+        const k = value / 1_000;
+        return `${k >= 10 || Number.isInteger(k) ? Math.round(k) : k.toFixed(1).replace(/\.0$/, '')}K req`;
+    }
+    return `${Math.round(value)} req`;
+}
+
+/** Draws non-interactive tip labels beside grouped horizontal bars on their matching plan sub-bands. */
+export function createBarTipLabelMark<TDatum extends { key: string; modelId: string; planLabel?: string }>(
+    source: readonly TDatum[],
+    options: {
+        id: string;
+        x: (datum: TDatum) => number;
+        text: (datum: TDatum) => string | null;
+        planDomain?: readonly string[];
+        dx?: number;
+        fontSize?: number;
+    },
+) {
+    const dx = options.dx ?? 6;
+    const fontSize = options.fontSize ?? 10;
+    return createMark<TDatum, number, string>(() => ({
+        id: options.id,
+        channels: {
+            x: { scale: 'x', values: source.map(options.x).filter(Number.isFinite) },
+            y: { scale: 'y', values: source.map((d) => d.modelId) },
+        },
+        render: ({ scales, theme }) => {
+            const resolvedX = scales.x;
+            const resolvedY = scales.y;
+            if (!resolvedX || !resolvedY) return { nodes: [] };
+
+            const totalBandwidth = resolvedY.bandwidth || 0;
+            const subBand =
+                totalBandwidth > 0 && options.planDomain && options.planDomain.length > 0
+                    ? scaleBand<string>()
+                          .domain([...options.planDomain])
+                          .range([0, totalBandwidth])
+                          .paddingInner(0.12)
+                    : null;
+
+            const nodes: SceneLabel[] = [];
+            for (const datum of source) {
+                const label = options.text(datum);
+                if (!label) continue;
+                const x = resolvedX.map(options.x(datum));
+                const yCenter = resolvedY.map(datum.modelId);
+                if (!Number.isFinite(x) || !Number.isFinite(yCenter)) continue;
+
+                const subOffset =
+                    subBand && datum.planLabel ? (subBand(datum.planLabel) ?? 0) + subBand.bandwidth() / 2 : 0;
+                const y = subBand ? yCenter - totalBandwidth / 2 + subOffset : yCenter;
+
+                nodes.push({
+                    kind: 'label',
+                    key: `${options.id}:${datum.key}`,
+                    x: x + dx,
+                    y,
+                    text: label,
+                    anchor: 'start',
+                    baseline: 'middle',
+                    fontSize,
+                    style: { fill: theme.muted || theme.foreground },
+                });
+            }
+
+            return {
+                nodes: [
+                    {
+                        kind: 'group',
+                        key: options.id,
+                        className: 'ts-chart__bar-labels',
+                        ariaHidden: true,
+                        children: nodes,
+                    },
+                ],
+            };
+        },
+    }));
 }
 
 export function buildModelTooltipConfig<TDatum extends { planId: string; row: EnrichedModelRow }>(

@@ -302,6 +302,7 @@ export default function Index(initialProps: PageProps) {
                         <PlanComparisonCreditBarChart
                             rows={creditRows}
                             skipped={normalized.skippedModelNames}
+                            noRequest={normalized.noRequestModelNames}
                             plans={normalized.selectedPlans}
                         />
 

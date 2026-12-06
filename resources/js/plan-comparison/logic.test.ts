@@ -14,6 +14,7 @@ import {
     computeBarChartHeight,
     computeDotChartHeight,
     computeSafeLogDomain,
+    formatCompactRequests,
 } from './chart-shared';
 import { formatUsd } from './format-usd';
 import { fundingWithPlans, modelInfoFields } from './model-info';
@@ -585,6 +586,78 @@ describe('createCreditBarChartDefinition', () => {
         const glmPoints = scene.points.filter((p) => p.yValue === 'glm-5.2' || p.yValue === 'glm-5.2-alt');
         expect(glmPoints).toHaveLength(2);
         expect(glmPoints[0]!.y).not.toBe(glmPoints[1]!.y);
+    });
+
+    it('switches Chart 1 between Credit ($) and Requests/mo (log) with matching tip labels and separate plan lanes', () => {
+        expect(formatCompactRequests(600)).toBe('600 req');
+        expect(formatCompactRequests(2400)).toBe('2.4K req');
+        expect(formatCompactRequests(15000)).toBe('15K req');
+        expect(formatCompactRequests(0)).toBeNull();
+
+        const db = sampleDatabase();
+        db.plans.push({
+            id: 'oc-go-plus',
+            provider_id: 'opencode',
+            name: 'OpenCode Go Plus',
+            monthly_price_usd: 40,
+            monthly_credit_usd: 240,
+            has_api_access: true,
+            limit_5h_usd: 48,
+            limit_weekly_usd: 120,
+            limit_monthly_usd: 240,
+        });
+        db.plan_models.push({
+            plan_id: 'oc-go-plus',
+            model_id: 'glm-5.2',
+            monthly_credits_usd: 40,
+            est_per_month: 600,
+        });
+
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const runtime = createChartRuntime();
+
+        const collectLabels = (nodes: readonly SceneNode[]): string[] => {
+            const out: string[] = [];
+            for (const node of nodes) {
+                if (node.kind === 'group') out.push(...collectLabels(node.children));
+                else if (node.kind === 'label' && node.key.includes('bar-labels:')) out.push(node.text);
+            }
+            return out;
+        };
+
+        const creditScene = runtime.render(
+            createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans, 'credit'),
+            { width: 720, height: 320 },
+        );
+        expect(collectLabels(creditScene.nodes)).toEqual(['$10', '$40', '$200', '$60']);
+
+        const reqDef = createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans, 'requests');
+        const reqScene = runtime.render(reqDef, { width: 720, height: 320 });
+        expect(reqScene.points).toHaveLength(3);
+        expect(collectLabels(reqScene.nodes)).toEqual(['600 req', '600 req', '3K req']);
+
+        const goBar = reqScene.points.find((p) => (p.datum as { key?: string }).key === 'glm-5.2:oc-go')!;
+        const plusBar = reqScene.points.find((p) => (p.datum as { key?: string }).key === 'glm-5.2:oc-go-plus')!;
+        expect(Math.abs(plusBar.y - goBar.y)).toBeGreaterThan(2);
+
+        type RectNode = Extract<SceneNode, { kind: 'rect' }>;
+        const rects: RectNode[] = [];
+        const walkRects = (nodes: readonly SceneNode[]) => {
+            for (const node of nodes) {
+                if (node.kind === 'group') walkRects(node.children);
+                else if (node.kind === 'rect' && node.interaction?.point) rects.push(node);
+            }
+        };
+        walkRects(reqScene.nodes);
+        expect(rects).toHaveLength(3);
+        for (const rect of rects) {
+            expect(rect.width).toBeGreaterThan(2);
+        }
     });
 });
 
