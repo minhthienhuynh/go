@@ -42,12 +42,12 @@ function buildMetricConfig(
         const [niceMin, niceMax] = rawLog.domain() as [number, number];
         const ratio = Math.max(2, niceMax / niceMin);
         const barBase = niceMin / Math.pow(ratio, 0.08);
-        const paddedMax = niceMax * Math.pow(ratio, 0.18);
         return {
             markId: 'request-bars',
             labelMarkId: 'request-bar-labels',
             data,
-            xScale: scaleLog().domain([barBase, paddedMax]),
+            xScale: (width: number) =>
+                scaleLog().domain([barBase, niceMax * Math.pow(ratio, width < 480 ? 0.28 : 0.18)]),
             x1: () => barBase,
             valueOf: (datum: CreditBarDatum) => datum.row.funding[datum.planId]?.request ?? 0,
             tipText: (datum: CreditBarDatum) => formatCompactRequests(datum.row.funding[datum.planId]?.request),
@@ -67,9 +67,10 @@ function buildMetricConfig(
         markId: 'credit-bars',
         labelMarkId: 'credit-bar-labels',
         data,
-        xScale: scaleLinear()
-            .domain([0, maxCredit > 0 ? Math.ceil(maxCredit * 1.25) : 10])
-            .nice(),
+        xScale: (width: number) =>
+            scaleLinear()
+                .domain([0, maxCredit > 0 ? Math.ceil(maxCredit * (width < 480 ? 1.32 : 1.25)) : 10])
+                .nice(),
         x1: undefined,
         valueOf: (datum: CreditBarDatum) => datum.credit,
         tipText: (datum: CreditBarDatum) => formatUsd(datum.credit),
@@ -119,7 +120,7 @@ export function createCreditBarChartDefinition(
             ],
             scales: {
                 x: {
-                    scale: cfg.xScale,
+                    scale: cfg.xScale(width),
                     grid: true,
                     axis: {
                         ticks: cfg.ticks(width),
