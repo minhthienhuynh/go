@@ -1,0 +1,100 @@
+# `plancomparison` — Independent Plan Comparison Package
+
+`plancomparison` is a [Laravel for Go](https://go.laravel.com) package (`packages/plan-comparison`) that compares OpenCode Go subscription plans against model API pricing, token estimates, and intelligence benchmarks via an Inertia v3 + React + TypeScript + TanStack Charts UI (`resources/js/pages/PlanComparison/Index.tsx`).
+
+## Features
+
+- **Framework-free core:** `crawl/` and `store/` separate upstream scraping/enrichment and persistence cleanly.
+- **Upstream sync & enrichment:** Fetches required model/pricing data from OpenCode Go (`https://opencode.ai/inference/go/v1/models`) and optionally enriches from OpenCode Console, Artificial Analysis, and `models.dev`.
+- **Portable schema & snapshot safety:** Ships 6 SQLite/PostgreSQL-compatible migrations (`providers`, `plans`, `models`, `model_pricing`, `plan_model_estimates`, `plan_snapshots`), idempotent seeders (`plancomparison:plans`), and 3-snapshot retention with automatic rollback when an upstream sync yields zero models or fails.
+- **Scheduled & CLI sync:** Registers `plancomparison:sync` and a daily schedule (`Daily()`), plus `GET /plan-comparison` (Inertia `PlanComparison/Index`) and throttled `POST /plan-comparison/refresh`.
+
+## Host Integration
+
+Add the local module replacement in the host `go.mod`:
+
+```go
+require plancomparison v0.0.0
+
+replace plancomparison => ./packages/plan-comparison
+```
+
+Register `postgres.Driver` and `plancomparison.New()` in `bootstrap/app.go`:
+
+```go
+import (
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/db/postgres"
+	"plancomparison"
+)
+
+func Options() laravel.Options {
+	return laravel.Options{
+		Drivers:  []db.Driver{postgres.Driver},
+		Packages: []laravel.Package{plancomparison.New()},
+		// ...
+	}
+}
+```
+
+## Configuration
+
+### Database (`.env`)
+
+Configure PostgreSQL in the host `.env` before running migrations or serving requests:
+
+```dotenv
+DATABASE_URL=postgres://postgres@127.0.0.1:5432/laravel
+```
+
+### Optional `PLAN_COMPARISON_*` Overrides
+
+| Environment Variable | Default | Description |
+| --- | --- | --- |
+| `PLAN_COMPARISON_PATH` | `/plan-comparison` | Base web path (`POST <base>/refresh` is derived from it). |
+| `PLAN_COMPARISON_REFRESH_THROTTLE` | `1m` | Minimum duration (`>= 1ms`) between `POST` refresh requests per bucket. |
+| `PLAN_COMPARISON_SCHEDULE` | `true` | Enables daily scheduled execution of `plancomparison:sync`. |
+| `PLAN_COMPARISON_AUTO_SYNC` | `true` | Automatically triggers an initial sync when `GET` loads with no models in the DB. |
+
+Programmatic overrides are also supported via `plancomparison.New(func(cfg *plancomparison.Config) { ... })`.
+
+## CLI & Routes
+
+Run migrations and sync manually from the host application root:
+
+```bash
+go run . migrate
+go run . plancomparison:sync
+go run . route:list
+```
+
+Registered web routes (using default `PLAN_COMPARISON_PATH`):
+- `GET /plan-comparison` (`plancomparison.index`) — Renders the comparison page with hydrated JSON props.
+- `POST /plan-comparison/refresh` (`plancomparison.refresh`) — Triggers a throttled sync and returns JSON results.
+
+## Testing & Frontend Development
+
+### Go Tests (SQLite Default or PostgreSQL)
+
+Package integration tests default to `sqlite::memory:` when `DATABASE_URL` is unset, and automatically run against PostgreSQL when `DATABASE_URL` is provided:
+
+```bash
+cd packages/plan-comparison
+go vet ./...
+go test -race ./...
+
+# Optional: run package integration tests against PostgreSQL
+DATABASE_URL=postgres://postgres@127.0.0.1:5432/laravel go test -race ./...
+```
+
+### Frontend Tests, Typecheck & Build
+
+Run from the host application root:
+
+```bash
+npm test
+npm run types:check
+npm run check
+npm run build
+```
