@@ -113,12 +113,12 @@ export function PlanComparisonChartSection<
 
     return (
         <section className="rounded-xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-zinc-800">
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                    <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-50">{title}</h2>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400">{description}</p>
+            <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-2.5 sm:min-h-[3.75rem] sm:flex-row sm:items-center sm:justify-between sm:gap-3 dark:border-zinc-800">
+                <div className="min-w-0 space-y-0.5">
+                    <h2 className="text-sm font-semibold leading-5 text-slate-900 dark:text-zinc-50">{title}</h2>
+                    <p className="text-xs leading-4 text-slate-500 dark:text-zinc-400">{description}</p>
                 </div>
-                {headerAction}
+                {headerAction && <div className="shrink-0 self-start sm:self-center">{headerAction}</div>}
             </div>
 
             <div className="px-2 py-2 sm:px-3">

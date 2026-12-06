@@ -42,7 +42,7 @@ function buildMetricConfig(
         const [niceMin, niceMax] = rawLog.domain() as [number, number];
         const ratio = Math.max(2, niceMax / niceMin);
         const barBase = niceMin / Math.pow(ratio, 0.08);
-        const paddedMax = niceMax * Math.pow(ratio, 0.16);
+        const paddedMax = niceMax * Math.pow(ratio, 0.18);
         return {
             markId: 'request-bars',
             labelMarkId: 'request-bar-labels',
@@ -68,7 +68,7 @@ function buildMetricConfig(
         labelMarkId: 'credit-bar-labels',
         data,
         xScale: scaleLinear()
-            .domain([0, maxCredit > 0 ? Math.ceil(maxCredit * 1.2) : 10])
+            .domain([0, maxCredit > 0 ? Math.ceil(maxCredit * 1.25) : 10])
             .nice(),
         x1: undefined,
         valueOf: (datum: CreditBarDatum) => datum.credit,
@@ -170,7 +170,7 @@ export function PlanComparisonCreditBarChart({
                 type="button"
                 aria-pressed={metric === 'credit'}
                 onClick={() => setMetric('credit')}
-                className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition ${
+                className={`cursor-pointer whitespace-nowrap rounded-md px-2.5 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 ${
                     metric === 'credit'
                         ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-900 dark:text-zinc-50'
                         : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
@@ -182,7 +182,7 @@ export function PlanComparisonCreditBarChart({
                 type="button"
                 aria-pressed={metric === 'requests'}
                 onClick={() => setMetric('requests')}
-                className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition ${
+                className={`cursor-pointer whitespace-nowrap rounded-md px-2.5 py-1 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 ${
                     metric === 'requests'
                         ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-900 dark:text-zinc-50'
                         : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
@@ -199,7 +199,7 @@ export function PlanComparisonCreditBarChart({
             description={
                 metric === 'credit' ? 'Credit limit funded per month ($)' : 'Est. requests/mo funded per plan (log)'
             }
-            idPrefix={`pc-credit-bar-${metric}`}
+            idPrefix="pc-credit-bar"
             hasData={hasBars}
             definition={definition}
             height={height}
