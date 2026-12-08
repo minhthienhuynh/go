@@ -1,0 +1,1205 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createChartRuntime } from '@tanstack/charts';
+import type { ChartPoint, ChartTooltipContentContext, SceneNode } from '@tanstack/charts';
+import { resolveChartPointerFocus } from '@tanstack/charts/cursor/host';
+import { focusGroupY } from '@tanstack/charts/focus';
+import { renderModelTooltipBody } from './components/PlanComparisonChartSection';
+import { createCreditBarChartDefinition } from './components/PlanComparisonCreditBarChart';
+import { createRequestDotChartDefinition } from './components/PlanComparisonRequestDotChart';
+import {
+    buildCreditBarData,
+    buildLabelMap,
+    buildModelTooltipConfig,
+    buildModelTooltipContent,
+    buildRequestDotData,
+    computeBarChartHeight,
+    computeDotChartHeight,
+    computeSafeLogDomain,
+    formatCompactRequests,
+} from './chart-shared';
+import { formatUsd } from './format-usd';
+import { fundingWithPlans, modelInfoFields } from './model-info';
+import {
+    DEFAULT_INTEL_THRESHOLD,
+    DEFAULT_OLD_BEFORE,
+    defaultPlanSelection,
+    normalizePlanComparisonDatabase,
+} from './normalize';
+import { fetchedLabel, resolveRefreshOutcome } from './refresh';
+import { resolvePlanMeta } from './plan-colors';
+import { SORT_OPTIONS, sortRows } from './sort';
+import { applyThemeToDocument, persistTheme, readStoredTheme, resolveTheme } from './theme';
+import { PlanComparisonFilterBar, VISIBLE_SORT_ITEMS } from './components/PlanComparisonFilterBar';
+import type { AIModel, DatabasePayload, ModelPricing, SyncResult } from './types';
+
+function sampleDatabase(): DatabasePayload {
+    return {
+        providers: [{ id: 'opencode', name: 'OpenCode Go' }],
+        plans: [
+            {
+                id: 'oc-go',
+                provider_id: 'opencode',
+                name: 'OpenCode Go',
+                monthly_price_usd: 10,
+                monthly_credit_usd: 60,
+                has_api_access: true,
+                limit_5h_usd: 12,
+                limit_weekly_usd: 30,
+                limit_monthly_usd: 60,
+                limit_5h_percent: 20,
+                limit_weekly_percent: 50,
+                limit_monthly_percent: 100,
+            },
+        ],
+        models: [
+            {
+                id: 'glm-5.2',
+                name: 'GLM-5.2',
+                context_window: 200_000,
+                output_limit: 64_000,
+                supports_text: true,
+                supports_vision: false,
+                supports_reasoning: true,
+                intelligence_index: 30,
+                release_date: '2026-09-02',
+            },
+            {
+                id: 'glm-5.10',
+                name: 'GLM-5.10',
+                context_window: 200_000,
+                output_limit: 64_000,
+                supports_text: true,
+                supports_vision: true,
+                supports_reasoning: true,
+                intelligence_index: 23,
+                release_date: '2026-10-01',
+            },
+            {
+                id: 'old-model',
+                name: 'Old Model',
+                supports_text: true,
+                supports_vision: false,
+                supports_reasoning: false,
+                intelligence_index: 40,
+                release_date: '2026-08-31',
+            },
+            {
+                id: 'zero-req',
+                name: 'Zero Req Model',
+                supports_text: true,
+                supports_vision: false,
+                supports_reasoning: false,
+                intelligence_index: 24,
+                release_date: '2026-09-15',
+            },
+            {
+                id: 'unfunded',
+                name: 'Unfunded Model',
+                supports_text: true,
+                supports_vision: false,
+                supports_reasoning: false,
+                intelligence_index: 28,
+                release_date: '2026-09-20',
+            },
+        ],
+        pricing: [
+            {
+                provider_id: 'opencode',
+                model_id: 'glm-5.2',
+                tier: 'peak',
+                peak_schedule: 'Mon-Fri 01:00-04:00 UTC',
+                input: 2.0,
+                output: 6.0,
+                cache_read: 0.4,
+                cache_write: null,
+            },
+            {
+                provider_id: 'opencode',
+                model_id: 'glm-5.2',
+                tier: 'standard',
+                input: 1.0,
+                output: 3.0,
+                cache_read: 0.003,
+                cache_write: 0.5,
+            },
+            {
+                provider_id: 'opencode',
+                model_id: 'glm-5.10',
+                tier: 'standard',
+                input: 0.2,
+                output: 0.8,
+                cache_read: 0.05,
+                cache_write: null,
+            },
+        ],
+        plan_models: [
+            {
+                plan_id: 'oc-go',
+                model_id: 'glm-5.2',
+                monthly_credits_usd: 10,
+                est_per_5h: 100,
+                est_per_week: 300,
+                est_per_month: 600,
+            },
+            {
+                plan_id: 'oc-go',
+                model_id: 'glm-5.10',
+                monthly_credits_usd: 200,
+                est_per_5h: 500,
+                est_per_week: 1500,
+                est_per_month: 3000,
+            },
+            {
+                plan_id: 'oc-go',
+                model_id: 'zero-req',
+                monthly_credits_usd: 60,
+                est_per_5h: 0,
+                est_per_week: 0,
+                est_per_month: 0,
+            },
+        ],
+    };
+}
+
+describe('defaults & formatters', () => {
+    it('uses the spec cutoff defaults', () => {
+        expect(DEFAULT_OLD_BEFORE).toBe('2026-09-02');
+        expect(DEFAULT_INTEL_THRESHOLD).toBe(24);
+    });
+
+    it('formats USD cleanly', () => {
+        expect(formatUsd(10)).toBe('$10');
+        expect(formatUsd(2.5)).toBe('$2.50');
+        expect(formatUsd(1200)).toBe('$1,200');
+    });
+});
+
+describe('normalizePlanComparisonDatabase', () => {
+    it('ANDs the text search after the other filters', () => {
+        const db = sampleDatabase();
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+            searchQuery: 'glm',
+        });
+        // old-model is hidden by the date filter even though it does not match "glm".
+        expect(normalized.creditRows.map((row) => row.model.id)).toEqual(['glm-5.2', 'glm-5.10']);
+
+        const narrowed = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+            searchQuery: 'glm 5.10',
+        });
+        expect(narrowed.creditRows.map((row) => row.model.id)).toEqual(['glm-5.10']);
+    });
+
+    it('returns no rows and empty footers when the search matches nothing', () => {
+        const db = sampleDatabase();
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+            searchQuery: 'zzzz-no-such-model',
+        });
+        expect(normalized.creditRows).toEqual([]);
+        expect(normalized.dotRows).toEqual([]);
+        expect(normalized.skippedModelNames).toEqual([]);
+        expect(normalized.noRequestModelNames).toEqual([]);
+    });
+
+    it('computes plan cards, filters old models, and excludes non-positive est_per_month from dotRows', () => {
+        const db = sampleDatabase();
+        const selection = defaultPlanSelection(db.plans);
+        const normalized = normalizePlanComparisonDatabase(
+            db,
+            {
+                hideOldModels: true,
+                oldBefore: DEFAULT_OLD_BEFORE,
+                hideLowIntel: false,
+                intelThreshold: DEFAULT_INTEL_THRESHOLD,
+            },
+            selection,
+        );
+
+        expect(normalized.planCards).toHaveLength(1);
+        const card = normalized.planCards[0]!;
+        expect(card.limitPercent).toEqual({ '5h': 20, weekly: 50, monthly: 100 });
+        expect(card.creditRange).toEqual({ min: 10, max: 200 });
+        expect(card.modelCount).toBe(3);
+
+        // old-model (2026-08-31) is filtered out; glm-5.2 (2026-09-02) is kept
+        expect(normalized.creditRows.map((r) => r.model.id)).toEqual(['glm-5.2', 'glm-5.10', 'zero-req']);
+        // zero-req has est_per_month === 0, so it must NOT be in dotRows (scaleLog safety)
+        expect(normalized.dotRows.map((r) => r.model.id)).toEqual(['glm-5.2', 'glm-5.10']);
+        expect(normalized.noRequestModelNames).toEqual(['Zero Req Model']);
+        expect(normalized.skippedModelNames).toEqual(['Unfunded Model']);
+    });
+
+    it('derives limitPercent from USD limits when explicit percents are missing', () => {
+        const db = sampleDatabase();
+        db.plans[0] = {
+            id: 'oc-go',
+            provider_id: 'opencode',
+            name: 'OpenCode Go',
+            monthly_price_usd: 10,
+            monthly_credit_usd: 60,
+            has_api_access: true,
+            limit_5h_usd: 12,
+            limit_weekly_usd: 30,
+            limit_monthly_usd: 60,
+        };
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: false,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        expect(normalized.planCards[0]?.limitPercent).toEqual({ '5h': 20, weekly: 50, monthly: 100 });
+    });
+
+    it('filters low-intelligence models when hideLowIntel is enabled', () => {
+        const db = sampleDatabase();
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: true,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        // glm-5.10 has 23 (< 24) so it is hidden; zero-req has 24 (>= 24) so it is kept
+        expect(normalized.creditRows.map((r) => r.model.id)).toEqual(['glm-5.2', 'zero-req']);
+    });
+
+    it('pairs standard and peak pricing from the same provider and computes 3-plan cards cleanly', () => {
+        const db = sampleDatabase();
+        db.providers.push({ id: 'command-code', name: 'Command Code' });
+        db.plans.push(
+            {
+                id: 'cmd-go',
+                provider_id: 'command-code',
+                name: 'Go Plan',
+                monthly_price_usd: 1,
+                monthly_credit_usd: 10,
+                has_api_access: false,
+                limit_5h_usd: 3,
+                limit_weekly_usd: 6,
+                limit_monthly_usd: 10,
+                limit_5h_percent: 30,
+                limit_weekly_percent: 60,
+                limit_monthly_percent: 100,
+            },
+            {
+                id: 'oc-go-plus',
+                provider_id: 'opencode',
+                name: 'OpenCode Go Plus',
+                monthly_price_usd: 40,
+                monthly_credit_usd: 240,
+                has_api_access: true,
+                limit_5h_usd: 48,
+                limit_weekly_usd: 120,
+                limit_monthly_usd: 240,
+                limit_5h_percent: 20,
+                limit_weekly_percent: 50,
+                limit_monthly_percent: 100,
+            },
+        );
+        // Model 'glm-5.10' only had opencode standard in sampleDatabase; insert command-code standard FIRST + peak
+        // so cross-provider naive overwrite would corrupt pairing, plus command-code-only model test on glm-5.2
+        db.pricing = [
+            {
+                provider_id: 'command-code',
+                model_id: 'glm-5.10',
+                tier: 'standard',
+                input: 9.9,
+                output: 19.9,
+                cache_read: 1.0,
+                cache_write: null,
+            },
+            {
+                provider_id: 'command-code',
+                model_id: 'glm-5.10',
+                tier: 'peak',
+                peak_schedule: 'CC Peak',
+                input: 12.0,
+                output: 24.0,
+                cache_read: 1.5,
+                cache_write: null,
+            },
+            {
+                provider_id: 'opencode',
+                model_id: 'glm-5.10',
+                tier: 'standard',
+                input: 0.2,
+                output: 0.8,
+                cache_read: 0.05,
+                cache_write: null,
+            },
+            ...db.pricing.filter((p) => p.model_id !== 'glm-5.10'),
+        ];
+        db.plan_models.push(
+            {
+                plan_id: 'cmd-go',
+                model_id: 'glm-5.2',
+                monthly_credits_usd: 10,
+                est_per_month: 900,
+            },
+            {
+                plan_id: 'cmd-go',
+                model_id: 'glm-5.10',
+                monthly_credits_usd: 6,
+                est_per_month: 2400,
+            },
+            {
+                plan_id: 'oc-go-plus',
+                model_id: 'glm-5.2',
+                monthly_credits_usd: 40,
+                est_per_month: 2400,
+            },
+        );
+
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        expect(normalized.planCards).toHaveLength(3);
+        const cmdCard = normalized.planCards.find((c) => c.id === 'cmd-go');
+        expect(cmdCard?.limitPercent).toEqual({ '5h': 30, weekly: 60, monthly: 100 });
+        expect(cmdCard?.creditRange).toEqual({ min: 6, max: 10 });
+
+        // opencode has standard only for glm-5.10 -> must NOT pair opencode standard with command-code peak!
+        const glm510 = normalized.creditRows.find((r) => r.model.id === 'glm-5.10')!;
+        expect(glm510.pricing?.provider_id).toBe('opencode');
+        expect(glm510.pricing?.input).toBe(0.2);
+        expect(glm510.peakPricing).toBeNull();
+    });
+});
+
+describe('sortRows', () => {
+    it('exposes the 8 spec sort options without speed-desc', () => {
+        expect(Object.keys(SORT_OPTIONS)).toEqual([
+            'newest',
+            'oldest',
+            'name-asc',
+            'name-desc',
+            'context-desc',
+            'intelligence-desc',
+            'cheapest',
+            'priciest',
+        ]);
+    });
+
+    it('sorts all 8 modes, puts nulls last, and reads standard input price', () => {
+        const db = sampleDatabase();
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: false,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const rows = normalized.creditRows; // glm-5.2 (1.0), glm-5.10 (0.2), zero-req (null)
+
+        expect(sortRows(rows, 'newest').map((r) => r.model.id)).toEqual(['glm-5.10', 'zero-req', 'glm-5.2']);
+        expect(sortRows(rows, 'oldest').map((r) => r.model.id)).toEqual(['glm-5.2', 'zero-req', 'glm-5.10']);
+        expect(sortRows(rows, 'name-asc').map((r) => r.model.id)).toEqual(['glm-5.2', 'glm-5.10', 'zero-req']);
+        expect(sortRows(rows, 'name-desc').map((r) => r.model.id)).toEqual(['zero-req', 'glm-5.10', 'glm-5.2']);
+        expect(sortRows(rows, 'context-desc').map((r) => r.model.id)).toEqual(['glm-5.2', 'glm-5.10', 'zero-req']);
+        expect(sortRows(rows, 'intelligence-desc').map((r) => r.model.id)).toEqual(['glm-5.2', 'zero-req', 'glm-5.10']);
+        expect(sortRows(rows, 'cheapest').map((r) => r.model.id)).toEqual(['glm-5.10', 'glm-5.2', 'zero-req']);
+        expect(sortRows(rows, 'priciest').map((r) => r.model.id)).toEqual(['glm-5.2', 'glm-5.10', 'zero-req']);
+    });
+
+    it('hides cheapest and priciest from visible filter bar sort items while preserving sortRows compatibility', () => {
+        expect(typeof PlanComparisonFilterBar).toBe('function');
+        const visibleIds = VISIBLE_SORT_ITEMS.map((item) => item.id);
+        expect(visibleIds).toEqual(['newest', 'oldest', 'name-asc', 'name-desc', 'context-desc', 'intelligence-desc']);
+        expect(visibleIds).not.toContain('cheapest');
+        expect(visibleIds).not.toContain('priciest');
+    });
+});
+
+describe('modelInfoFields', () => {
+    it('omits null fields, preserves 0.003, cleans float noise, and formats peak pricing', () => {
+        const model: AIModel = {
+            id: 'ds-flash',
+            name: 'DeepSeek V4.1 Flash',
+            context_window: 128_000,
+            output_limit: 16_384,
+            supports_text: true,
+            supports_vision: false,
+            supports_reasoning: true,
+            intelligence_index: 3.5999999999999996,
+            release_date: '2026-09-10',
+        };
+        const standard: ModelPricing = {
+            provider_id: 'opencode',
+            model_id: 'ds-flash',
+            tier: 'standard',
+            input: 0.15,
+            output: 0.6,
+            cache_read: 0.003,
+            cache_write: null,
+        };
+        const peak: ModelPricing = {
+            provider_id: 'opencode',
+            model_id: 'ds-flash',
+            tier: 'peak',
+            peak_schedule: 'Mon-Fri 01:00-04:00, 06:00-10:00 UTC',
+            input: 0.3,
+            output: 1.2,
+            cache_read: 0.006,
+            cache_write: null,
+        };
+
+        const fields = modelInfoFields(model, standard, peak);
+        const byLabel = Object.fromEntries(fields.map((f) => [f.label, f.value]));
+
+        expect(fields[0]).toEqual({ label: 'Intelligence', value: '3.6' });
+        expect(byLabel['Context']).toBe('128K');
+        expect(byLabel['Output']).toBe('16.4K');
+        expect(byLabel['Intelligence']).toBe('3.6');
+        expect(byLabel['Input price']).toBe('$0.15/1M tokens');
+        expect(byLabel['Output price']).toBe('$0.6/1M tokens');
+        expect(byLabel['Cache read']).toBe('$0.003/1M tokens');
+        expect(byLabel['Cache write']).toBeUndefined();
+        expect(byLabel['Peak rate']).toBe('$0.3 / $1.2 per 1M tokens');
+        expect(byLabel['Peak hours (UTC)']).toBe('Mon-Fri 01:00-04:00, 06:00-10:00 UTC');
+        expect(byLabel['Caps']).toBe('Text, Reasoning');
+        expect(byLabel['Released']).toBe('Sep 10, 2026');
+    });
+
+    it('omits empty specs cleanly', () => {
+        const bare: AIModel = {
+            id: 'bare',
+            name: 'Bare Model',
+            supports_text: false,
+            supports_vision: false,
+            supports_reasoning: false,
+        };
+        expect(modelInfoFields(bare, null, null)).toEqual([]);
+    });
+});
+
+describe('fundingWithPlans & negative est_per_month', () => {
+    it('excludes negative est_per_month from dotRows and formats funding rows', () => {
+        const db = sampleDatabase();
+        db.plan_models[2]!.est_per_month = -5;
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+
+        expect(normalized.dotRows.map((r) => r.model.id)).toEqual(['glm-5.2', 'glm-5.10']);
+        expect(normalized.noRequestModelNames).toEqual(['Zero Req Model']);
+
+        const glmRow = normalized.creditRows.find((r) => r.model.id === 'glm-5.2')!;
+        const zeroRow = normalized.creditRows.find((r) => r.model.id === 'zero-req')!;
+        expect(fundingWithPlans(glmRow, normalized.selectedPlans)[0]?.value).toBe('$10 · 600 req/mo');
+        expect(fundingWithPlans(zeroRow, normalized.selectedPlans)[0]?.value).toBe('$60 · — req/mo');
+    });
+});
+
+describe('fetchedLabel & resolveRefreshOutcome', () => {
+    it('formats timestamps in en-US UTC (24-hour clock)', () => {
+        expect(fetchedLabel('2026-11-09T07:43:00Z')).toBe('Nov 9, 2026, 07:43 UTC');
+        expect(fetchedLabel('2026-11-09T00:05:00Z')).toBe('Nov 9, 2026, 00:05 UTC');
+        expect(fetchedLabel('not-a-date')).toBe('not-a-date');
+    });
+
+    it('sets an error banner on invalid or missing-database 200 OK payloads while preserving existing data', () => {
+        const current: SyncResult = {
+            database: sampleDatabase(),
+            fetchedAt: '2026-11-09T07:43:00Z',
+            rolledBack: false,
+        };
+
+        const nonJson = resolveRefreshOutcome(200, true, null, null, current);
+        expect(nonJson.nextSyncState).toBeUndefined();
+        expect(nonJson.banner).toEqual({
+            kind: 'error',
+            title: 'Refresh failed',
+            message: 'Unexpected response while refreshing data.',
+        });
+
+        const missingDb = resolveRefreshOutcome(200, true, null, { fetchedAt: '2026-11-10T00:00:00Z' }, current);
+        expect(missingDb.nextSyncState).toBeUndefined();
+        expect(missingDb.banner?.kind).toBe('error');
+    });
+
+    it('handles 429 throttle and 502 error without wiping existing database', () => {
+        const current: SyncResult = {
+            database: sampleDatabase(),
+            fetchedAt: '2026-11-09T07:43:00Z',
+            rolledBack: false,
+        };
+
+        const throttled = resolveRefreshOutcome(429, false, '45', null, current);
+        expect(throttled.nextSyncState).toBeUndefined();
+        expect(throttled.banner?.kind).toBe('warning');
+        expect(throttled.banner?.message).toContain('45s');
+
+        const badGateway = resolveRefreshOutcome(502, false, null, { syncError: 'upstream timeout' }, current);
+        expect(badGateway.nextSyncState).toBeUndefined();
+        expect(badGateway.banner).toEqual({
+            kind: 'error',
+            title: 'Refresh failed',
+            message: 'upstream timeout',
+        });
+    });
+});
+
+describe('chart-shared helpers', () => {
+    it('flattens credit bars and skips null, non-positive, and non-finite credits', () => {
+        const db = sampleDatabase();
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const rows = normalized.creditRows;
+        rows[1]!.funding['oc-go'] = { credit: 0, request: 3000 };
+        rows[2]!.funding['oc-go'] = { credit: Number.NaN, request: null };
+
+        const bars = buildCreditBarData(rows, normalized.selectedPlans);
+        expect(bars.map((b) => b.key)).toEqual(['glm-5.2:oc-go']);
+        expect(bars[0]?.credit).toBe(10);
+        expect(bars[0]?.planLabel).toBe('OpenCode Go');
+        expect(buildCreditBarData([], [])).toEqual([]);
+    });
+
+    it('flattens request dots and skips non-positive or non-finite request or credit values', () => {
+        const db = sampleDatabase();
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const rows = [...normalized.creditRows];
+        rows[1]!.funding['oc-go'] = { credit: 200, request: Number.POSITIVE_INFINITY };
+
+        const dots = buildRequestDotData(rows, normalized.selectedPlans);
+        expect(dots.map((d) => d.key)).toEqual(['glm-5.2:oc-go']);
+        expect(dots[0]?.request).toBe(600);
+        expect(buildRequestDotData([], [])).toEqual([]);
+    });
+
+    it('computes safe log domains for empty, single-value, and multi-value datasets', () => {
+        expect(computeSafeLogDomain([])).toEqual([1, 10]);
+        expect(computeSafeLogDomain([{ request: 600 }])).toEqual([300, 1200]);
+        const [lo, hi] = computeSafeLogDomain([{ request: 120 }, { request: 3000 }]);
+        expect(lo).toBeGreaterThan(0);
+        expect(lo).toBeLessThanOrEqual(120);
+        expect(hi).toBeGreaterThanOrEqual(3000);
+        expect(lo).toBeLessThan(hi);
+    });
+
+    it('builds grouped model tooltip content with active plan highlight, unfunded dashes, and model specs', () => {
+        const db = sampleDatabase();
+        db.plans.push({
+            id: 'cmd-go',
+            provider_id: 'command-code',
+            name: 'Command Code Go',
+            monthly_price_usd: 20,
+            monthly_credit_usd: 50,
+            has_api_access: false,
+            limit_monthly_usd: 50,
+        });
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.2')!;
+        const datum = {
+            key: 'glm-5.2:oc-go',
+            modelId: row.model.id,
+            modelName: row.label,
+            planId: 'oc-go',
+            planLabel: 'OpenCode Go',
+            credit: 10,
+            row,
+        };
+        const primaryPoint = {
+            datum,
+            x: 0,
+            y: 0,
+            xValue: 10,
+            yValue: 'glm-5.2',
+            key: datum.key,
+            group: 'OpenCode Go',
+            groupLabel: 'OpenCode Go',
+            color: 'var(--pc-plan-oc-go)',
+            markId: 'credit-bars',
+            datumIndex: 0,
+        } as unknown as ChartPoint<typeof datum>;
+        const context: ChartTooltipContentContext = {
+            primaryPoint,
+            pinned: false,
+            xLabel: '',
+            yLabel: '',
+            formatX: String,
+            formatY: String,
+        };
+
+        expect(buildModelTooltipContent([], context, normalized.selectedPlans)).toEqual({
+            title: '',
+            rows: [],
+        });
+
+        const content = buildModelTooltipContent([primaryPoint], context, normalized.selectedPlans);
+        expect(content.title).toBe('GLM-5.2');
+        const ocRow = content.rows.find((r) => r.label === 'OpenCode Go');
+        const cmdRow = content.rows.find((r) => r.label === 'Command Code Go');
+        expect(ocRow?.active).toBe(true);
+        expect(ocRow?.value).toBe('$10 · 600 req/mo');
+        expect(cmdRow?.active).toBe(false);
+        expect(cmdRow?.value).toBe('—');
+
+        const labels = content.rows.map((r) => r.label);
+        expect(labels).toContain('Intelligence');
+        expect(labels).toContain('Context');
+        expect(labels).toContain('Output');
+        expect(labels).toContain('Caps');
+        expect(labels).toContain('Released');
+        for (const hiddenPriceLabel of [
+            'Input price',
+            'Output price',
+            'Cache read',
+            'Cache write',
+            'Peak rate',
+            'Peak hours (UTC)',
+        ]) {
+            expect(labels).not.toContain(hiddenPriceLabel);
+        }
+
+        const markup = renderToStaticMarkup(
+            renderModelTooltipBody({
+                content: {
+                    title: 'GLM-5.10',
+                    rows: [
+                        ...content.rows.filter((r) => r.label !== 'Caps'),
+                        { label: 'Caps', value: 'Text, Vision, Reasoning', active: false },
+                    ],
+                },
+                defaultBody: null,
+            } as unknown as Parameters<typeof renderModelTooltipBody>[0]),
+        );
+        expect(markup).toContain('data-cap="text"');
+        expect(markup).toContain('data-cap="vision"');
+        expect(markup).toContain('data-cap="reasoning"');
+        expect(markup).toContain('<svg');
+        expect(markup).not.toContain('Text, Vision, Reasoning');
+    });
+
+    it('builds label maps and monotonic chart heights with a 220px floor', () => {
+        const db = sampleDatabase();
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const labels = buildLabelMap(normalized.creditRows);
+        expect(labels.get('glm-5.2')).toBe('GLM-5.2');
+
+        expect(computeBarChartHeight(0, 0)).toBeGreaterThanOrEqual(220);
+        expect(computeDotChartHeight(0)).toBeGreaterThanOrEqual(220);
+        expect(computeBarChartHeight(12, 3)).toBeGreaterThan(computeBarChartHeight(4, 3));
+        expect(computeBarChartHeight(12, 5)).toBeGreaterThan(computeBarChartHeight(12, 2));
+        expect(computeDotChartHeight(12)).toBeGreaterThan(computeDotChartHeight(4));
+    });
+});
+
+describe('createCreditBarChartDefinition', () => {
+    it('compiles scene with distinct Y coordinates even when two models share the same display name', () => {
+        const db = sampleDatabase();
+        db.models.push({
+            id: 'glm-5.2-alt',
+            name: 'GLM-5.2',
+            supports_text: true,
+            supports_vision: false,
+            supports_reasoning: true,
+            intelligence_index: 30,
+            release_date: '2026-09-02',
+        });
+        db.plan_models.push({
+            plan_id: 'oc-go',
+            model_id: 'glm-5.2-alt',
+            monthly_credits_usd: 25,
+            est_per_month: 800,
+        });
+
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const scene = createChartRuntime().render(
+            createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans),
+            { width: 720, height: 320 },
+        );
+        expect(scene.points).toHaveLength(4);
+        const glmPoints = scene.points.filter((p) => p.yValue === 'glm-5.2' || p.yValue === 'glm-5.2-alt');
+        expect(glmPoints).toHaveLength(2);
+        expect(glmPoints[0]!.y).not.toBe(glmPoints[1]!.y);
+    });
+
+    it('switches Chart 1 between Credit ($) and Requests/mo (log) with matching tip labels and separate plan lanes', () => {
+        expect(formatCompactRequests(600)).toBe('600 req');
+        expect(formatCompactRequests(2400)).toBe('2.4K req');
+        expect(formatCompactRequests(15000)).toBe('15K req');
+        expect(formatCompactRequests(0)).toBeNull();
+
+        const db = sampleDatabase();
+        db.plans.push({
+            id: 'oc-go-plus',
+            provider_id: 'opencode',
+            name: 'OpenCode Go Plus',
+            monthly_price_usd: 40,
+            monthly_credit_usd: 240,
+            has_api_access: true,
+            limit_5h_usd: 48,
+            limit_weekly_usd: 120,
+            limit_monthly_usd: 240,
+        });
+        db.plan_models.push({
+            plan_id: 'oc-go-plus',
+            model_id: 'glm-5.2',
+            monthly_credits_usd: 40,
+            est_per_month: 600,
+        });
+
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const runtime = createChartRuntime();
+
+        const collectLabels = (nodes: readonly SceneNode[]): string[] => {
+            const out: string[] = [];
+            for (const node of nodes) {
+                if (node.kind === 'group') out.push(...collectLabels(node.children));
+                else if (node.kind === 'label' && node.key.includes('bar-labels:')) out.push(node.text);
+            }
+            return out;
+        };
+
+        const creditScene = runtime.render(
+            createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans, 'credit'),
+            { width: 720, height: 320 },
+        );
+        expect(collectLabels(creditScene.nodes)).toEqual(['$10', '$40', '$200', '$60']);
+
+        const reqDef = createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans, 'requests');
+        const reqScene = runtime.render(reqDef, { width: 720, height: 320 });
+        expect(reqScene.points).toHaveLength(3);
+        expect(collectLabels(reqScene.nodes)).toEqual(['600 req', '600 req', '3K req']);
+
+        const goBar = reqScene.points.find((p) => (p.datum as { key?: string }).key === 'glm-5.2:oc-go')!;
+        const plusBar = reqScene.points.find((p) => (p.datum as { key?: string }).key === 'glm-5.2:oc-go-plus')!;
+        expect(Math.abs(plusBar.y - goBar.y)).toBeGreaterThan(2);
+
+        type RectNode = Extract<SceneNode, { kind: 'rect' }>;
+        const rects: RectNode[] = [];
+        const walkRects = (nodes: readonly SceneNode[]) => {
+            for (const node of nodes) {
+                if (node.kind === 'group') walkRects(node.children);
+                else if (node.kind === 'rect' && node.interaction?.point) rects.push(node);
+            }
+        };
+        walkRects(reqScene.nodes);
+        expect(rects).toHaveLength(3);
+        for (const rect of rects) {
+            expect(rect.width).toBeGreaterThan(2);
+        }
+    });
+});
+
+describe('createRequestDotChartDefinition', () => {
+    it('compiles scene with log X scale and handles single-point degenerate log domains cleanly', () => {
+        const db = sampleDatabase();
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const runtime = createChartRuntime();
+
+        const multiScene = runtime.render(
+            createRequestDotChartDefinition(normalized.dotRows, normalized.selectedPlans),
+            { width: 720, height: 320 },
+        );
+        expect(multiScene.points).toHaveLength(2);
+        for (const point of multiScene.points) {
+            expect(Number.isFinite(point.x)).toBe(true);
+            expect(Number.isFinite(point.y)).toBe(true);
+        }
+
+        const singleScene = runtime.render(
+            createRequestDotChartDefinition(normalized.dotRows.slice(0, 1), normalized.selectedPlans),
+            { width: 720, height: 220 },
+        );
+        expect(singleScene.points).toHaveLength(1);
+        expect(Number.isFinite(singleScene.points[0]!.x)).toBe(true);
+        expect(Number.isFinite(singleScene.points[0]!.y)).toBe(true);
+    });
+
+    it('groups all plan dots for a model row under focus: group-y (z: planLabel)', () => {
+        const db = sampleDatabase();
+        db.plans.push({
+            id: 'cmd-go',
+            provider_id: 'command-code',
+            name: 'Command Code Go',
+            monthly_price_usd: 20,
+            monthly_credit_usd: 50,
+            has_api_access: false,
+            limit_monthly_usd: 50,
+        });
+        db.plan_models.push({
+            plan_id: 'cmd-go',
+            model_id: 'glm-5.2',
+            monthly_credits_usd: 50,
+            est_per_month: 2400,
+        });
+
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const scene = createChartRuntime().render(
+            createRequestDotChartDefinition(normalized.dotRows, normalized.selectedPlans),
+            { width: 720, height: 320 },
+        );
+        const glmPrimary = scene.points.find((p) => p.yValue === 'glm-5.2')!;
+        const grouped = focusGroupY.group(scene.points, { point: glmPrimary });
+        expect(grouped).toHaveLength(2);
+    });
+
+    it('preserves readable plot height on 340px mobile with 7 plans and few models', () => {
+        const db = sampleDatabase();
+        db.plans = [
+            {
+                id: 'cmd-go',
+                provider_id: 'cmd',
+                name: 'Command Code Go',
+                monthly_price_usd: 20,
+                monthly_credit_usd: 50,
+                has_api_access: false,
+                limit_monthly_usd: 50,
+            },
+            {
+                id: 'cmd-goat',
+                provider_id: 'cmd',
+                name: 'Command Code GOAT',
+                monthly_price_usd: 200,
+                monthly_credit_usd: 500,
+                has_api_access: false,
+                limit_monthly_usd: 500,
+            },
+            {
+                id: 'oc-go',
+                provider_id: 'opencode',
+                name: 'OpenCode Go',
+                monthly_price_usd: 10,
+                monthly_credit_usd: 60,
+                has_api_access: true,
+                limit_monthly_usd: 60,
+            },
+            {
+                id: 'od-go',
+                provider_id: 'od',
+                name: 'OpenDesign Go',
+                monthly_price_usd: 15,
+                monthly_credit_usd: 45,
+                has_api_access: false,
+                limit_monthly_usd: 45,
+            },
+            {
+                id: 'th-agent',
+                provider_id: 'th',
+                name: 'Token Harbor Agent',
+                monthly_price_usd: 25,
+                monthly_credit_usd: 80,
+                has_api_access: false,
+                limit_monthly_usd: 80,
+            },
+            {
+                id: 'th-office',
+                provider_id: 'th',
+                name: 'Token Harbor Office',
+                monthly_price_usd: 50,
+                monthly_credit_usd: 160,
+                has_api_access: false,
+                limit_monthly_usd: 160,
+            },
+            {
+                id: 'ok-go',
+                provider_id: 'ok',
+                name: 'OpenKodo Go',
+                monthly_price_usd: 12,
+                monthly_credit_usd: 40,
+                has_api_access: false,
+                limit_monthly_usd: 40,
+            },
+        ];
+        for (const plan of db.plans) {
+            if (plan.id === 'oc-go') continue;
+            db.plan_models.push({
+                plan_id: plan.id,
+                model_id: 'glm-5.2',
+                monthly_credits_usd: 30,
+                est_per_month: 1200,
+            });
+        }
+        // Also give zero-req a positive est_per_month so dotRows has 3 models (triggering the 220px floor).
+        db.plan_models[2]!.est_per_month = 900;
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const runtime = createChartRuntime();
+
+        const oneModelBarRows = normalized.creditRows.slice(0, 1);
+        const barHeight = computeBarChartHeight(oneModelBarRows.length, normalized.selectedPlans.length);
+        const barScene = runtime.render(createCreditBarChartDefinition(oneModelBarRows, normalized.selectedPlans), {
+            width: 340,
+            height: barHeight,
+        });
+        expect(barScene.chart.height).toBeGreaterThanOrEqual(7 * 8);
+
+        const dotHeight = computeDotChartHeight(normalized.dotRows.length, normalized.selectedPlans.length);
+        const dotScene = runtime.render(createRequestDotChartDefinition(normalized.dotRows, normalized.selectedPlans), {
+            width: 340,
+            height: dotHeight,
+        });
+        expect(dotScene.chart.height).toBeGreaterThanOrEqual(normalized.dotRows.length * 36);
+    });
+
+    it('rounds log X scale with .nice() and limits ticks to clean sparse log values', () => {
+        const db = sampleDatabase();
+        db.plan_models[0]!.est_per_month = 50;
+        db.plan_models[1]!.est_per_month = 25600;
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: false,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const scene = createChartRuntime().render(
+            createRequestDotChartDefinition(normalized.dotRows, normalized.selectedPlans),
+            { width: 720, height: 320 },
+        );
+        const domain = scene.scales.x.domain as number[];
+        expect(domain[0]).toBeLessThan(50);
+        expect(domain[1]).toBeGreaterThan(25600);
+        expect(scene.scales.x.ticks.length).toBeLessThanOrEqual(7);
+        expect(scene.scales.x.ticks.some((t) => t.value === 1000)).toBe(true);
+    });
+
+    it('renders OpenCode Go and OpenCode Go Plus side-by-side with resolved colors', () => {
+        const db = sampleDatabase();
+        const plusPlan = {
+            id: 'oc-go-plus',
+            provider_id: 'opencode',
+            name: 'OpenCode Go Plus',
+            monthly_price_usd: 40,
+            monthly_credit_usd: 240,
+            has_api_access: true,
+            limit_5h_usd: 48,
+            limit_weekly_usd: 120,
+            limit_monthly_usd: 240,
+            limit_5h_percent: 20,
+            limit_weekly_percent: 50,
+            limit_monthly_percent: 100,
+        };
+        db.plans.push(plusPlan);
+        db.plan_models.push({
+            plan_id: 'oc-go-plus',
+            model_id: 'glm-5.2',
+            monthly_credits_usd: 40,
+            est_per_5h: 400,
+            est_per_week: 1000,
+            est_per_month: 2000,
+        });
+
+        expect(resolvePlanMeta(plusPlan)).toEqual({
+            planId: 'oc-go-plus',
+            label: 'OpenCode Go Plus',
+            color: 'var(--pc-plan-oc-go-plus)',
+        });
+
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        expect(normalized.selectedPlans.map((p) => p.planId)).toEqual(['oc-go', 'oc-go-plus']);
+
+        const barData = buildCreditBarData(normalized.creditRows, normalized.selectedPlans);
+        expect(
+            barData
+                .filter((d) => d.modelName === 'GLM-5.2')
+                .map(({ key, modelId, planId, planLabel, credit }) => ({ key, modelId, planId, planLabel, credit })),
+        ).toEqual([
+            {
+                key: 'glm-5.2:oc-go',
+                modelId: 'glm-5.2',
+                planId: 'oc-go',
+                planLabel: 'OpenCode Go',
+                credit: 10,
+            },
+            {
+                key: 'glm-5.2:oc-go-plus',
+                modelId: 'glm-5.2',
+                planId: 'oc-go-plus',
+                planLabel: 'OpenCode Go Plus',
+                credit: 40,
+            },
+        ]);
+    });
+
+    it('only triggers pointer focus/tooltip directly on bars and dots, never on empty frame whitespace', () => {
+        const db = sampleDatabase();
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const runtime = createChartRuntime();
+
+        const barDef = createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans);
+        const barScene = runtime.render(barDef, { width: 720, height: 320 });
+        expect(barDef.maxFocusDistance).toBe(0);
+
+        // Locate the rendered rect for GLM-5.2 ($10 bar vs $200 max scale -> leaves empty plot space on the right).
+        type RectNode = Extract<SceneNode, { kind: 'rect' }>;
+        const barRects: { node: RectNode; ox: number; oy: number }[] = [];
+        const walkRects = (nodes: readonly SceneNode[], ox = 0, oy = 0) => {
+            for (const node of nodes) {
+                if (node.kind === 'group') {
+                    walkRects(node.children, ox + (node.translateX ?? 0), oy + (node.translateY ?? 0));
+                } else if (node.kind === 'rect' && node.interaction?.point?.datum) {
+                    barRects.push({ node, ox, oy });
+                }
+            }
+        };
+        walkRects(barScene.nodes);
+        const shortBar = barRects.find(
+            (r) => (r.node.interaction?.point?.datum as { modelId?: string })?.modelId === 'glm-5.2',
+        )!;
+        expect(shortBar).toBeDefined();
+
+        // Inside the bar -> focuses the bar.
+        const barCenterY = shortBar.oy + shortBar.node.y + shortBar.node.height / 2;
+        const onBar = resolveChartPointerFocus(
+            barScene,
+            barDef.focus!,
+            shortBar.ox + shortBar.node.x + shortBar.node.width / 2,
+            barCenterY,
+            barDef.maxFocusDistance!,
+        );
+        expect(onBar?.length).toBeGreaterThan(0);
+        expect((onBar![0]!.datum as { modelId: string }).modelId).toBe('glm-5.2');
+
+        // Empty whitespace to the right of the short bar at the exact same Y -> must NOT trigger focus/tooltip.
+        const rightWhitespace = resolveChartPointerFocus(
+            barScene,
+            barDef.focus!,
+            barScene.chart.x + barScene.chart.width - 4,
+            barCenterY,
+            barDef.maxFocusDistance!,
+        );
+        expect(rightWhitespace).toEqual([]);
+
+        const dotDef = createRequestDotChartDefinition(normalized.dotRows, normalized.selectedPlans);
+        const dotScene = runtime.render(dotDef, { width: 720, height: 320 });
+        expect(dotDef.maxFocusDistance).toBe(0);
+
+        const targetDot = dotScene.points[0]!;
+        const onDot = resolveChartPointerFocus(
+            dotScene,
+            dotDef.focus!,
+            targetDot.x,
+            targetDot.y,
+            dotDef.maxFocusDistance!,
+        );
+        expect(onDot?.length).toBeGreaterThan(0);
+
+        const farFromDot = resolveChartPointerFocus(
+            dotScene,
+            dotDef.focus!,
+            targetDot.x > dotScene.chart.x + dotScene.chart.width / 2
+                ? dotScene.chart.x + 2
+                : dotScene.chart.x + dotScene.chart.width - 2,
+            targetDot.y,
+            dotDef.maxFocusDistance!,
+        );
+        expect(farFromDot).toEqual([]);
+        const tooltipCfg = buildModelTooltipConfig(normalized.selectedPlans);
+        expect(tooltipCfg.portal).toBeDefined();
+        expect(tooltipCfg.placement).toEqual(['right', 'left', 'top', 'bottom']);
+    });
+});
+
+describe('theme helpers', () => {
+    it('resolves stored theme override before system preference and toggles root classes cleanly', () => {
+        expect(resolveTheme('dark', false)).toBe('dark');
+        expect(resolveTheme('light', true)).toBe('light');
+        expect(resolveTheme(null, true)).toBe('dark');
+        expect(resolveTheme(null, false)).toBe('light');
+
+        const store = new Map<string, string>();
+        const mockStorage = {
+            getItem: (key: string) => store.get(key) ?? null,
+            setItem: (key: string, value: string) => {
+                store.set(key, value);
+            },
+        };
+        expect(readStoredTheme(mockStorage)).toBeNull();
+        persistTheme('dark', mockStorage);
+        expect(readStoredTheme(mockStorage)).toBe('dark');
+
+        const classes = new Set<string>(['light']);
+        const mockRoot = {
+            classList: {
+                toggle: (name: string, force?: boolean) => {
+                    if (force) classes.add(name);
+                    else classes.delete(name);
+                    return classes.has(name);
+                },
+            },
+            style: { colorScheme: '' },
+        } as unknown as HTMLElement;
+
+        applyThemeToDocument('dark', mockRoot);
+        expect(classes.has('dark')).toBe(true);
+        expect(classes.has('light')).toBe(false);
+        expect(mockRoot.style.colorScheme).toBe('dark');
+
+        applyThemeToDocument('light', mockRoot);
+        expect(classes.has('light')).toBe(true);
+        expect(classes.has('dark')).toBe(false);
+        expect(mockRoot.style.colorScheme).toBe('light');
+    });
+});

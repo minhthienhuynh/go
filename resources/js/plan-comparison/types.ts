@@ -1,0 +1,80 @@
+export interface Provider {
+    id: string;
+    name: string;
+}
+
+export interface PlanLimitsPercent {
+    '5h': number | null;
+    weekly: number | null;
+    monthly: number;
+}
+
+export interface Plan {
+    id: string;
+    provider_id: string;
+    name: string;
+    monthly_price_usd: number;
+    monthly_credit_usd: number;
+    has_api_access: boolean;
+    limit_5h_usd?: number | null;
+    limit_weekly_usd?: number | null;
+    limit_monthly_usd: number;
+    limit_5h_percent?: number | null;
+    limit_weekly_percent?: number | null;
+    limit_monthly_percent?: number | null;
+    weekly_window_days?: number | null;
+}
+
+export interface AIModel {
+    id: string;
+    name: string;
+    context_window?: number | null;
+    output_limit?: number | null;
+    supports_text: boolean;
+    supports_vision: boolean;
+    supports_reasoning: boolean;
+    intelligence_index?: number | null;
+    release_date?: string | null;
+}
+
+export interface ModelPricing {
+    provider_id: string;
+    model_id: string;
+    tier: string;
+    peak_schedule?: string | null;
+    input: number;
+    output: number;
+    cache_read: number;
+    cache_write?: number | null;
+}
+
+export interface PlanModelEstimate {
+    plan_id: string;
+    model_id: string;
+    monthly_credits_usd: number;
+    est_per_5h?: number | null;
+    est_per_week?: number | null;
+    est_per_month?: number | null;
+    source_url?: string | null;
+    fetched_at?: string | null;
+}
+
+export interface DatabasePayload {
+    providers: Provider[];
+    plans: Plan[];
+    models: AIModel[];
+    pricing: ModelPricing[];
+    plan_models: PlanModelEstimate[];
+}
+
+export interface SyncResult {
+    database: DatabasePayload;
+    fetchedAt: string;
+    rolledBack: boolean;
+    syncError?: string | null;
+}
+
+export interface PageProps extends SyncResult {
+    refreshUrl: string;
+    csrfToken?: string;
+}

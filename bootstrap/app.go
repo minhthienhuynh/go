@@ -9,6 +9,8 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"plancomparison"
+
 	"app/commands"
 	"app/database/migrations"
 	"app/database/schema"
@@ -30,6 +32,8 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Proxies = []string{"*"}
+
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{
@@ -40,6 +44,7 @@ func Options() laravel.Options {
 		Views: resources.Views,
 
 		Drivers:    []db.Driver{postgres.Driver},
+		Packages:   []laravel.Package{plancomparison.New()},
 		Migrations: migrations.All,
 		Schema:     schema.Dumps,
 		Seeders:    seeders.All,
