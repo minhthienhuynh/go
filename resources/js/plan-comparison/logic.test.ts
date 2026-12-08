@@ -718,6 +718,7 @@ describe('chart-shared helpers', () => {
         expect(computeBarChartHeight(12, 3)).toBeGreaterThan(computeBarChartHeight(4, 3));
         expect(computeBarChartHeight(12, 5)).toBeGreaterThan(computeBarChartHeight(12, 2));
         expect(computeDotChartHeight(12)).toBeGreaterThan(computeDotChartHeight(4));
+        expect(computeBarChartHeight(12, 1)).toBe(computeDotChartHeight(12, 1));
     });
 });
 

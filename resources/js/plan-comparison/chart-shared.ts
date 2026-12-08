@@ -37,6 +37,7 @@ export interface RequestDotDatum {
 
 const MIN_CHART_HEIGHT = 220;
 const CHART_CHROME_HEIGHT = 76;
+const MIN_ROW_HEIGHT = 36;
 
 export function createChartMotionRenderer() {
     return motion({
@@ -154,21 +155,20 @@ export function computeLogTickValues(domain: readonly [number, number], maxCount
     return picked;
 }
 
-function computeChartHeight(rowCount: number, planCount: number, rowHeight: number): number {
+function computeChartHeight(rowCount: number, planCount: number): number {
     const safeRows = Math.max(0, rowCount);
     const safePlans = Math.max(1, planCount);
+    const rowHeight = Math.max(MIN_ROW_HEIGHT, safePlans * 16 + 10);
     const legend = safePlans > 1 ? Math.min(safePlans, 7) * 14 : 0;
     return Math.max(MIN_CHART_HEIGHT, CHART_CHROME_HEIGHT + legend + safeRows * rowHeight);
 }
 
 export function computeBarChartHeight(rowCount: number, planCount: number): number {
-    const bandHeight = Math.max(28, Math.max(1, planCount) * 16 + 10);
-    return computeChartHeight(rowCount, planCount, bandHeight);
+    return computeChartHeight(rowCount, planCount);
 }
 
 export function computeDotChartHeight(rowCount: number, planCount = 1): number {
-    const rowHeight = Math.max(36, Math.max(1, planCount) * 16 + 10);
-    return computeChartHeight(rowCount, planCount, rowHeight);
+    return computeChartHeight(rowCount, planCount);
 }
 
 export function formatCompactRequests(value: number | null | undefined): string | null {
