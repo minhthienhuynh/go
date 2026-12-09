@@ -77,7 +77,7 @@ func TestEnsureSeededIsIdempotent(t *testing.T) {
 	}
 
 	var providerCount int
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM providers").Scan(&providerCount); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_providers").Scan(&providerCount); err != nil {
 		t.Fatalf("count providers: %v", err)
 	}
 	if providerCount != 2 {
@@ -85,7 +85,7 @@ func TestEnsureSeededIsIdempotent(t *testing.T) {
 	}
 
 	var planCount int
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plans").Scan(&planCount); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_plans").Scan(&planCount); err != nil {
 		t.Fatalf("count plans: %v", err)
 	}
 	if planCount != 3 {
@@ -146,9 +146,6 @@ func TestEnsureSeededIsIdempotent(t *testing.T) {
 	}
 	if plan.LimitMonthlyPercent == nil || *plan.LimitMonthlyPercent != 100 {
 		t.Fatalf("expected LimitMonthlyPercent=100, got %v", plan.LimitMonthlyPercent)
-	}
-	if plan.WeeklyWindowDays != nil {
-		t.Fatalf("expected WeeklyWindowDays=nil, got %v", *plan.WeeklyWindowDays)
 	}
 
 	plusPlan := payload.Plans[2]
@@ -350,29 +347,29 @@ func TestSaveProviderPayloadPrunesOrphansAndKeeps3Snapshots(t *testing.T) {
 		}
 	}
 
-	// Verify m2 is pruned from models, model_pricing, and plan_model_estimates.
+	// Verify m2 is pruned from plan_comparison_models, plan_comparison_model_pricing, and plan_comparison_plan_model_estimates.
 	var count int
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM models WHERE id = ?", "m2").Scan(&count); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_models WHERE id = ?", "m2").Scan(&count); err != nil {
 		t.Fatalf("check m2 in models: %v", err)
 	}
 	if count != 0 {
 		t.Fatalf("expected m2 pruned from models, got count=%d", count)
 	}
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM model_pricing WHERE model_id = ?", "m2").Scan(&count); err != nil {
-		t.Fatalf("check m2 in model_pricing: %v", err)
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_model_pricing WHERE model_id = ?", "m2").Scan(&count); err != nil {
+		t.Fatalf("check m2 in plan_comparison_model_pricing: %v", err)
 	}
 	if count != 0 {
-		t.Fatalf("expected m2 pruned from model_pricing, got count=%d", count)
+		t.Fatalf("expected m2 pruned from plan_comparison_model_pricing, got count=%d", count)
 	}
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_model_estimates WHERE model_id = ?", "m2").Scan(&count); err != nil {
-		t.Fatalf("check m2 in plan_model_estimates: %v", err)
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_plan_model_estimates WHERE model_id = ?", "m2").Scan(&count); err != nil {
+		t.Fatalf("check m2 in plan_comparison_plan_model_estimates: %v", err)
 	}
 	if count != 0 {
-		t.Fatalf("expected m2 pruned from plan_model_estimates, got count=%d", count)
+		t.Fatalf("expected m2 pruned from plan_comparison_plan_model_estimates, got count=%d", count)
 	}
 
-	// Verify plan_snapshots retains strictly versions [4, 3, 2].
-	rows, err := conn.QueryContext(ctx, "SELECT version FROM plan_snapshots ORDER BY version DESC, id DESC")
+	// Verify plan_comparison_plan_snapshots retains strictly versions [4, 3, 2].
+	rows, err := conn.QueryContext(ctx, "SELECT version FROM plan_comparison_plan_snapshots ORDER BY version DESC, id DESC")
 	if err != nil {
 		t.Fatalf("query snapshot versions: %v", err)
 	}
@@ -467,7 +464,7 @@ func TestRestoreLatestSnapshotRepopulatesEmptyDB(t *testing.T) {
 	saveWholePayload(t, ctx, syncPayload, t1, false)
 
 	// Clear relational model/pricing/estimate tables while keeping snapshot.
-	for _, table := range []string{"plan_model_estimates", "model_pricing", "models"} {
+	for _, table := range []string{"plan_comparison_plan_model_estimates", "plan_comparison_model_pricing", "plan_comparison_models"} {
 		if _, err := conn.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			t.Fatalf("clear %s: %v", table, err)
 		}
@@ -524,21 +521,21 @@ func TestLoadDatabaseParsesStringTimestampsAcrossDrivers(t *testing.T) {
 	}
 	if _, err := conn.ExecContext(
 		ctx,
-		`INSERT INTO models (id, name, supports_text, supports_vision, supports_reasoning, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO plan_comparison_models (id, name, supports_text, supports_vision, supports_reasoning, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		"m-ts", "Timestamp Model", true, false, false, "2026-12-04 15:30:00", "2026-12-04 15:30:00",
 	); err != nil {
 		t.Fatalf("insert model: %v", err)
 	}
 	if _, err := conn.ExecContext(
 		ctx,
-		`INSERT INTO plan_model_estimates (plan_id, model_id, monthly_credits_usd, fetched_at) VALUES (?, ?, ?, ?)`,
+		`INSERT INTO plan_comparison_plan_model_estimates (plan_id, model_id, monthly_credits_usd, fetched_at) VALUES (?, ?, ?, ?)`,
 		"oc-go", "m-ts", 60.0, "2026-12-04 15:30:00",
 	); err != nil {
 		t.Fatalf("insert estimate with mysql-style timestamp: %v", err)
 	}
 	if _, err := conn.ExecContext(
 		ctx,
-		`INSERT INTO plan_snapshots (version, fetched_at, rolled_back, model_count, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO plan_comparison_plan_snapshots (version, fetched_at, rolled_back, model_count, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		1, "2026-12-04 15:30:00.123456", false, 1, `{"models":[],"pricing":[],"plan_models":[]}`, "2026-12-04T15:30:00Z",
 	); err != nil {
 		t.Fatalf("insert snapshot with string timestamps: %v", err)
@@ -613,7 +610,7 @@ func TestSnapshotRoundTripAndRestoreIncludesProvidersAndPlans(t *testing.T) {
 	}
 
 	// Clear ALL relational tables, including providers and plans.
-	for _, table := range []string{"plan_model_estimates", "model_pricing", "models", "plans", "providers"} {
+	for _, table := range []string{"plan_comparison_plan_model_estimates", "plan_comparison_model_pricing", "plan_comparison_models", "plan_comparison_plans", "plan_comparison_providers"} {
 		if _, err := conn.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			t.Fatalf("clear %s: %v", table, err)
 		}
@@ -642,7 +639,7 @@ func TestRestoreLatestSnapshotLegacyPayloadFallback(t *testing.T) {
 	}`
 	if _, err := conn.ExecContext(
 		ctx,
-		`INSERT INTO plan_snapshots (version, fetched_at, rolled_back, model_count, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO plan_comparison_plan_snapshots (version, fetched_at, rolled_back, model_count, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		1, now, false, 1, legacyJSON, now,
 	); err != nil {
 		t.Fatalf("insert legacy snapshot: %v", err)
@@ -854,11 +851,11 @@ func TestRecordSnapshotCapturesFullDatabase(t *testing.T) {
 		}
 	}
 	var snapCount int
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_snapshots").Scan(&snapCount); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_plan_snapshots").Scan(&snapCount); err != nil {
 		t.Fatalf("count snapshots: %v", err)
 	}
 	if snapCount != 3 {
-		t.Fatalf("plan_snapshots count = %d, want 3", snapCount)
+		t.Fatalf("plan_comparison_plan_snapshots count = %d, want 3", snapCount)
 	}
 	_, latestSnap, err := store.LoadDatabase(ctx)
 	if err != nil {

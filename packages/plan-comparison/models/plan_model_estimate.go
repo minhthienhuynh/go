@@ -20,7 +20,7 @@ type PlanModelEstimate struct {
 	Model *AIModel `json:"model,omitzero" model:"belongs_to,foreign_key=model_id"`
 }
 
-// TableName maps PlanModelEstimate to the normalized plan_model_estimates table.
+// TableName maps PlanModelEstimate to the normalized plan_comparison_plan_model_estimates table.
 func (PlanModelEstimate) TableName() string {
-	return "plan_model_estimates"
+	return "plan_comparison_plan_model_estimates"
 }

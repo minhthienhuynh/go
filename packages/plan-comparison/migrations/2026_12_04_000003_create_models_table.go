@@ -7,7 +7,7 @@ import (
 )
 
 func createModelsTable(ctx context.Context) error {
-	return schema.Create(ctx, "models", func(table *schema.Blueprint) {
+	return schema.Create(ctx, "plan_comparison_models", func(table *schema.Blueprint) {
 		table.String("id").Length(191).Primary()
 		table.String("name").Length(191)
 		table.BigInteger("context_window").Nullable()

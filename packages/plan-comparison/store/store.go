@@ -386,8 +386,8 @@ func applySyncedEntities(ctx context.Context, payload models.DatabasePayload, no
 	}
 
 	if _, err := model.Query[models.AIModel]().
-		WhereNotIn("id", db.Table("plan_model_estimates").Select("model_id")).
-		WhereNotIn("id", db.Table("model_pricing").Select("model_id")).
+		WhereNotIn("id", db.Table("plan_comparison_plan_model_estimates").Select("model_id")).
+		WhereNotIn("id", db.Table("plan_comparison_model_pricing").Select("model_id")).
 		Delete(ctx); err != nil {
 		return fmt.Errorf("store: prune orphaned models: %w", err)
 	}

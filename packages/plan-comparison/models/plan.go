@@ -2,7 +2,7 @@ package models
 
 import "time"
 
-// Plan represents a provider subscription plan and its credit/usage caps persisted in the plans table.
+// Plan represents a provider subscription plan and its credit/usage caps persisted in the plan_comparison_plans table.
 type Plan struct {
 	ID                  string     `json:"id"`
 	ProviderID          string     `json:"provider_id"`
@@ -16,12 +16,16 @@ type Plan struct {
 	Limit5hPercent      *float64   `json:"limit_5h_percent,omitempty" db:"limit_5h_percent"`
 	LimitWeeklyPercent  *float64   `json:"limit_weekly_percent,omitempty"`
 	LimitMonthlyPercent *float64   `json:"limit_monthly_percent,omitempty"`
-	WeeklyWindowDays    *int       `json:"weekly_window_days,omitempty"`
 	CreatedAt           *time.Time `json:"-"`
 	UpdatedAt           *time.Time `json:"-"`
 
 	Provider  *Provider           `json:"provider,omitzero" model:"belongs_to"`
 	Estimates []PlanModelEstimate `json:"estimates,omitzero" model:"has_many"`
+}
+
+// TableName maps Plan to the plan_comparison_plans table.
+func (Plan) TableName() string {
+	return "plan_comparison_plans"
 }
 
 // DefaultProvider returns the canonical OpenCode Go provider row.

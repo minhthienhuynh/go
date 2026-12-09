@@ -42,7 +42,7 @@ func (p DatabasePayload) Normalized() DatabasePayload {
 	return out
 }
 
-// PlanSnapshot represents a versioned backup of synced data persisted in plan_snapshots.
+// PlanSnapshot represents a versioned backup of synced data persisted in plan_comparison_plan_snapshots.
 type PlanSnapshot struct {
 	ID         int64                    `json:"id"`
 	Version    int64                    `json:"version"`
@@ -51,6 +51,11 @@ type PlanSnapshot struct {
 	ModelCount int64                    `json:"model_count"`
 	Payload    db.JSON[DatabasePayload] `json:"payload"`
 	CreatedAt  time.Time                `json:"created_at"`
+}
+
+// TableName maps PlanSnapshot to the plan_comparison_plan_snapshots table.
+func (PlanSnapshot) TableName() string {
+	return "plan_comparison_plan_snapshots"
 }
 
 // SyncResult represents the outcome of a sync or page-load operation.

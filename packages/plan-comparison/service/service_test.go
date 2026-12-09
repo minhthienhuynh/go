@@ -353,11 +353,11 @@ func TestSyncRollsBackToLatestSnapshotWhenEmptyAndCrawlFails(t *testing.T) {
 		t.Fatalf("initial Sync: %v", err)
 	}
 
-	// Simulate emptied relational tables while snapshot v1 remains in plan_snapshots.
+	// Simulate emptied relational tables while snapshot v1 remains in plan_comparison_plan_snapshots.
 	for _, stmt := range []string{
-		"DELETE FROM plan_model_estimates",
-		"DELETE FROM model_pricing",
-		"DELETE FROM models",
+		"DELETE FROM plan_comparison_plan_model_estimates",
+		"DELETE FROM plan_comparison_model_pricing",
+		"DELETE FROM plan_comparison_models",
 	} {
 		if _, err := conn.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
@@ -388,7 +388,7 @@ func TestSyncRollsBackToLatestSnapshotWhenEmptyAndCrawlFails(t *testing.T) {
 	}
 
 	var estCount int
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_model_estimates").Scan(&estCount); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_plan_model_estimates").Scan(&estCount); err != nil {
 		t.Fatalf("count estimates: %v", err)
 	}
 	if estCount != 3 {
@@ -440,7 +440,7 @@ func TestSyncHandlesBuildFailureWhenEmptyAndSnapshotExists(t *testing.T) {
 	if _, err := svc.Sync(ctx); err != nil {
 		t.Fatalf("initial Sync: %v", err)
 	}
-	if _, err := conn.ExecContext(ctx, "DELETE FROM plan_model_estimates"); err != nil {
+	if _, err := conn.ExecContext(ctx, "DELETE FROM plan_comparison_plan_model_estimates"); err != nil {
 		t.Fatalf("delete estimates: %v", err)
 	}
 
@@ -525,7 +525,7 @@ func TestLoadPageDataConcurrentColdStartSingleSync(t *testing.T) {
 	}
 
 	var snapCount int
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_snapshots").Scan(&snapCount); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_plan_snapshots").Scan(&snapCount); err != nil {
 		t.Fatalf("count snapshots: %v", err)
 	}
 	if snapCount != 1 {
@@ -585,7 +585,7 @@ func TestSyncRunsProvidersSequentiallyAndHandlesPartialFailure(t *testing.T) {
 	}
 
 	var snapCount int
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_snapshots").Scan(&snapCount); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_plan_snapshots").Scan(&snapCount); err != nil {
 		t.Fatalf("count snapshots: %v", err)
 	}
 	if snapCount != 2 {
@@ -608,7 +608,7 @@ func TestLoadPageDataAutoSyncUsesHasAnyDefaultPlanEstimates(t *testing.T) {
 	if _, err := svc.Sync(ctx); err != nil {
 		t.Fatalf("initial Sync: %v", err)
 	}
-	if _, err := conn.ExecContext(ctx, `DELETE FROM plan_model_estimates WHERE plan_id = 'cmd-go'`); err != nil {
+	if _, err := conn.ExecContext(ctx, `DELETE FROM plan_comparison_plan_model_estimates WHERE plan_id = 'cmd-go'`); err != nil {
 		t.Fatalf("delete cmd-go estimates: %v", err)
 	}
 
@@ -702,7 +702,7 @@ func TestSyncKeepsExistingDataWhenProviderCatalogCollapses(t *testing.T) {
 		t.Fatalf("initial Sync: %v", err)
 	}
 	var ocCount int
-	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM plan_model_estimates WHERE plan_id = 'oc-go'`).Scan(&ocCount); err != nil {
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM plan_comparison_plan_model_estimates WHERE plan_id = 'oc-go'`).Scan(&ocCount); err != nil {
 		t.Fatalf("count oc-go estimates: %v", err)
 	}
 	if ocCount != 3 {
@@ -718,7 +718,7 @@ func TestSyncKeepsExistingDataWhenProviderCatalogCollapses(t *testing.T) {
 	if res.SyncError == nil || !strings.Contains(*res.SyncError, "keeping existing data") {
 		t.Fatalf("expected SyncError about keeping existing data, got %v", res.SyncError)
 	}
-	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM plan_model_estimates WHERE plan_id = 'oc-go'`).Scan(&ocCount); err != nil {
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM plan_comparison_plan_model_estimates WHERE plan_id = 'oc-go'`).Scan(&ocCount); err != nil {
 		t.Fatalf("count oc-go estimates after collapse: %v", err)
 	}
 	if ocCount != 3 {

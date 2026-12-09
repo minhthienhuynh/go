@@ -20,7 +20,7 @@ type ModelPricing struct {
 	Model    *AIModel  `json:"model,omitzero" model:"belongs_to,foreign_key=model_id"`
 }
 
-// TableName maps ModelPricing to the normalized model_pricing table.
+// TableName maps ModelPricing to the normalized plan_comparison_model_pricing table.
 func (ModelPricing) TableName() string {
-	return "model_pricing"
+	return "plan_comparison_model_pricing"
 }

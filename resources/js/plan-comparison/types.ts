@@ -22,7 +22,6 @@ export interface Plan {
     limit_5h_percent?: number | null;
     limit_weekly_percent?: number | null;
     limit_monthly_percent?: number | null;
-    weekly_window_days?: number | null;
 }
 
 export interface AIModel {

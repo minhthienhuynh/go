@@ -29,7 +29,7 @@ func TestDatabasePayloadJSONOmitsNilPointersCleanly(t *testing.T) {
 		t.Fatalf("unmarshal to map failed: %v", err)
 	}
 	planMap := decodedMap["plans"].([]any)[0].(map[string]any)
-	for _, omitted := range []string{"limit_5h_usd", "limit_weekly_usd", "limit_5h_percent", "limit_weekly_percent", "limit_monthly_percent", "weekly_window_days"} {
+	for _, omitted := range []string{"limit_5h_usd", "limit_weekly_usd", "limit_5h_percent", "limit_weekly_percent", "limit_monthly_percent"} {
 		if _, exists := planMap[omitted]; exists {
 			t.Fatalf("expected nil plan field %q to be omitted, got JSON: %s", omitted, raw)
 		}

@@ -7,10 +7,10 @@ import (
 )
 
 func createPlanModelEstimatesTable(ctx context.Context) error {
-	return schema.Create(ctx, "plan_model_estimates", func(table *schema.Blueprint) {
+	return schema.Create(ctx, "plan_comparison_plan_model_estimates", func(table *schema.Blueprint) {
 		table.ID()
-		table.String("plan_id").Length(64).References("plans").CascadeOnDelete()
-		table.String("model_id").Length(191).References("models").CascadeOnDelete()
+		table.String("plan_id").Length(64).References("plan_comparison_plans").CascadeOnDelete()
+		table.String("model_id").Length(191).References("plan_comparison_models").CascadeOnDelete()
 		table.Double("monthly_credits_usd")
 		table.Double("est_per_5h").Nullable()
 		table.Double("est_per_week").Nullable()

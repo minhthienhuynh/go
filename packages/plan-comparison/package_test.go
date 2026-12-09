@@ -395,7 +395,7 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 		t.Fatalf("expected deepseek cmd-go estimates, got %+v", cmdDSEst)
 	}
 
-	version, err := db.SelectOne[uint64](client.Context(), "SELECT MAX(version) FROM plan_snapshots")
+	version, err := db.SelectOne[uint64](client.Context(), "SELECT MAX(version) FROM plan_comparison_plan_snapshots")
 	if err != nil {
 		t.Fatalf("query max snapshot version: %v", err)
 	}
@@ -422,9 +422,9 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 
 	// Clear model/estimate tables while snapshot remains, advance 61s, failing API -> rolls back snapshot and returns rolledBack: true.
 	for _, stmt := range []string{
-		"DELETE FROM plan_model_estimates",
-		"DELETE FROM model_pricing",
-		"DELETE FROM models",
+		"DELETE FROM plan_comparison_plan_model_estimates",
+		"DELETE FROM plan_comparison_model_pricing",
+		"DELETE FROM plan_comparison_models",
 	} {
 		if _, err := db.Exec(client.Context(), stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
@@ -452,12 +452,12 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 		client.Travel(61 * time.Second)
 		client.PostJSON("/plan-comparison/refresh", nil).AssertOK()
 	}
-	snapCount, err := db.SelectOne[int](client.Context(), "SELECT COUNT(*) FROM plan_snapshots")
+	snapCount, err := db.SelectOne[int](client.Context(), "SELECT COUNT(*) FROM plan_comparison_plan_snapshots")
 	if err != nil {
 		t.Fatalf("count snapshots: %v", err)
 	}
 	if snapCount != 3 {
-		t.Fatalf("plan_snapshots count = %d, want 3", snapCount)
+		t.Fatalf("plan_comparison_plan_snapshots count = %d, want 3", snapCount)
 	}
 
 	// Empty DB + no snapshots + failing API -> 502 JSON with syncError.
@@ -532,7 +532,7 @@ func TestPackageRegisterIsIdempotentAndRunsSyncCommand(t *testing.T) {
 		client.Command("plancomparison:sync").
 			AssertSuccessful().
 			AssertErrorOutputContains("Synced 1 models")
-		client.AssertDatabaseHas("models", db.Values{"id": "glm-5"})
+		client.AssertDatabaseHas("plan_comparison_models", db.Values{"id": "glm-5"})
 	})
 
 	t.Run("sync command warns and exits 0 on partial provider failure", func(t *testing.T) {
@@ -546,7 +546,7 @@ func TestPackageRegisterIsIdempotentAndRunsSyncCommand(t *testing.T) {
 		client.Command("plancomparison:sync").
 			AssertSuccessful().
 			AssertErrorOutputContains("Sync warning:")
-		client.AssertDatabaseHas("models", db.Values{"id": "glm-5"})
+		client.AssertDatabaseHas("plan_comparison_models", db.Values{"id": "glm-5"})
 	})
 
 	t.Run("root path normalization", func(t *testing.T) {
@@ -600,11 +600,11 @@ func TestPackageSharedInstanceIsSafeInParallel(t *testing.T) {
 func TestPackageSeederScheduleAndStartupValidation(t *testing.T) {
 	client := newApp(t)
 	client.Seed("plancomparison:plans")
-	client.AssertDatabaseHas("providers", db.Values{"id": "opencode"})
-	client.AssertDatabaseHas("providers", db.Values{"id": "command-code"})
-	client.AssertDatabaseHas("plans", db.Values{"id": "oc-go"})
-	client.AssertDatabaseHas("plans", db.Values{"id": "oc-go-plus"})
-	client.AssertDatabaseHas("plans", db.Values{"id": "cmd-go"})
+	client.AssertDatabaseHas("plan_comparison_providers", db.Values{"id": "opencode"})
+	client.AssertDatabaseHas("plan_comparison_providers", db.Values{"id": "command-code"})
+	client.AssertDatabaseHas("plan_comparison_plans", db.Values{"id": "oc-go"})
+	client.AssertDatabaseHas("plan_comparison_plans", db.Values{"id": "oc-go-plus"})
+	client.AssertDatabaseHas("plan_comparison_plans", db.Values{"id": "cmd-go"})
 
 	client.Command("schedule:list").
 		AssertSuccessful().
