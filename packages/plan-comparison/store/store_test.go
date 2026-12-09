@@ -49,6 +49,20 @@ func payloadJSON(t *testing.T, payload models.DatabasePayload) string {
 	return string(raw)
 }
 
+// saveWholePayload mirrors the removed SaveSyncedDatabase test helper: save a
+// whole payload through the per-provider path, then record one snapshot.
+func saveWholePayload(t *testing.T, ctx context.Context, payload models.DatabasePayload, now time.Time, rolledBack bool) models.PlanSnapshot {
+	t.Helper()
+	if err := store.SaveProviderPayload(ctx, payload, true, now); err != nil {
+		t.Fatalf("SaveProviderPayload: %v", err)
+	}
+	snap, err := store.RecordSnapshot(ctx, now, rolledBack)
+	if err != nil {
+		t.Fatalf("RecordSnapshot: %v", err)
+	}
+	return snap
+}
+
 func TestEnsureSeededIsIdempotent(t *testing.T) {
 	conn, ctx := openTestDB(t)
 
@@ -176,9 +190,7 @@ func TestHasEstimates(t *testing.T) {
 			{PlanID: "oc-go", ModelID: "m1", MonthlyCreditsUSD: 60},
 		},
 	}
-	if _, err := store.SaveSyncedDatabase(ctx, payload, now, false); err != nil {
-		t.Fatalf("SaveSyncedDatabase: %v", err)
-	}
+	saveWholePayload(t, ctx, payload, now, false)
 
 	has, err = store.HasEstimates(ctx, "oc-go")
 	if err != nil {
@@ -197,7 +209,7 @@ func TestHasEstimates(t *testing.T) {
 	}
 }
 
-func TestSaveSyncedDatabasePrunesOrphansAndKeeps3Snapshots(t *testing.T) {
+func TestSaveProviderPayloadPrunesOrphansAndKeeps3Snapshots(t *testing.T) {
 	conn, ctx := openTestDB(t)
 	baseTime := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 
@@ -277,10 +289,7 @@ func TestSaveSyncedDatabasePrunesOrphansAndKeeps3Snapshots(t *testing.T) {
 		},
 	}
 
-	snap1, err := store.SaveSyncedDatabase(ctx, sync1, baseTime, false)
-	if err != nil {
-		t.Fatalf("SaveSyncedDatabase sync1: %v", err)
-	}
+	snap1 := saveWholePayload(t, ctx, sync1, baseTime, false)
 	if snap1.Version != 1 || snap1.ModelCount != 2 || snap1.RolledBack {
 		t.Fatalf("unexpected snap1: %+v", snap1)
 	}
@@ -335,10 +344,7 @@ func TestSaveSyncedDatabasePrunesOrphansAndKeeps3Snapshots(t *testing.T) {
 			},
 		}
 
-		snap, err := store.SaveSyncedDatabase(ctx, payload, syncTime, false)
-		if err != nil {
-			t.Fatalf("SaveSyncedDatabase sync %d: %v", i, err)
-		}
+		snap := saveWholePayload(t, ctx, payload, syncTime, false)
 		if snap.Version != int64(i) {
 			t.Fatalf("expected version %d, got %d", i, snap.Version)
 		}
@@ -458,9 +464,7 @@ func TestRestoreLatestSnapshotRepopulatesEmptyDB(t *testing.T) {
 		},
 	}
 
-	if _, err := store.SaveSyncedDatabase(ctx, syncPayload, t1, false); err != nil {
-		t.Fatalf("SaveSyncedDatabase: %v", err)
-	}
+	saveWholePayload(t, ctx, syncPayload, t1, false)
 
 	// Clear relational model/pricing/estimate tables while keeping snapshot.
 	for _, table := range []string{"plan_model_estimates", "model_pricing", "models"} {
@@ -592,10 +596,7 @@ func TestSnapshotRoundTripAndRestoreIncludesProvidersAndPlans(t *testing.T) {
 		},
 	}
 
-	savedSnap, err := store.SaveSyncedDatabase(ctx, syncPayload, t1, false)
-	if err != nil {
-		t.Fatalf("SaveSyncedDatabase: %v", err)
-	}
+	savedSnap := saveWholePayload(t, ctx, syncPayload, t1, false)
 
 	loadedDB, loadedSnap, err := store.LoadDatabase(ctx)
 	if err != nil {

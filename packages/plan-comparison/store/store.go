@@ -194,34 +194,6 @@ func RecordSnapshot(
 	return snap, nil
 }
 
-// SaveSyncedDatabase persists synced models, pricing, and estimates, prunes orphaned models,
-// records a versioned snapshot, and retains only the 3 newest snapshots.
-//
-// Deprecated: production sync uses per-provider SaveProviderPayload plus a
-// single RecordSnapshot at the end of the run. This whole-payload variant is
-// kept only for the store tests that exercise snapshot retention directly.
-func SaveSyncedDatabase(
-	ctx context.Context,
-	payload models.DatabasePayload,
-	fetchedAt time.Time,
-	rolledBack bool,
-) (models.PlanSnapshot, error) {
-	fetchedAt = normalizeNow(fetchedAt)
-
-	if err := upsertProviders(ctx, payload.Providers, fetchedAt); err != nil {
-		return models.PlanSnapshot{}, err
-	}
-	if err := upsertPlans(ctx, payload.Plans, fetchedAt); err != nil {
-		return models.PlanSnapshot{}, err
-	}
-
-	if err := applySyncedEntities(ctx, payload, fetchedAt); err != nil {
-		return models.PlanSnapshot{}, err
-	}
-
-	return RecordSnapshot(ctx, fetchedAt, rolledBack)
-}
-
 // RestoreLatestSnapshot repopulates models, pricing, and estimates from the newest snapshot
 // and marks that snapshot as rolled_back.
 func RestoreLatestSnapshot(
