@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
 
 	"plancomparison/migrations"
 	"plancomparison/models"
@@ -18,22 +20,18 @@ import (
 func openTestDB(t *testing.T) (*db.DB, context.Context) {
 	t.Helper()
 
-	conn, err := db.Open(db.Config{URL: "sqlite::memory:"}, sqlite.Driver)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = conn.Close()
-	})
+	client := laraveltest.New(t, laravel.Options{
+		Drivers:    []db.Driver{sqlite.Driver},
+		Migrations: migrations.All,
+	}, laraveltest.Env(map[string]string{
+		"DATABASE_URL":      "sqlite::memory:",
+		"OTEL_SDK_DISABLED": "true",
+		"CACHE_STORE":       "memory",
+		"SESSION_DRIVER":    "memory",
+	}), laraveltest.RefreshDatabase)
 
-	ctx := conn.Context(context.Background())
-	for _, m := range migrations.All {
-		if err := m.Run(ctx); err != nil {
-			t.Fatalf("run migration %s: %v", m.Name, err)
-		}
-	}
-
-	return conn, ctx
+	ctx := client.Context()
+	return db.From(ctx), ctx
 }
 
 func ptrStr(v string) *string     { return &v }

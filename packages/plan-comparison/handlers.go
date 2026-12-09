@@ -23,9 +23,7 @@ type PageProps struct {
 func (PageProps) Component() string { return "PlanComparison/Index" }
 
 func (p *Package) show(r *web.Request) *web.Response {
-	res, err := p.serviceFor().LoadPageData(r, p.cfg.AutoSyncOnEmpty)
-	setSyncError(&res, err)
-	res.Database = res.Database.Normalized()
+	res := prepareResult(p.serviceFor().LoadPageData(r, p.cfg.AutoSyncOnEmpty))
 
 	csrfToken := ""
 	if r.HasSession() {
@@ -43,13 +41,11 @@ func (p *Package) show(r *web.Request) *web.Response {
 }
 
 func (p *Package) refresh(r *web.Request) *web.Response {
-	res, err := p.serviceFor().Sync(r)
-	res.Database = res.Database.Normalized()
+	rawRes, err := p.serviceFor().Sync(r)
+	res := prepareResult(rawRes, err)
 	if err == nil {
 		return web.JSON(res)
 	}
-
-	setSyncError(&res, err)
 
 	if len(res.Database.PlanModels) > 0 || len(res.Database.Models) > 0 {
 		return web.JSON(res)
@@ -63,4 +59,12 @@ func setSyncError(res *models.SyncResult, err error) {
 		msg := err.Error()
 		res.SyncError = &msg
 	}
+}
+
+// prepareResult applies the sync error (when not already set by the service)
+// and normalizes the payload for rendering.
+func prepareResult(res models.SyncResult, err error) models.SyncResult {
+	setSyncError(&res, err)
+	res.Database = res.Database.Normalized()
+	return res
 }
