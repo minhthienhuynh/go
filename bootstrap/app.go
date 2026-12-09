@@ -32,6 +32,9 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			// Trust the single Dokploy/Traefik hop in front of the app (its address
+			// is dynamic). Only the immediate calling proxy is trusted, so
+			// visitor-supplied X-Forwarded-For entries further left are ignored.
 			m.Proxies = []string{"*"}
 
 			m.Web.Append(auth.Session[models.User]{})

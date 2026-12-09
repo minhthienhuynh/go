@@ -33,46 +33,42 @@ func TestOutputTokensForVendor(t *testing.T) {
 	}
 }
 
-func TestFetchSourcesIncludesOptionalCommandCodeGo(t *testing.T) {
+func TestFetchCommandCode(t *testing.T) {
 	ctx := context.Background()
-	apiBody := `{"object":"list","data":[{"id":"m1","type":"chat","name":"Model One","go":{"monthly_usage":{"go":60}}}]}`
 
-	t.Run("succeeds and populates CommandCodeGoHTML when fetched", func(t *testing.T) {
+	t.Run("returns body on success", func(t *testing.T) {
 		client := newMockFetcher(map[string][]mockResponse{
-			crawl.OpenCodeAPIURL:     {{status: http.StatusOK, body: apiBody}},
-			crawl.OpenCodeConsoleURL: {{status: http.StatusOK, body: "<html>console</html>"}},
-			crawl.CommandCodeGoURL:   {{status: http.StatusOK, body: "<html>cmd-go</html>"}},
-			crawl.AALeaderboardURL:   {{status: http.StatusOK, body: "<html>aa</html>"}},
-			crawl.ModelsDevURL:       {{status: http.StatusOK, body: `{}`}},
+			crawl.CommandCodeGoURL: {{status: http.StatusOK, body: "<html>cmd-go</html>"}},
 		})
 
-		raw, err := crawl.FetchSources(ctx, client.fetch)
+		htmlStr, err := crawl.FetchCommandCode(ctx, client.fetch)
 		if err != nil {
-			t.Fatalf("FetchSources unexpected error: %v", err)
+			t.Fatalf("FetchCommandCode unexpected error: %v", err)
 		}
-		if raw.CommandCodeGoHTML != "<html>cmd-go</html>" {
-			t.Fatalf("CommandCodeGoHTML = %q, want <html>cmd-go</html>", raw.CommandCodeGoHTML)
+		if htmlStr != "<html>cmd-go</html>" {
+			t.Fatalf("html = %q, want <html>cmd-go</html>", htmlStr)
 		}
 	})
 
-	t.Run("does not fail when optional CommandCodeGoURL returns 500", func(t *testing.T) {
+	t.Run("returns error when CommandCodeGoURL returns 500 twice", func(t *testing.T) {
 		client := newMockFetcher(map[string][]mockResponse{
-			crawl.OpenCodeAPIURL:     {{status: http.StatusOK, body: apiBody}},
-			crawl.OpenCodeConsoleURL: {{status: http.StatusOK, body: "<html>console</html>"}},
 			crawl.CommandCodeGoURL: {
 				{status: http.StatusInternalServerError, body: "err1"},
 				{status: http.StatusInternalServerError, body: "err2"},
 			},
-			crawl.AALeaderboardURL: {{status: http.StatusOK, body: "<html>aa</html>"}},
-			crawl.ModelsDevURL:     {{status: http.StatusOK, body: `{}`}},
 		})
 
-		raw, err := crawl.FetchSources(ctx, client.fetch)
-		if err != nil {
-			t.Fatalf("FetchSources unexpected error when optional CommandCodeGoURL failed: %v", err)
+		if _, err := crawl.FetchCommandCode(ctx, client.fetch); err == nil {
+			t.Fatal("expected error when Command Code fetch fails twice")
 		}
-		if raw.CommandCodeGoHTML != "" {
-			t.Fatalf("expected empty CommandCodeGoHTML on failure, got %q", raw.CommandCodeGoHTML)
+		if client.calls[crawl.CommandCodeGoURL] != 2 {
+			t.Fatalf("CommandCodeGoURL calls = %d, want 2", client.calls[crawl.CommandCodeGoURL])
+		}
+	})
+
+	t.Run("returns error when fetch callback is nil", func(t *testing.T) {
+		if _, err := crawl.FetchCommandCode(ctx, nil); err == nil {
+			t.Fatal("expected error for nil FetchFunc")
 		}
 	})
 }
@@ -118,7 +114,7 @@ func TestParseCommandCodeGo(t *testing.T) {
 		`{"name":"SubQ Savant 1.4","budgetUsd":6,"rates":"$11:props:rows:0:rates","shape":"$11:props:rows:0:shape","timeOfDay":"$undefined"},` +
 		// Row 3: full-row Flight reference pointing to Row 2 (SubQ Savant, skipped as free)
 		`"$11:props:rows:2"` +
-		`],"fiveHourFraction":0.3,"weeklyFraction":0.6}]
+		`],` + strings.Repeat(" ", 70000) + `"fiveHourFraction":0.3,"weeklyFraction":0.6}]
 ` +
 		`7:{"className":"` + strings.Repeat("p-4 ", 80) + `","id":"older-models","children":["x","y","z",{"rows":[` +
 		// Tier 1 for Qwen 3.7 Flash (≤ 32K) -> KEEP ($6, DeepSeek/Alibaba default 200 output)

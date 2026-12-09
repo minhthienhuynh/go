@@ -1,12 +1,12 @@
 # `plancomparison` — Independent Plan Comparison Package
 
-`plancomparison` is a [Laravel for Go](https://go.laravel.com) package (`packages/plan-comparison`) that compares OpenCode Go subscription plans against model API pricing, token estimates, and intelligence benchmarks via an Inertia v3 + React + TypeScript + TanStack Charts UI (`resources/js/pages/PlanComparison/Index.tsx`).
+`plancomparison` is a [Laravel for Go](https://go.laravel.com) package (`packages/plan-comparison`) that compares OpenCode Go and Command Code Go subscription plans against model API pricing, token estimates, and intelligence benchmarks via an Inertia v3 + React + TypeScript + TanStack Charts UI (`resources/js/pages/PlanComparison/Index.tsx`).
 
 ## Features
 
 - **Framework-free core:** `crawl/` and `store/` separate upstream scraping/enrichment and persistence cleanly.
-- **Upstream sync & enrichment:** Fetches required model/pricing data from OpenCode Go (`https://opencode.ai/inference/go/v1/models`) and optionally enriches from OpenCode Console, Artificial Analysis, and `models.dev`.
-- **Portable schema & snapshot safety:** Ships 6 SQLite/PostgreSQL-compatible migrations (`providers`, `plans`, `models`, `model_pricing`, `plan_model_estimates`, `plan_snapshots`), idempotent seeders (`plancomparison:plans`), and 3-snapshot retention with automatic rollback when an upstream sync yields zero models or fails.
+- **Upstream sync & enrichment:** Syncs each provider independently and sequentially — required model/pricing data from OpenCode Go (`https://opencode.ai/inference/go/v1/models`), OpenCode Console, and Command Code Go (`https://commandcode.ai/docs/plans/go`) — enriching with Artificial Analysis and `models.dev`. A provider whose estimate count collapses versus the database (a degraded upstream parse) is rejected so the stored catalog is preserved.
+- **Portable schema & snapshot safety:** Ships 6 SQLite/PostgreSQL-compatible migrations (`providers`, `plans`, `models`, `model_pricing`, `plan_model_estimates`, `plan_snapshots`), idempotent seeders (`plancomparison:plans`), and 3-snapshot retention. The latest snapshot is restored only when a sync fails entirely *and* the database holds no estimates yet; partial failures keep the other provider's data. **The `models` table has no `slug` column** — databases created by earlier iterations (which had `slug`) must be rebuilt destructively with `migrate:fresh` (or the column dropped manually) before serving.
 - **Scheduled & CLI sync:** Registers `plancomparison:sync` and a daily schedule (`Daily()`), plus `GET /plan-comparison` (Inertia `PlanComparison/Index`) and throttled `POST /plan-comparison/refresh`.
 
 ## Host Integration
@@ -53,9 +53,9 @@ DATABASE_URL=postgres://postgres@127.0.0.1:5432/laravel
 | Environment Variable | Default | Description |
 | --- | --- | --- |
 | `PLAN_COMPARISON_PATH` | `/plan-comparison` | Base web path (`POST <base>/refresh` is derived from it). |
-| `PLAN_COMPARISON_REFRESH_THROTTLE` | `1m` | Minimum duration (`>= 1ms`) between `POST` refresh requests per bucket. |
+| `PLAN_COMPARISON_REFRESH_THROTTLE` | `1m` | Minimum duration (`>= 1ms`) between `POST` refresh requests, enforced globally across all clients. |
 | `PLAN_COMPARISON_SCHEDULE` | `true` | Enables daily scheduled execution of `plancomparison:sync`. |
-| `PLAN_COMPARISON_AUTO_SYNC` | `true` | Automatically triggers an initial sync when `GET` loads with no models in the DB. |
+| `PLAN_COMPARISON_AUTO_SYNC` | `true` | Automatically triggers an initial sync when `GET` loads with no estimates for any default plan in the DB. |
 
 Programmatic overrides are also supported via `plancomparison.New(func(cfg *plancomparison.Config) { ... })`.
 

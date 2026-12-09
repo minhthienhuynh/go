@@ -90,7 +90,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		route.Get(bound.cfg.BasePath, bound.show).Name("plancomparison.index")
 		route.Post(bound.refreshPath(), bound.refresh).
 			Name("plancomparison.refresh").
-			Middleware(middleware.ThrottlePer(1, bound.cfg.RefreshThrottle).WithBucket("plancomparison-refresh"))
+			Middleware(middleware.ThrottlePer(1, bound.cfg.RefreshThrottle).WithBucket("plancomparison-refresh").Globally())
 	})
 
 	app.Commands(&SyncCommand{pkg: bound})
@@ -147,7 +147,10 @@ func (laravelLocker) WithLock(ctx context.Context, key string, ttl time.Duration
 }
 
 func fetchURL(ctx context.Context, url, userAgent string) (int, []byte, error) {
-	res, err := httpclient.Headers(map[string]string{"User-Agent": userAgent}).Get(ctx, url)
+	res, err := httpclient.Headers(map[string]string{"User-Agent": userAgent}).
+		Timeout(20*time.Second).
+		TotalTimeout(20*time.Second).
+		Get(ctx, url)
 	if err != nil {
 		return 0, nil, err
 	}

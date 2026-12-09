@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.laravel.com/cache"
 	"go.laravel.com/db"
 
 	"plancomparison/crawl"
@@ -15,7 +16,10 @@ import (
 
 const (
 	syncLockKey = "plancomparison:sync"
-	syncLockTTL = 2 * time.Minute
+	// syncBudget bounds a whole sync run (all fetches included); the lock TTL
+	// stays comfortably above it so a slow run never loses mutual exclusion.
+	syncBudget  = 90 * time.Second
+	syncLockTTL = 3 * time.Minute
 )
 
 func hasAnyDefaultPlanEstimates(ctx context.Context) (bool, error) {
@@ -64,7 +68,7 @@ func New(deps Dependencies) *Service {
 }
 
 // LoadPageData loads the persisted dataset and, when autoSyncOnEmpty is true and no
-// estimates exist for the OpenCode Go plan yet, synchronizes once under the lock.
+// estimates exist for any default plan yet, synchronizes once under the lock.
 func (s *Service) LoadPageData(ctx context.Context, autoSyncOnEmpty bool) (models.SyncResult, error) {
 	if s == nil {
 		return models.SyncResult{}, errors.New("service: nil Service")
@@ -106,7 +110,9 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 	}
 
 	var result models.SyncResult
-	err := s.locker.WithLock(ctx, syncLockKey, syncLockTTL, func(lockCtx context.Context) error {
+	syncCtx, cancel := context.WithTimeout(ctx, syncBudget)
+	defer cancel()
+	err := s.locker.WithLock(syncCtx, syncLockKey, syncLockTTL, func(lockCtx context.Context) error {
 		if onlyIfEmpty {
 			hasAny, err := hasAnyDefaultPlanEstimates(lockCtx)
 			if err != nil {
@@ -152,6 +158,10 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 				continue
 			}
 			data = crawl.EnrichProviderModels(data, aaEntries, mdIdx)
+			if guardErr := guardAgainstCatalogCollapse(lockCtx, step.id, data); guardErr != nil {
+				providerErrs = append(providerErrs, guardErr)
+				continue
+			}
 			if txErr := db.Transaction(lockCtx, func(txCtx context.Context) error {
 				if err := store.EnsureSeeded(txCtx, now); err != nil {
 					return err
@@ -188,7 +198,15 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 			loaded, loadedSnap, err = store.LoadDatabase(txCtx)
 			return err
 		}); txErr != nil {
-			return txErr
+			// Providers already committed; surface their data with a warning
+			// instead of discarding the whole sync result.
+			payload, snap, loadErr := store.LoadDatabase(lockCtx)
+			if loadErr != nil {
+				return txErr
+			}
+			msg := errors.Join(append(providerErrs, fmt.Errorf("record snapshot: %w", txErr))...).Error()
+			result = buildSyncResult(payload, snap, &msg)
+			return nil
 		}
 
 		if loadedSnap == nil {
@@ -203,9 +221,38 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 		return nil
 	})
 	if err != nil {
+		// Another sync is already running: serve the saved data with a warning
+		// instead of failing the request (cold-start visitors included).
+		var lockTimeout *cache.LockTimeoutError
+		if errors.As(err, &lockTimeout) {
+			if payload, snap, loadErr := store.LoadDatabase(ctx); loadErr == nil {
+				msg := "sync already in progress; showing saved data"
+				return buildSyncResult(payload, snap, &msg), nil
+			}
+		}
 		return result, err
 	}
 	return result, nil
+}
+
+// guardAgainstCatalogCollapse rejects a provider payload whose estimate count
+// collapsed versus what is already stored (a degraded upstream parse), so a
+// bad crawl cannot wipe a healthy catalog.
+func guardAgainstCatalogCollapse(ctx context.Context, providerID string, data crawl.ProviderSyncData) error {
+	planIDs := make([]string, 0, len(data.Plans))
+	for _, plan := range data.Plans {
+		planIDs = append(planIDs, plan.ID)
+	}
+
+	existing, err := store.CountPlanEstimates(ctx, planIDs)
+	if err != nil {
+		return fmt.Errorf("%s: %w", providerID, err)
+	}
+	if existing >= 4 && len(data.PlanModels) < existing/2 {
+		return fmt.Errorf("%s: estimate count dropped from %d to %d; keeping existing data",
+			providerID, existing, len(data.PlanModels))
+	}
+	return nil
 }
 
 func (s *Service) fetchAndBuildOpenCode(ctx context.Context, now time.Time) (crawl.ProviderSyncData, error) {

@@ -20,65 +20,6 @@ const (
 // FetchFunc performs an HTTP GET request with the provided User-Agent and returns status + body.
 type FetchFunc func(ctx context.Context, url, userAgent string) (status int, body []byte, err error)
 
-// RawSources holds the raw payloads retrieved from upstream sources.
-type RawSources struct {
-	OpenCodeAPI         []byte
-	OpenCodeConsoleHTML string
-	CommandCodeGoHTML   string
-	AALeaderboardHTML   string
-	ModelsDevJSON       []byte
-}
-
-// FetchSources fetches the required OpenCode API payload and optional enricher
-// payloads concurrently, retrying each request once on failure.
-func FetchSources(ctx context.Context, fetch FetchFunc) (RawSources, error) {
-	if fetch == nil {
-		return RawSources{}, errors.New("crawl: fetch function is nil")
-	}
-
-	var (
-		res    RawSources
-		apiErr error
-		wg     sync.WaitGroup
-	)
-
-	wg.Add(5)
-	go func() {
-		defer wg.Done()
-		res.OpenCodeAPI, apiErr = fetchWithRetry(ctx, fetch, OpenCodeAPIURL)
-	}()
-	go func() {
-		defer wg.Done()
-		if body, err := fetchWithRetry(ctx, fetch, OpenCodeConsoleURL); err == nil {
-			res.OpenCodeConsoleHTML = string(body)
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		if body, err := fetchWithRetry(ctx, fetch, CommandCodeGoURL); err == nil {
-			res.CommandCodeGoHTML = string(body)
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		if body, err := fetchWithRetry(ctx, fetch, AALeaderboardURL); err == nil {
-			res.AALeaderboardHTML = string(body)
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		if body, err := fetchWithRetry(ctx, fetch, ModelsDevURL); err == nil {
-			res.ModelsDevJSON = body
-		}
-	}()
-	wg.Wait()
-
-	if apiErr != nil {
-		return RawSources{}, apiErr
-	}
-	return res, nil
-}
-
 // FetchEnrichers concurrently retrieves optional AA Leaderboard and models.dev payloads.
 func FetchEnrichers(ctx context.Context, fetch FetchFunc) (aaHTML string, modelsDevJSON []byte) {
 	if fetch == nil {

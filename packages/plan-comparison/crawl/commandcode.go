@@ -562,7 +562,7 @@ func extractGoatEstimatesTable(corpora []string) (ccGoatTable, bool) {
 				break
 			}
 			absIdx := from + idx
-			if objRaw, ok := findEnclosingJSONObject(corpus, absIdx, 65536); ok {
+			if objRaw, ok := findEnclosingJSONObject(corpus, absIdx, 1<<20); ok {
 				var table ccGoatTable
 				if err := json.Unmarshal([]byte(objRaw), &table); err == nil && len(table.Rows) > 0 {
 					return table, true

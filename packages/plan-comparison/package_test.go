@@ -648,3 +648,16 @@ func TestRefreshWithPartialFailureReturns200WithSyncError(t *testing.T) {
 		t.Fatalf("expected opencode model glm-5 persisted despite command-code failure, got %+v", refreshed.Database.Models)
 	}
 }
+
+func TestRefreshThrottleIsGlobalAcrossIPs(t *testing.T) {
+	client := newApp(t)
+	httpclienttest.New(client).Respond("*", newUpstreamStub(fixtureV1()).answer())
+
+	client.WithIP("203.0.113.1").
+		PostJSON("/plan-comparison/refresh", nil).
+		AssertOK()
+	// A different client IP must not mint a fresh throttle bucket.
+	client.WithIP("198.51.100.9").
+		PostJSON("/plan-comparison/refresh", nil).
+		AssertStatus(http.StatusTooManyRequests)
+}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/cache"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 
@@ -240,7 +241,7 @@ func TestLoadPageDataAutoSyncsWhenEmptyAndSkipsWhenPopulated(t *testing.T) {
 		t.Fatalf("expected SyncError = nil, got %q", *first.SyncError)
 	}
 
-	if len(locker.calls) != 1 || locker.calls[0].key != "plancomparison:sync" || locker.calls[0].ttl != 2*time.Minute {
+	if len(locker.calls) != 1 || locker.calls[0].key != "plancomparison:sync" || locker.calls[0].ttl != 3*time.Minute {
 		t.Fatalf("unexpected lock calls: %+v", locker.calls)
 	}
 
@@ -621,5 +622,109 @@ func TestLoadPageDataAutoSyncUsesHasAnyDefaultPlanEstimates(t *testing.T) {
 	}
 	if len(res.Database.PlanModels) != 2 {
 		t.Fatalf("expected 2 remaining estimates, got %d", len(res.Database.PlanModels))
+	}
+}
+
+func TestSyncReturnsCachedDataWhenLockTimesOut(t *testing.T) {
+	_, ctx := openTestDB(t)
+	fetcher := newMockFetcher(validMockHandlers())
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	clock := func(context.Context) time.Time { return now }
+
+	svc := service.New(service.Dependencies{Locker: &mockLocker{}, Fetch: fetcher.fetch, Clock: clock})
+	if _, err := svc.Sync(ctx); err != nil {
+		t.Fatalf("initial Sync: %v", err)
+	}
+
+	timeoutSvc := service.New(service.Dependencies{
+		Locker: &mockLocker{err: &cache.LockTimeoutError{Name: "plancomparison:sync"}},
+		Fetch:  fetcher.fetch,
+		Clock:  clock,
+	})
+	res, err := timeoutSvc.Sync(ctx)
+	if err != nil {
+		t.Fatalf("Sync with busy lock: %v, want cached data + warning", err)
+	}
+	if res.SyncError == nil || !strings.Contains(*res.SyncError, "already in progress") {
+		t.Fatalf("expected SyncError about in-progress sync, got %v", res.SyncError)
+	}
+	if len(res.Database.Models) != 1 || res.Database.Models[0].ID != "glm-5" {
+		t.Fatalf("expected cached glm-5 model, got %+v", res.Database.Models)
+	}
+}
+
+func multiModelHandlers(ids []string) map[string]mockResponse {
+	var api strings.Builder
+	api.WriteString(`{"object":"list","data":[`)
+	for i, id := range ids {
+		if i > 0 {
+			api.WriteString(",")
+		}
+		name := "Model " + strings.ToUpper(id[len(id)-1:])
+		api.WriteString(`{"id":"` + id + `","type":"chat","name":"` + name + `",` +
+			`"cost":{"text":{"input":{"price":1.0,"cache":{"read":0.2}},"output":{"price":3.2}}},` +
+			`"limit":{"context":204800,"output":131072},` +
+			`"modalities":{"input":["text"]},"capabilities":{"reasoning":{"supported":true}},` +
+			`"go":{"monthly_usage":{"go":60,"go-plus":240}}}`)
+	}
+	api.WriteString(`]}`)
+
+	var console strings.Builder
+	console.WriteString(`<table><thead><tr><th>Model</th><th>Est. requests / 5 hr</th></tr></thead><tbody>`)
+	for _, id := range ids {
+		name := "Model " + strings.ToUpper(id[len(id)-1:])
+		console.WriteString(`<tr><th scope="row"><span>` + name + `</span></th>` +
+			`<td data-allowance-type="requests"><span data-plan="go"><span data-layer="current-value">1,800</span></span>` +
+			`<span data-plan="go-plus"><span data-layer="current-value">7,200</span></span></td></tr>`)
+	}
+	console.WriteString(`</tbody></table>`)
+
+	return map[string]mockResponse{
+		crawl.OpenCodeAPIURL:     {status: http.StatusOK, body: api.String()},
+		crawl.OpenCodeConsoleURL: {status: http.StatusOK, body: console.String()},
+		crawl.CommandCodeGoURL:   {status: http.StatusOK, body: validCommandCodeHTML("m-a", "Model A")},
+		crawl.AALeaderboardURL:   {status: http.StatusOK, body: `{}`},
+		crawl.ModelsDevURL:       {status: http.StatusOK, body: `{}`},
+	}
+}
+
+func TestSyncKeepsExistingDataWhenProviderCatalogCollapses(t *testing.T) {
+	conn, ctx := openTestDB(t)
+	fetcher := newMockFetcher(multiModelHandlers([]string{"m-a", "m-b", "m-c"}))
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	svc := service.New(service.Dependencies{
+		Locker: &mockLocker{},
+		Fetch:  fetcher.fetch,
+		Clock:  func(context.Context) time.Time { return now },
+	})
+
+	if _, err := svc.Sync(ctx); err != nil {
+		t.Fatalf("initial Sync: %v", err)
+	}
+	var ocCount int
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM plan_model_estimates WHERE plan_id = 'oc-go'`).Scan(&ocCount); err != nil {
+		t.Fatalf("count oc-go estimates: %v", err)
+	}
+	if ocCount != 3 {
+		t.Fatalf("expected 3 oc-go estimates after initial sync, got %d", ocCount)
+	}
+
+	// Upstream now publishes only one of the three OpenCode models.
+	fetcher.SetHandlers(multiModelHandlers([]string{"m-a"}))
+	res, err := svc.Sync(ctx)
+	if err != nil {
+		t.Fatalf("second Sync: %v", err)
+	}
+	if res.SyncError == nil || !strings.Contains(*res.SyncError, "keeping existing data") {
+		t.Fatalf("expected SyncError about keeping existing data, got %v", res.SyncError)
+	}
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM plan_model_estimates WHERE plan_id = 'oc-go'`).Scan(&ocCount); err != nil {
+		t.Fatalf("count oc-go estimates after collapse: %v", err)
+	}
+	if ocCount != 3 {
+		t.Fatalf("expected oc-go estimates preserved at 3, got %d", ocCount)
+	}
+	if len(res.Database.Models) != 3 {
+		t.Fatalf("expected all 3 models preserved, got %+v", res.Database.Models)
 	}
 }

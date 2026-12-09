@@ -22,7 +22,6 @@ import type { PageProps, SyncResult } from '@/plan-comparison/types';
 import {
     DEFAULT_VIEW_DEFAULTS,
     readStoredViewState,
-    resetViewState,
     resolveViewState,
     writeStoredViewState,
 } from '@/plan-comparison/view-state';
@@ -165,7 +164,6 @@ export default function Index(initialProps: PageProps) {
     }, []);
 
     const handleResetView = useCallback(() => {
-        resetViewState();
         setSearchQuery('');
         setHideOldModels(DEFAULT_VIEW_DEFAULTS.filters.hideOldModels);
         setOldBefore(DEFAULT_VIEW_DEFAULTS.filters.oldBefore);

@@ -6,13 +6,7 @@ import (
 	"plancomparison/crawl"
 )
 
-func TestRound1AndRound3(t *testing.T) {
-	if got := crawl.Round1(45.67); got != 45.7 {
-		t.Fatalf("Round1(45.67) = %v, want 45.7", got)
-	}
-	if got := crawl.Round1(12.34); got != 12.3 {
-		t.Fatalf("Round1(12.34) = %v, want 12.3", got)
-	}
+func TestRound3(t *testing.T) {
 	if got := crawl.Round3(153846.153846); got != 154000 {
 		t.Fatalf("Round3(153846.153846) = %v, want 154000", got)
 	}

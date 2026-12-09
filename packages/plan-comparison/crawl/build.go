@@ -49,16 +49,6 @@ type CommandCodeBuildInput struct {
 	SourceURL         string
 }
 
-// BuildOpenCodeDatabase parses, joins, and enriches the OpenCode Go dataset.
-func BuildOpenCodeDatabase(input BuildInput) (models.DatabasePayload, error) {
-	data, err := BuildOpenCodeProviderData(input)
-	if err != nil {
-		return models.DatabasePayload{}, err
-	}
-	enriched := EnrichProviderModels(data, ParseLeaderboardIntel(input.AALeaderboardHTML), IndexModelsDev(input.ModelsDevJSON))
-	return enriched.DatabasePayload(), nil
-}
-
 // BuildOpenCodeProviderData parses and joins OpenCode API and Console HTML into a ProviderSyncData.
 func BuildOpenCodeProviderData(input BuildInput) (ProviderSyncData, error) {
 	apiRes, err := ParseOpenCodeAPI(input.OpenCodeAPI)

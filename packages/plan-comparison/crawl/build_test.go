@@ -57,10 +57,10 @@ func (m *mockFetcher) fetch(_ context.Context, url, userAgent string) (int, []by
 	return respSpec.status, []byte(respSpec.body), nil
 }
 
-func TestFetchSourcesRequiredVsOptional(t *testing.T) {
+func TestFetchOpenCodeRequiredVsOptional(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("retries required OpenCode API once and succeeds even when optional sources fail", func(t *testing.T) {
+	t.Run("retries required OpenCode API once and tolerates optional failures", func(t *testing.T) {
 		apiBody := `{"object":"list","data":[{"id":"m1","type":"chat","name":"Model One","go":{"monthly_usage":{"go":60}}}]}`
 		client := newMockFetcher(map[string][]mockResponse{
 			crawl.OpenCodeAPIURL: {
@@ -81,24 +81,26 @@ func TestFetchSourcesRequiredVsOptional(t *testing.T) {
 			},
 		})
 
-		raw, err := crawl.FetchSources(ctx, client.fetch)
+		apiJSON, consoleHTML, err := crawl.FetchOpenCode(ctx, client.fetch)
 		if err != nil {
-			t.Fatalf("FetchSources unexpected error: %v", err)
+			t.Fatalf("FetchOpenCode unexpected error: %v", err)
 		}
-		if string(raw.OpenCodeAPI) != apiBody {
-			t.Fatalf("OpenCodeAPI = %q, want %q", string(raw.OpenCodeAPI), apiBody)
+		if string(apiJSON) != apiBody {
+			t.Fatalf("OpenCodeAPI = %q, want %q", string(apiJSON), apiBody)
 		}
-		if raw.OpenCodeConsoleHTML != "" {
-			t.Fatalf("expected empty OpenCodeConsoleHTML on failure, got %q", raw.OpenCodeConsoleHTML)
-		}
-		if raw.AALeaderboardHTML != "" {
-			t.Fatalf("expected empty AALeaderboardHTML on failure, got %q", raw.AALeaderboardHTML)
-		}
-		if len(raw.ModelsDevJSON) != 0 {
-			t.Fatalf("expected empty ModelsDevJSON on failure, got %q", string(raw.ModelsDevJSON))
+		if consoleHTML != "" {
+			t.Fatalf("expected empty console HTML on failure, got %q", consoleHTML)
 		}
 		if client.calls[crawl.OpenCodeAPIURL] != 2 {
 			t.Fatalf("OpenCodeAPI calls = %d, want 2", client.calls[crawl.OpenCodeAPIURL])
+		}
+
+		aaHTML, modelsDevJSON := crawl.FetchEnrichers(ctx, client.fetch)
+		if aaHTML != "" {
+			t.Fatalf("expected empty AA HTML on failure, got %q", aaHTML)
+		}
+		if len(modelsDevJSON) != 0 {
+			t.Fatalf("expected empty ModelsDevJSON on failure, got %q", string(modelsDevJSON))
 		}
 		for _, ua := range client.headers {
 			if ua != crawl.CrawlerUserAgent {
@@ -118,7 +120,7 @@ func TestFetchSourcesRequiredVsOptional(t *testing.T) {
 			},
 		})
 
-		_, err := crawl.FetchSources(ctx, client.fetch)
+		_, _, err := crawl.FetchOpenCode(ctx, client.fetch)
 		if err == nil {
 			t.Fatal("expected error when OpenCode API fails twice")
 		}
@@ -128,12 +130,15 @@ func TestFetchSourcesRequiredVsOptional(t *testing.T) {
 	})
 
 	t.Run("returns error when fetch callback is nil", func(t *testing.T) {
-		if _, err := crawl.FetchSources(ctx, nil); err == nil {
+		if _, _, err := crawl.FetchOpenCode(ctx, nil); err == nil {
 			t.Fatal("expected error for nil FetchFunc")
+		}
+		if aaHTML, mdJSON := crawl.FetchEnrichers(ctx, nil); aaHTML != "" || len(mdJSON) != 0 {
+			t.Fatalf("expected empty enrichers for nil FetchFunc, got %q / %q", aaHTML, mdJSON)
 		}
 	})
 
-	t.Run("populates all four payloads when all sources succeed", func(t *testing.T) {
+	t.Run("populates all payloads when all sources succeed", func(t *testing.T) {
 		apiBody := `{"object":"list","data":[{"id":"m1","type":"chat","name":"Model One","go":{"monthly_usage":{"go":60}}}]}`
 		client := newMockFetcher(map[string][]mockResponse{
 			crawl.OpenCodeAPIURL:     {{status: http.StatusOK, body: apiBody}},
@@ -142,12 +147,13 @@ func TestFetchSourcesRequiredVsOptional(t *testing.T) {
 			crawl.ModelsDevURL:       {{status: http.StatusOK, body: `{"p":{"models":{}}}`}},
 		})
 
-		raw, err := crawl.FetchSources(ctx, client.fetch)
+		apiJSON, consoleHTML, err := crawl.FetchOpenCode(ctx, client.fetch)
 		if err != nil {
-			t.Fatalf("FetchSources unexpected error: %v", err)
+			t.Fatalf("FetchOpenCode unexpected error: %v", err)
 		}
-		if string(raw.OpenCodeAPI) != apiBody || raw.OpenCodeConsoleHTML != "<html>console</html>" || raw.AALeaderboardHTML != "<html>aa</html>" || string(raw.ModelsDevJSON) != `{"p":{"models":{}}}` {
-			t.Fatalf("unexpected RawSources: %+v", raw)
+		aaHTML, modelsDevJSON := crawl.FetchEnrichers(ctx, client.fetch)
+		if string(apiJSON) != apiBody || consoleHTML != "<html>console</html>" || aaHTML != "<html>aa</html>" || string(modelsDevJSON) != `{"p":{"models":{}}}` {
+			t.Fatalf("unexpected payloads: api=%q console=%q aa=%q md=%q", apiJSON, consoleHTML, aaHTML, modelsDevJSON)
 		}
 	})
 }
@@ -236,7 +242,7 @@ func TestAALeaderboardAndModelsDev(t *testing.T) {
 	})
 }
 
-func TestBuildOpenCodeDatabaseJoinAndEdgeCases(t *testing.T) {
+func TestBuildOpenCodeProviderDataJoinAndEdgeCases(t *testing.T) {
 	fetchedAt := time.Date(2026, 12, 4, 11, 0, 0, 0, time.UTC)
 
 	apiJSON := []byte(`{
@@ -344,7 +350,7 @@ func TestBuildOpenCodeDatabaseJoinAndEdgeCases(t *testing.T) {
 		} }
 	}`)
 
-	payload, err := crawl.BuildOpenCodeDatabase(crawl.BuildInput{
+	data, err := crawl.BuildOpenCodeProviderData(crawl.BuildInput{
 		OpenCodeAPI:         apiJSON,
 		OpenCodeConsoleHTML: consoleHTML,
 		AALeaderboardHTML:   aaHTML,
@@ -352,8 +358,9 @@ func TestBuildOpenCodeDatabaseJoinAndEdgeCases(t *testing.T) {
 		FetchedAt:           fetchedAt,
 	})
 	if err != nil {
-		t.Fatalf("BuildOpenCodeDatabase unexpected error: %v", err)
+		t.Fatalf("BuildOpenCodeProviderData unexpected error: %v", err)
 	}
+	payload := crawl.EnrichProviderModels(data, crawl.ParseLeaderboardIntel(aaHTML), crawl.IndexModelsDev(modelsDevJSON)).DatabasePayload()
 
 	// Providers & Plans
 	if len(payload.Providers) != 1 || payload.Providers[0].ID != "opencode" || payload.Providers[0].Name != "OpenCode Go" {
@@ -457,7 +464,7 @@ func TestBuildOpenCodeDatabaseJoinAndEdgeCases(t *testing.T) {
 
 	t.Run("returns ErrEmptyCrawlResult when API yields 0 paid models", func(t *testing.T) {
 		emptyAPI := []byte(`{"object":"list","data":[{"id":"free","type":"chat","name":"Free","go":null}]}`)
-		_, err := crawl.BuildOpenCodeDatabase(crawl.BuildInput{
+		_, err := crawl.BuildOpenCodeProviderData(crawl.BuildInput{
 			OpenCodeAPI: emptyAPI,
 			FetchedAt:   fetchedAt,
 		})
@@ -478,14 +485,14 @@ func TestBuildOpenCodeDatabaseJoinAndEdgeCases(t *testing.T) {
 				}
 			]
 		}`)
-		if _, err := crawl.BuildOpenCodeDatabase(crawl.BuildInput{
+		if _, err := crawl.BuildOpenCodeProviderData(crawl.BuildInput{
 			OpenCodeAPI: singleAPI,
 			FetchedAt:   fetchedAt,
 		}); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
 			t.Fatalf("err = %v, want errors.Is(_, ErrEmptyCrawlResult)", err)
 		}
 
-		res, err := crawl.BuildOpenCodeDatabase(crawl.BuildInput{
+		res, err := crawl.BuildOpenCodeProviderData(crawl.BuildInput{
 			OpenCodeAPI:         singleAPI,
 			OpenCodeConsoleHTML: `<table><tr><th>Model</th><th>Est</th></tr><tr><th><span>Paid No Rates</span></th><td data-allowance-type="requests"><span data-plan="go">400</span></td></tr></table>`,
 			FetchedAt:           fetchedAt,
@@ -507,7 +514,7 @@ func TestBuildOpenCodeDatabaseJoinAndEdgeCases(t *testing.T) {
 	})
 
 	t.Run("returns parse error for invalid OpenCodeAPI JSON", func(t *testing.T) {
-		_, err := crawl.BuildOpenCodeDatabase(crawl.BuildInput{
+		_, err := crawl.BuildOpenCodeProviderData(crawl.BuildInput{
 			OpenCodeAPI: []byte(`{broken`),
 			FetchedAt:   fetchedAt,
 		})

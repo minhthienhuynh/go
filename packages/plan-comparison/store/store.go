@@ -42,6 +42,20 @@ func HasEstimates(ctx context.Context, planID string) (bool, error) {
 	return exists, nil
 }
 
+// CountPlanEstimates returns how many estimate rows exist for the given plans.
+func CountPlanEstimates(ctx context.Context, planIDs []string) (int, error) {
+	if len(planIDs) == 0 {
+		return 0, nil
+	}
+	count, err := model.Query[models.PlanModelEstimate]().
+		WhereIn("plan_id", planIDs).
+		Count(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("store: count estimates for plans %v: %w", planIDs, err)
+	}
+	return count, nil
+}
+
 // LoadDatabase reads all providers, plans, models, pricing, estimates, and the newest snapshot.
 func LoadDatabase(ctx context.Context) (models.DatabasePayload, *models.PlanSnapshot, error) {
 	payload, err := loadPayload(ctx)
@@ -182,6 +196,10 @@ func RecordSnapshot(
 
 // SaveSyncedDatabase persists synced models, pricing, and estimates, prunes orphaned models,
 // records a versioned snapshot, and retains only the 3 newest snapshots.
+//
+// Deprecated: production sync uses per-provider SaveProviderPayload plus a
+// single RecordSnapshot at the end of the run. This whole-payload variant is
+// kept only for the store tests that exercise snapshot retention directly.
 func SaveSyncedDatabase(
 	ctx context.Context,
 	payload models.DatabasePayload,
@@ -417,14 +435,6 @@ func collectProviderIDs(payload models.DatabasePayload) []string {
 			seen[pr.ProviderID] = struct{}{}
 		}
 	}
-	if len(seen) == 0 {
-		defaults := models.DefaultProviders()
-		ids := make([]string, len(defaults))
-		for i, p := range defaults {
-			ids[i] = p.ID
-		}
-		return ids
-	}
 	ids := make([]string, 0, len(seen))
 	for id := range seen {
 		ids = append(ids, id)
@@ -444,14 +454,6 @@ func collectPlanIDs(payload models.DatabasePayload) []string {
 		if pm.PlanID != "" {
 			seen[pm.PlanID] = struct{}{}
 		}
-	}
-	if len(seen) == 0 {
-		defaults := models.DefaultPlans()
-		ids := make([]string, len(defaults))
-		for i, pl := range defaults {
-			ids[i] = pl.ID
-		}
-		return ids
 	}
 	ids := make([]string, 0, len(seen))
 	for id := range seen {
@@ -685,7 +687,9 @@ func mergeModelMetadata(base, incoming models.AIModel, authoritative bool) model
 	if incoming.IntelligenceIndex != nil {
 		out.IntelligenceIndex = incoming.IntelligenceIndex
 	}
-	out.SupportsText = base.SupportsText || incoming.SupportsText
+	if authoritative {
+		out.SupportsText = incoming.SupportsText
+	}
 	out.SupportsVision = base.SupportsVision || incoming.SupportsVision
 	out.SupportsReasoning = base.SupportsReasoning || incoming.SupportsReasoning
 	return out
