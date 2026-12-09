@@ -7,81 +7,49 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/httpclienttest"
+	"go.laravel.com/laraveltest"
 
 	"plancomparison/crawl"
 	"plancomparison/models"
 )
 
-type mockResponse struct {
-	status int
-	body   string
-	err    error
+// newFetchTestClient builds a minimal application whose ctx carries the
+// httpclient subsystem, so crawl fetches can be faked with httpclienttest.
+func newFetchTestClient(t *testing.T) (*laraveltest.Client, context.Context) {
+	t.Helper()
+	client := laraveltest.New(t, laravel.Options{})
+	return client, client.Context()
 }
 
-type mockFetcher struct {
-	mu       sync.Mutex
-	handlers map[string][]mockResponse
-	calls    map[string]int
-	headers  []string
-}
-
-func newMockFetcher(handlers map[string][]mockResponse) *mockFetcher {
-	return &mockFetcher{
-		handlers: handlers,
-		calls:    make(map[string]int),
+func countSent(fake *httpclienttest.Fake, url string) int {
+	n := 0
+	for _, req := range fake.Sent() {
+		if req.URL == url {
+			n++
+		}
 	}
-}
-
-func (m *mockFetcher) fetch(_ context.Context, url, userAgent string) (int, []byte, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	m.headers = append(m.headers, userAgent)
-	idx := m.calls[url]
-	m.calls[url] = idx + 1
-
-	seq := m.handlers[url]
-	if len(seq) == 0 {
-		return http.StatusNotFound, []byte("not found"), nil
-	}
-	respSpec := seq[len(seq)-1]
-	if idx < len(seq) {
-		respSpec = seq[idx]
-	}
-	if respSpec.err != nil {
-		return 0, nil, respSpec.err
-	}
-	return respSpec.status, []byte(respSpec.body), nil
+	return n
 }
 
 func TestFetchOpenCodeRequiredVsOptional(t *testing.T) {
-	ctx := context.Background()
-
 	t.Run("retries required OpenCode API once and tolerates optional failures", func(t *testing.T) {
+		client, ctx := newFetchTestClient(t)
 		apiBody := `{"object":"list","data":[{"id":"m1","type":"chat","name":"Model One","go":{"monthly_usage":{"go":60}}}]}`
-		client := newMockFetcher(map[string][]mockResponse{
-			crawl.OpenCodeAPIURL: {
-				{status: http.StatusServiceUnavailable, body: "busy"},
-				{status: http.StatusOK, body: apiBody},
-			},
-			crawl.OpenCodeConsoleURL: {
-				{status: http.StatusInternalServerError, body: "down"},
-				{status: http.StatusInternalServerError, body: "still down"},
-			},
-			crawl.AALeaderboardURL: {
-				{err: errors.New("network timeout")},
-				{err: errors.New("network timeout")},
-			},
-			crawl.ModelsDevURL: {
-				{status: http.StatusBadGateway, body: "bad gateway"},
-				{status: http.StatusBadGateway, body: "bad gateway"},
-			},
-		})
+		fake := httpclienttest.New(client).
+			Respond("opencode.ai/inference/go/v1/models", httpclienttest.NewSequence(
+				httpclienttest.Status(http.StatusServiceUnavailable),
+				httpclienttest.Text(apiBody),
+			)).
+			Respond("opencode.ai/console/go", httpclienttest.Status(http.StatusInternalServerError)).
+			Respond("artificialanalysis.ai/leaderboards/models", httpclienttest.FailedConnection()).
+			Respond("models.dev/api.json", httpclienttest.Status(http.StatusBadGateway))
 
-		apiJSON, consoleHTML, err := crawl.FetchOpenCode(ctx, client.fetch)
+		apiJSON, consoleHTML, err := crawl.FetchOpenCode(ctx)
 		if err != nil {
 			t.Fatalf("FetchOpenCode unexpected error: %v", err)
 		}
@@ -91,67 +59,53 @@ func TestFetchOpenCodeRequiredVsOptional(t *testing.T) {
 		if consoleHTML != "" {
 			t.Fatalf("expected empty console HTML on failure, got %q", consoleHTML)
 		}
-		if client.calls[crawl.OpenCodeAPIURL] != 2 {
-			t.Fatalf("OpenCodeAPI calls = %d, want 2", client.calls[crawl.OpenCodeAPIURL])
+		if got := countSent(fake, crawl.OpenCodeAPIURL); got != 2 {
+			t.Fatalf("OpenCodeAPI attempts = %d, want 2", got)
 		}
 
-		aaHTML, modelsDevJSON := crawl.FetchEnrichers(ctx, client.fetch)
+		aaHTML, modelsDevJSON := crawl.FetchEnrichers(ctx)
 		if aaHTML != "" {
 			t.Fatalf("expected empty AA HTML on failure, got %q", aaHTML)
 		}
 		if len(modelsDevJSON) != 0 {
 			t.Fatalf("expected empty ModelsDevJSON on failure, got %q", string(modelsDevJSON))
 		}
-		for _, ua := range client.headers {
-			if ua != crawl.CrawlerUserAgent {
+		for _, req := range fake.Sent() {
+			if ua := req.Header.Get("User-Agent"); ua != crawl.CrawlerUserAgent {
 				t.Fatalf("User-Agent = %q, want %q", ua, crawl.CrawlerUserAgent)
 			}
 		}
 	})
 
 	t.Run("returns error when required OpenCode API fails twice", func(t *testing.T) {
-		client := newMockFetcher(map[string][]mockResponse{
-			crawl.OpenCodeAPIURL: {
-				{status: http.StatusInternalServerError, body: "err1"},
-				{err: errors.New("transport down")},
-			},
-			crawl.OpenCodeConsoleURL: {
-				{status: http.StatusOK, body: "<html>console</html>"},
-			},
-		})
+		client, ctx := newFetchTestClient(t)
+		fake := httpclienttest.New(client).
+			Respond("opencode.ai/inference/go/v1/models", httpclienttest.Status(http.StatusInternalServerError)).
+			Respond("opencode.ai/console/go", httpclienttest.Text("<html>console</html>"))
 
-		_, _, err := crawl.FetchOpenCode(ctx, client.fetch)
+		_, _, err := crawl.FetchOpenCode(ctx)
 		if err == nil {
 			t.Fatal("expected error when OpenCode API fails twice")
 		}
-		if client.calls[crawl.OpenCodeAPIURL] != 2 {
-			t.Fatalf("OpenCodeAPI calls = %d, want 2", client.calls[crawl.OpenCodeAPIURL])
-		}
-	})
-
-	t.Run("returns error when fetch callback is nil", func(t *testing.T) {
-		if _, _, err := crawl.FetchOpenCode(ctx, nil); err == nil {
-			t.Fatal("expected error for nil FetchFunc")
-		}
-		if aaHTML, mdJSON := crawl.FetchEnrichers(ctx, nil); aaHTML != "" || len(mdJSON) != 0 {
-			t.Fatalf("expected empty enrichers for nil FetchFunc, got %q / %q", aaHTML, mdJSON)
+		if got := countSent(fake, crawl.OpenCodeAPIURL); got != 2 {
+			t.Fatalf("OpenCodeAPI attempts = %d, want 2", got)
 		}
 	})
 
 	t.Run("populates all payloads when all sources succeed", func(t *testing.T) {
+		client, ctx := newFetchTestClient(t)
 		apiBody := `{"object":"list","data":[{"id":"m1","type":"chat","name":"Model One","go":{"monthly_usage":{"go":60}}}]}`
-		client := newMockFetcher(map[string][]mockResponse{
-			crawl.OpenCodeAPIURL:     {{status: http.StatusOK, body: apiBody}},
-			crawl.OpenCodeConsoleURL: {{status: http.StatusOK, body: "<html>console</html>"}},
-			crawl.AALeaderboardURL:   {{status: http.StatusOK, body: "<html>aa</html>"}},
-			crawl.ModelsDevURL:       {{status: http.StatusOK, body: `{"p":{"models":{}}}`}},
-		})
+		httpclienttest.New(client).
+			Respond("opencode.ai/inference/go/v1/models", httpclienttest.Text(apiBody)).
+			Respond("opencode.ai/console/go", httpclienttest.Text("<html>console</html>")).
+			Respond("artificialanalysis.ai/leaderboards/models", httpclienttest.Text("<html>aa</html>")).
+			Respond("models.dev/api.json", httpclienttest.Text(`{"p":{"models":{}}}`))
 
-		apiJSON, consoleHTML, err := crawl.FetchOpenCode(ctx, client.fetch)
+		apiJSON, consoleHTML, err := crawl.FetchOpenCode(ctx)
 		if err != nil {
 			t.Fatalf("FetchOpenCode unexpected error: %v", err)
 		}
-		aaHTML, modelsDevJSON := crawl.FetchEnrichers(ctx, client.fetch)
+		aaHTML, modelsDevJSON := crawl.FetchEnrichers(ctx)
 		if string(apiJSON) != apiBody || consoleHTML != "<html>console</html>" || aaHTML != "<html>aa</html>" || string(modelsDevJSON) != `{"p":{"models":{}}}` {
 			t.Fatalf("unexpected payloads: api=%q console=%q aa=%q md=%q", apiJSON, consoleHTML, aaHTML, modelsDevJSON)
 		}

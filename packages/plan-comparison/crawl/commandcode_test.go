@@ -1,13 +1,14 @@
 package crawl_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"go.laravel.com/httpclienttest"
 
 	"plancomparison/crawl"
 )
@@ -34,14 +35,12 @@ func TestOutputTokensForVendor(t *testing.T) {
 }
 
 func TestFetchCommandCode(t *testing.T) {
-	ctx := context.Background()
-
 	t.Run("returns body on success", func(t *testing.T) {
-		client := newMockFetcher(map[string][]mockResponse{
-			crawl.CommandCodeGoURL: {{status: http.StatusOK, body: "<html>cmd-go</html>"}},
-		})
+		client, ctx := newFetchTestClient(t)
+		httpclienttest.New(client).
+			Respond("commandcode.ai/docs/plans/go", httpclienttest.Text("<html>cmd-go</html>"))
 
-		htmlStr, err := crawl.FetchCommandCode(ctx, client.fetch)
+		htmlStr, err := crawl.FetchCommandCode(ctx)
 		if err != nil {
 			t.Fatalf("FetchCommandCode unexpected error: %v", err)
 		}
@@ -50,25 +49,16 @@ func TestFetchCommandCode(t *testing.T) {
 		}
 	})
 
-	t.Run("returns error when CommandCodeGoURL returns 500 twice", func(t *testing.T) {
-		client := newMockFetcher(map[string][]mockResponse{
-			crawl.CommandCodeGoURL: {
-				{status: http.StatusInternalServerError, body: "err1"},
-				{status: http.StatusInternalServerError, body: "err2"},
-			},
-		})
+	t.Run("returns error when CommandCodeGoURL returns 500", func(t *testing.T) {
+		client, ctx := newFetchTestClient(t)
+		fake := httpclienttest.New(client).
+			Respond("commandcode.ai/docs/plans/go", httpclienttest.Status(http.StatusInternalServerError))
 
-		if _, err := crawl.FetchCommandCode(ctx, client.fetch); err == nil {
-			t.Fatal("expected error when Command Code fetch fails twice")
+		if _, err := crawl.FetchCommandCode(ctx); err == nil {
+			t.Fatal("expected error when Command Code fetch fails")
 		}
-		if client.calls[crawl.CommandCodeGoURL] != 2 {
-			t.Fatalf("CommandCodeGoURL calls = %d, want 2", client.calls[crawl.CommandCodeGoURL])
-		}
-	})
-
-	t.Run("returns error when fetch callback is nil", func(t *testing.T) {
-		if _, err := crawl.FetchCommandCode(ctx, nil); err == nil {
-			t.Fatal("expected error for nil FetchFunc")
+		if got := countSent(fake, crawl.CommandCodeGoURL); got != 2 {
+			t.Fatalf("CommandCodeGoURL attempts = %d, want 2", got)
 		}
 	})
 }

@@ -12,7 +12,6 @@ import (
 	"go.laravel.com/cache"
 	"go.laravel.com/config"
 	"go.laravel.com/date"
-	"go.laravel.com/httpclient"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 
@@ -118,7 +117,6 @@ func (p *Package) serviceFor() *service.Service {
 func newSyncService() *service.Service {
 	return service.New(service.Dependencies{
 		Locker: laravelLocker{},
-		Fetch:  fetchURL,
 		Clock:  date.Now,
 	})
 }
@@ -153,15 +151,4 @@ type laravelLocker struct{}
 
 func (laravelLocker) WithLock(ctx context.Context, key string, ttl time.Duration, fn func(context.Context) error) error {
 	return cache.Lock(key, ttl).BlockRun(ctx, syncLockWait, fn)
-}
-
-func fetchURL(ctx context.Context, url, userAgent string) (int, []byte, error) {
-	res, err := httpclient.Headers(map[string]string{"User-Agent": userAgent}).
-		Timeout(20*time.Second).
-		TotalTimeout(20*time.Second).
-		Get(ctx, url)
-	if err != nil {
-		return 0, nil, err
-	}
-	return res.Status, res.Body, nil
 }

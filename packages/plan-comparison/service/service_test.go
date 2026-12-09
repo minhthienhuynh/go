@@ -8,9 +8,12 @@ import (
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/cache"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/httpclienttest"
+	"go.laravel.com/laraveltest"
 
 	"plancomparison/crawl"
 	"plancomparison/migrations"
@@ -18,25 +21,23 @@ import (
 	"plancomparison/service"
 )
 
-func openTestDB(t *testing.T) (*db.DB, context.Context) {
+func openServiceTestDB(t *testing.T) (*db.DB, context.Context, *upstreamStub) {
 	t.Helper()
 
-	conn, err := db.Open(db.Config{URL: "sqlite::memory:"}, sqlite.Driver)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = conn.Close()
-	})
+	client := laraveltest.New(t, laravel.Options{
+		Drivers:    []db.Driver{sqlite.Driver},
+		Migrations: migrations.All,
+	}, laraveltest.Env(map[string]string{
+		"DATABASE_URL":      "sqlite::memory:",
+		"OTEL_SDK_DISABLED": "true",
+		"CACHE_STORE":       "memory",
+		"SESSION_DRIVER":    "memory",
+	}), laraveltest.RefreshDatabase)
 
-	ctx := conn.Context(context.Background())
-	for _, m := range migrations.All {
-		if err := m.Run(ctx); err != nil {
-			t.Fatalf("run migration %s: %v", m.Name, err)
-		}
-	}
-
-	return conn, ctx
+	ctx := client.Context()
+	stub := &upstreamStub{handlers: map[string]mockResponse{}}
+	stub.fake = httpclienttest.New(client).Respond("*", stub.answer())
+	return db.From(ctx), ctx, stub
 }
 
 type lockCall struct {
@@ -75,51 +76,41 @@ func (l *mockLocker) WithLock(ctx context.Context, key string, ttl time.Duration
 type mockResponse struct {
 	status int
 	body   string
-	err    error
 }
 
-type mockFetcher struct {
-	mu       sync.Mutex
+// upstreamStub serves mockResponse handlers through the framework httpclient
+// fake; TotalCalls counts every request the fake actually served.
+type upstreamStub struct {
+	mu       sync.RWMutex
 	handlers map[string]mockResponse
-	calls    map[string]int
+	fake     *httpclienttest.Fake
 }
 
-func newMockFetcher(handlers map[string]mockResponse) *mockFetcher {
-	return &mockFetcher{
-		handlers: handlers,
-		calls:    make(map[string]int),
+func (s *upstreamStub) SetHandlers(handlers map[string]mockResponse) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	copied := make(map[string]mockResponse, len(handlers))
+	for k, v := range handlers {
+		copied[k] = v
 	}
+	s.handlers = copied
 }
 
-func (m *mockFetcher) SetHandlers(handlers map[string]mockResponse) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.handlers = handlers
+func (s *upstreamStub) TotalCalls() int {
+	return len(s.fake.Sent())
 }
 
-func (m *mockFetcher) TotalCalls() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	total := 0
-	for _, c := range m.calls {
-		total += c
-	}
-	return total
-}
-
-func (m *mockFetcher) fetch(_ context.Context, url, _ string) (int, []byte, error) {
-	m.mu.Lock()
-	m.calls[url]++
-	spec, ok := m.handlers[url]
-	m.mu.Unlock()
-
-	if !ok {
-		return http.StatusNotFound, []byte("not found"), nil
-	}
-	if spec.err != nil {
-		return 0, nil, spec.err
-	}
-	return spec.status, []byte(spec.body), nil
+func (s *upstreamStub) answer() httpclienttest.Answer {
+	return httpclienttest.AnswerFunc(func(req *httpclienttest.Request) httpclienttest.Answer {
+		s.mu.RLock()
+		spec, ok := s.handlers[req.URL]
+		s.mu.RUnlock()
+		if !ok {
+			return httpclienttest.Text("not found").WithStatus(http.StatusNotFound)
+		}
+		return httpclienttest.Text(spec.body).WithStatus(spec.status)
+	})
 }
 
 func validMockHandlers() map[string]mockResponse {
@@ -182,14 +173,13 @@ func failingAPIHandlers() map[string]mockResponse {
 }
 
 func TestLoadPageDataAutoSyncsWhenEmptyAndSkipsWhenPopulated(t *testing.T) {
-	_, ctx := openTestDB(t)
+	_, ctx, fetcher := openServiceTestDB(t)
 	locker := &mockLocker{}
-	fetcher := newMockFetcher(validMockHandlers())
+	fetcher.SetHandlers(validMockHandlers())
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 
 	svc := service.New(service.Dependencies{
 		Locker: locker,
-		Fetch:  fetcher.fetch,
 		Clock:  func(context.Context) time.Time { return now },
 	})
 
@@ -262,13 +252,12 @@ func TestLoadPageDataAutoSyncsWhenEmptyAndSkipsWhenPopulated(t *testing.T) {
 }
 
 func TestLoadPageDataWithoutAutoSyncReturnsEmptyWhenDBIsEmpty(t *testing.T) {
-	_, ctx := openTestDB(t)
+	_, ctx, fetcher := openServiceTestDB(t)
 	locker := &mockLocker{}
-	fetcher := newMockFetcher(validMockHandlers())
+	fetcher.SetHandlers(validMockHandlers())
 
 	svc := service.New(service.Dependencies{
 		Locker: locker,
-		Fetch:  fetcher.fetch,
 		Clock:  func(context.Context) time.Time { return time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC) },
 	})
 
@@ -288,14 +277,13 @@ func TestLoadPageDataWithoutAutoSyncReturnsEmptyWhenDBIsEmpty(t *testing.T) {
 }
 
 func TestSyncPreservesExistingDataOnCrawlFailure(t *testing.T) {
-	_, ctx := openTestDB(t)
+	_, ctx, fetcher := openServiceTestDB(t)
 	locker := &mockLocker{}
-	fetcher := newMockFetcher(validMockHandlers())
+	fetcher.SetHandlers(validMockHandlers())
 	currentTime := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 
 	svc := service.New(service.Dependencies{
 		Locker: locker,
-		Fetch:  fetcher.fetch,
 		Clock:  func(context.Context) time.Time { return currentTime },
 	})
 
@@ -337,15 +325,14 @@ func TestSyncPreservesExistingDataOnCrawlFailure(t *testing.T) {
 }
 
 func TestSyncRollsBackToLatestSnapshotWhenEmptyAndCrawlFails(t *testing.T) {
-	conn, ctx := openTestDB(t)
+	conn, ctx, fetcher := openServiceTestDB(t)
 	locker := &mockLocker{}
-	fetcher := newMockFetcher(validMockHandlers())
+	fetcher.SetHandlers(validMockHandlers())
 	t1 := time.Date(2026, 12, 4, 9, 30, 0, 0, time.UTC)
 	currentTime := t1
 
 	svc := service.New(service.Dependencies{
 		Locker: locker,
-		Fetch:  fetcher.fetch,
 		Clock:  func(context.Context) time.Time { return currentTime },
 	})
 
@@ -397,13 +384,12 @@ func TestSyncRollsBackToLatestSnapshotWhenEmptyAndCrawlFails(t *testing.T) {
 }
 
 func TestSyncFailsWhenEmptyAndNoSnapshotExists(t *testing.T) {
-	_, ctx := openTestDB(t)
+	_, ctx, fetcher := openServiceTestDB(t)
 	locker := &mockLocker{}
-	fetcher := newMockFetcher(failingAPIHandlers())
+	fetcher.SetHandlers(failingAPIHandlers())
 
 	svc := service.New(service.Dependencies{
 		Locker: locker,
-		Fetch:  fetcher.fetch,
 		Clock:  func(context.Context) time.Time { return time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC) },
 	})
 
@@ -426,14 +412,13 @@ func TestSyncFailsWhenEmptyAndNoSnapshotExists(t *testing.T) {
 }
 
 func TestSyncHandlesBuildFailureWhenEmptyAndSnapshotExists(t *testing.T) {
-	conn, ctx := openTestDB(t)
+	conn, ctx, fetcher := openServiceTestDB(t)
 	locker := &mockLocker{}
-	fetcher := newMockFetcher(validMockHandlers())
+	fetcher.SetHandlers(validMockHandlers())
 	t1 := time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)
 
 	svc := service.New(service.Dependencies{
 		Locker: locker,
-		Fetch:  fetcher.fetch,
 		Clock:  func(context.Context) time.Time { return t1 },
 	})
 
@@ -463,7 +448,7 @@ func TestSyncHandlesBuildFailureWhenEmptyAndSnapshotExists(t *testing.T) {
 }
 
 func TestLoadPageDataConcurrentColdStartSingleSync(t *testing.T) {
-	conn, ctx := openTestDB(t)
+	conn, ctx, fetcher := openServiceTestDB(t)
 
 	const workers = 3
 	var barrier sync.WaitGroup
@@ -474,12 +459,11 @@ func TestLoadPageDataConcurrentColdStartSingleSync(t *testing.T) {
 			barrier.Wait()
 		},
 	}
-	fetcher := newMockFetcher(validMockHandlers())
+	fetcher.SetHandlers(validMockHandlers())
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 
 	svc := service.New(service.Dependencies{
 		Locker: locker,
-		Fetch:  fetcher.fetch,
 		Clock:  func(context.Context) time.Time { return now },
 	})
 
@@ -534,15 +518,14 @@ func TestLoadPageDataConcurrentColdStartSingleSync(t *testing.T) {
 }
 
 func TestSyncRunsProvidersSequentiallyAndHandlesPartialFailure(t *testing.T) {
-	conn, ctx := openTestDB(t)
+	conn, ctx, fetcher := openServiceTestDB(t)
 	locker := &mockLocker{}
-	fetcher := newMockFetcher(validMockHandlers())
+	fetcher.SetHandlers(validMockHandlers())
 	t1 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	current := t1
 
 	svc := service.New(service.Dependencies{
 		Locker: locker,
-		Fetch:  fetcher.fetch,
 		Clock:  func(context.Context) time.Time { return current },
 	})
 
@@ -594,14 +577,13 @@ func TestSyncRunsProvidersSequentiallyAndHandlesPartialFailure(t *testing.T) {
 }
 
 func TestLoadPageDataAutoSyncUsesHasAnyDefaultPlanEstimates(t *testing.T) {
-	conn, ctx := openTestDB(t)
+	conn, ctx, fetcher := openServiceTestDB(t)
 	locker := &mockLocker{}
-	fetcher := newMockFetcher(validMockHandlers())
+	fetcher.SetHandlers(validMockHandlers())
 	t1 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 
 	svc := service.New(service.Dependencies{
 		Locker: locker,
-		Fetch:  fetcher.fetch,
 		Clock:  func(context.Context) time.Time { return t1 },
 	})
 
@@ -626,19 +608,18 @@ func TestLoadPageDataAutoSyncUsesHasAnyDefaultPlanEstimates(t *testing.T) {
 }
 
 func TestSyncReturnsCachedDataWhenLockTimesOut(t *testing.T) {
-	_, ctx := openTestDB(t)
-	fetcher := newMockFetcher(validMockHandlers())
+	_, ctx, fetcher := openServiceTestDB(t)
+	fetcher.SetHandlers(validMockHandlers())
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	clock := func(context.Context) time.Time { return now }
 
-	svc := service.New(service.Dependencies{Locker: &mockLocker{}, Fetch: fetcher.fetch, Clock: clock})
+	svc := service.New(service.Dependencies{Locker: &mockLocker{}, Clock: clock})
 	if _, err := svc.Sync(ctx); err != nil {
 		t.Fatalf("initial Sync: %v", err)
 	}
 
 	timeoutSvc := service.New(service.Dependencies{
 		Locker: &mockLocker{err: &cache.LockTimeoutError{Name: "plancomparison:sync"}},
-		Fetch:  fetcher.fetch,
 		Clock:  clock,
 	})
 	res, err := timeoutSvc.Sync(ctx)
@@ -689,12 +670,11 @@ func multiModelHandlers(ids []string) map[string]mockResponse {
 }
 
 func TestSyncKeepsExistingDataWhenProviderCatalogCollapses(t *testing.T) {
-	conn, ctx := openTestDB(t)
-	fetcher := newMockFetcher(multiModelHandlers([]string{"m-a", "m-b", "m-c"}))
+	conn, ctx, fetcher := openServiceTestDB(t)
+	fetcher.SetHandlers(multiModelHandlers([]string{"m-a", "m-b", "m-c"}))
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	svc := service.New(service.Dependencies{
 		Locker: &mockLocker{},
-		Fetch:  fetcher.fetch,
 		Clock:  func(context.Context) time.Time { return now },
 	})
 

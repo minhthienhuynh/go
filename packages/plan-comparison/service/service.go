@@ -43,14 +43,12 @@ type Locker interface {
 // Dependencies configures a Service instance.
 type Dependencies struct {
 	Locker Locker
-	Fetch  crawl.FetchFunc
 	Clock  func(context.Context) time.Time
 }
 
 // Service coordinates crawling, persistence, locking, and snapshot rollback.
 type Service struct {
 	locker Locker
-	fetch  crawl.FetchFunc
 	clock  func(context.Context) time.Time
 }
 
@@ -62,7 +60,6 @@ func New(deps Dependencies) *Service {
 	}
 	return &Service{
 		locker: deps.Locker,
-		fetch:  deps.Fetch,
 		clock:  clock,
 	}
 }
@@ -130,7 +127,7 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 
 		now := s.now(lockCtx)
 
-		aaHTML, mdJSON := crawl.FetchEnrichers(lockCtx, s.fetch)
+		aaHTML, mdJSON := crawl.FetchEnrichers(lockCtx)
 		aaEntries := crawl.ParseLeaderboardIntel(aaHTML)
 		mdIdx := crawl.IndexModelsDev(mdJSON)
 
@@ -253,7 +250,7 @@ func guardAgainstCatalogCollapse(ctx context.Context, providerID string, data cr
 }
 
 func (s *Service) fetchAndBuildOpenCode(ctx context.Context, now time.Time) (crawl.ProviderSyncData, error) {
-	apiJSON, consoleHTML, err := crawl.FetchOpenCode(ctx, s.fetch)
+	apiJSON, consoleHTML, err := crawl.FetchOpenCode(ctx)
 	if err != nil {
 		return crawl.ProviderSyncData{}, err
 	}
@@ -266,7 +263,7 @@ func (s *Service) fetchAndBuildOpenCode(ctx context.Context, now time.Time) (cra
 }
 
 func (s *Service) fetchAndBuildCommandCode(ctx context.Context, now time.Time) (crawl.ProviderSyncData, error) {
-	htmlStr, err := crawl.FetchCommandCode(ctx, s.fetch)
+	htmlStr, err := crawl.FetchCommandCode(ctx)
 	if err != nil {
 		return crawl.ProviderSyncData{}, err
 	}
