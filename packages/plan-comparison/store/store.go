@@ -20,15 +20,14 @@ var ErrNoSnapshot = errors.New("store: no plan snapshot available")
 
 const maxSnapshotCount = 3
 
-// EnsureSeeded idempotently inserts or updates the default OpenCode Go provider and plans.
+// EnsureSeeded idempotently inserts or updates the default providers and plans.
 func EnsureSeeded(ctx context.Context, now time.Time) error {
 	now = normalizeNow(now)
 
-	if err := upsertProviders(ctx, models.DefaultProviders(), now); err != nil {
-		return err
-	}
-
-	return upsertPlans(ctx, models.DefaultPlans(), now)
+	return ensureRequiredSeedRows(ctx, models.DatabasePayload{
+		Providers: models.DefaultProviders(),
+		Plans:     models.DefaultPlans(),
+	}, now)
 }
 
 // HasEstimates reports whether at least one estimate row exists for planID.

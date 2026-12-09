@@ -163,9 +163,6 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 				continue
 			}
 			if txErr := db.Transaction(lockCtx, func(txCtx context.Context) error {
-				if err := store.EnsureSeeded(txCtx, now); err != nil {
-					return err
-				}
 				return store.SaveProviderPayload(txCtx, data.DatabasePayload(), step.authoritative, now)
 			}); txErr != nil {
 				providerErrs = append(providerErrs, fmt.Errorf("%s: %w", step.id, txErr))

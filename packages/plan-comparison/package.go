@@ -35,6 +35,7 @@ type Config struct {
 type Package struct {
 	configure []func(*Config)
 	cfg       Config
+	svc       *service.Service
 }
 
 // New constructs a Package with optional programmatic configuration overrides.
@@ -80,6 +81,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	bound := &Package{
 		configure: slices.Clone(p.configure),
 		cfg:       cfg,
+		svc:       newSyncService(),
 	}
 
 	app.Services(bound)
@@ -106,7 +108,14 @@ func (p *Package) refreshPath() string {
 	return base + "/refresh"
 }
 
-func (*Package) serviceFor() *service.Service {
+func (p *Package) serviceFor() *service.Service {
+	if p.svc != nil {
+		return p.svc
+	}
+	return newSyncService()
+}
+
+func newSyncService() *service.Service {
 	return service.New(service.Dependencies{
 		Locker: laravelLocker{},
 		Fetch:  fetchURL,
