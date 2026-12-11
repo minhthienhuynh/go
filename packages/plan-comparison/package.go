@@ -39,7 +39,7 @@ type Config struct {
 type Package struct {
 	configure []func(*Config)
 	cfg       Config
-	svc       *service.Service
+	svc       pageService
 }
 
 // New constructs a Package with optional programmatic configuration overrides.
@@ -112,7 +112,7 @@ func (p *Package) refreshPath() string {
 	return base + "/refresh"
 }
 
-func (p *Package) serviceFor() *service.Service {
+func (p *Package) serviceFor() pageService {
 	if p.svc != nil {
 		return p.svc
 	}

@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/schedule"
 )
 
-// SyncCommand synchronizes OpenCode Go pricing and request estimates from upstream sources.
+// SyncCommand synchronizes OpenCode Go, Command Code Go, and OpenKodo pricing and request estimates from upstream sources.
 type SyncCommand struct {
 	pkg *Package
 }
@@ -20,7 +20,7 @@ func (*SyncCommand) Name() string {
 
 // Description returns the console command description shown by `laravel list`.
 func (*SyncCommand) Description() string {
-	return "Sync OpenCode Go and Command Code Go model pricing and request estimates"
+	return "Sync OpenCode Go, Command Code Go, and OpenKodo model pricing and request estimates"
 }
 
 // Run executes the sync workflow and prints a summary to the console.

@@ -1,6 +1,7 @@
 package plancomparison
 
 import (
+	"context"
 	"net/http"
 
 	"go.laravel.com/inertia"
@@ -8,6 +9,12 @@ import (
 
 	"plancomparison/models"
 )
+
+// pageService is the narrow service surface the HTTP handlers and CLI consume.
+type pageService interface {
+	LoadPageData(ctx context.Context, autoSyncOnEmpty bool) (models.SyncResult, error)
+	Sync(ctx context.Context) (models.SyncResult, error)
+}
 
 // PageProps is the Inertia page payload for PlanComparison/Index.
 type PageProps struct {
