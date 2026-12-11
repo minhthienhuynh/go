@@ -40,21 +40,9 @@ var openCodePlanKeyToID = map[string]string{
 }
 
 var (
-	nonAlnumRunRe   = regexp.MustCompile(`[^a-z0-9]+`)
-	parentheticalRe = regexp.MustCompile(`\([^)]*\)`)
-	badgeSuffixRe   = regexp.MustCompile(`(?:\s+(?i:new)|(?-i:New|NEW)|\s+(?i:limited).*|(?-i:Limited).*)$`)
-	numberCleanRe   = regexp.MustCompile(`[\$,\s]+`)
+	badgeSuffixRe = regexp.MustCompile(`(?:\s+(?i:new)|(?-i:New|NEW)|\s+(?i:limited).*|(?-i:Limited).*)$`)
+	numberCleanRe = regexp.MustCompile(`[\$,\s]+`)
 )
-
-// NormalizeName lowercases a model name and collapses non-alphanumeric runs to single spaces.
-func NormalizeName(name string) string {
-	return strings.TrimSpace(nonAlnumRunRe.ReplaceAllString(strings.ToLower(name), " "))
-}
-
-// MatchName strips parenthetical qualifiers before normalizing for cross-source joins.
-func MatchName(name string) string {
-	return NormalizeName(parentheticalRe.ReplaceAllString(name, " "))
-}
 
 type openCodeAPIEnvelope struct {
 	Data []openCodeAPIItem `json:"data"`
@@ -172,16 +160,6 @@ type openCodeGoConfig struct {
 	MonthlyUsage map[string]*float64 `json:"monthly_usage"`
 }
 
-// BareLowerID extracts the prefixless, trimmed lowercase model ID from a raw
-// identifier (for example "Qwen/Qwen3.8-Flash" -> "qwen3.8-flash").
-func BareLowerID(raw string) string {
-	s := strings.TrimSpace(raw)
-	if idx := strings.LastIndex(s, "/"); idx >= 0 {
-		s = strings.TrimSpace(s[idx+1:])
-	}
-	return strings.ToLower(s)
-}
-
 // ParseOpenCodeAPI parses the OpenCode Go inference models JSON payload, keeping
 // only paid chat models (at least one tracked Go plan limit > 0) and emitting
 // standard and multiplier pricing tiers.
@@ -210,7 +188,7 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 		}
 
 		apiID := strings.TrimSpace(item.ID)
-		modelID := BareLowerID(apiID)
+		modelID := models.BareLowerID(apiID)
 		if modelID == "" {
 			continue
 		}

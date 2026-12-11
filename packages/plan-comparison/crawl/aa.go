@@ -5,6 +5,8 @@ import (
 	"math"
 	"regexp"
 	"strings"
+
+	"plancomparison/models"
 )
 
 // AAIntelEntry holds a parsed Artificial Analysis Intelligence Index entry.
@@ -36,65 +38,6 @@ var AAModelSlugs = map[string]AAModelOverride{
 	"ergo-1.0":                   {Slug: "amazon-ergo", Label: "Amazon Ergo"},
 }
 
-var baseVariantSuffixes = []string{
-	"-highspeed",
-	"-ultraspeed",
-	"-vision-exp",
-	"-experimental",
-	"-contributor",
-	"-speed",
-	"-fast",
-	"-preview",
-	"-latest",
-	"-beta",
-	"-paid",
-	"-free",
-	"-eco",
-	"-exp",
-}
-
-var snapshotDateSuffixRe = regexp.MustCompile(`-\d{4}$`)
-
-// BaseModelCandidates returns ordered sibling base model ID candidates derived by
-// stripping serving/edition/snapshot suffixes from id (never stripping "-flash").
-func BaseModelCandidates(id string) []string {
-	cur := strings.ToLower(strings.TrimSpace(id))
-	if cur == "" {
-		return nil
-	}
-
-	var candidates []string
-	seen := map[string]struct{}{cur: {}}
-	for {
-		next := stripVariantSuffixOnce(cur)
-		if next == "" {
-			break
-		}
-		if _, dup := seen[next]; dup {
-			break
-		}
-		seen[next] = struct{}{}
-		candidates = append(candidates, next)
-		cur = next
-	}
-	return candidates
-}
-
-func stripVariantSuffixOnce(id string) string {
-	if strings.HasSuffix(id, "-flashx") {
-		return strings.TrimSuffix(id, "x")
-	}
-	for _, suffix := range baseVariantSuffixes {
-		if strings.HasSuffix(id, suffix) && len(id) > len(suffix) {
-			return strings.TrimSuffix(id, suffix)
-		}
-	}
-	if loc := snapshotDateSuffixRe.FindStringIndex(id); loc != nil && loc[0] > 0 {
-		return id[:loc[0]]
-	}
-	return ""
-}
-
 var nonAlnumStripRe = regexp.MustCompile(`[^a-z0-9]`)
 
 var tierWords = map[string]struct{}{
@@ -112,8 +55,7 @@ var tierWords = map[string]struct{}{
 }
 
 func aaModelKey(name string) string {
-	stripped := parentheticalRe.ReplaceAllString(name, " ")
-	return nonAlnumStripRe.ReplaceAllString(strings.ToLower(stripped), "")
+	return nonAlnumStripRe.ReplaceAllString(models.MatchName(name), "")
 }
 
 func tailIsTier(longer, shorter string) bool {
@@ -306,7 +248,7 @@ func ScoreFromLeaderboard(entries []AAIntelEntry, modelID, modelName string) *fl
 		return best
 	}
 
-	for _, candidate := range BaseModelCandidates(modelID) {
+	for _, candidate := range models.BaseModelCandidates(modelID) {
 		if ov, ok := lookupAAOverride(candidate); ok {
 			if best := scoreForOverride(entries, ov); best != nil {
 				return best

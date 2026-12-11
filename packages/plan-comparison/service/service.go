@@ -98,7 +98,7 @@ func (s *Service) Sync(ctx context.Context) (models.SyncResult, error) {
 type providerSyncStep struct {
 	id            string
 	authoritative bool
-	build         func(ctx context.Context, now time.Time) (crawl.ProviderSyncData, error)
+	build         func(ctx context.Context, now time.Time) (models.ProviderSyncData, error)
 }
 
 func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models.SyncResult, error) {
@@ -237,7 +237,7 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 // guardAgainstCatalogCollapse rejects a provider payload whose estimate count
 // collapsed versus what is already stored (a degraded upstream parse), so a
 // bad crawl cannot wipe a healthy catalog.
-func guardAgainstCatalogCollapse(ctx context.Context, providerID string, data crawl.ProviderSyncData) error {
+func guardAgainstCatalogCollapse(ctx context.Context, providerID string, data models.ProviderSyncData) error {
 	planIDs := make([]string, 0, len(data.Plans))
 	for _, plan := range data.Plans {
 		planIDs = append(planIDs, plan.ID)
@@ -254,10 +254,10 @@ func guardAgainstCatalogCollapse(ctx context.Context, providerID string, data cr
 	return nil
 }
 
-func (s *Service) fetchAndBuildOpenCode(ctx context.Context, now time.Time) (crawl.ProviderSyncData, error) {
+func (s *Service) fetchAndBuildOpenCode(ctx context.Context, now time.Time) (models.ProviderSyncData, error) {
 	apiJSON, consoleHTML, err := crawl.FetchOpenCode(ctx)
 	if err != nil {
-		return crawl.ProviderSyncData{}, err
+		return models.ProviderSyncData{}, err
 	}
 	return crawl.BuildOpenCodeProviderData(crawl.BuildInput{
 		OpenCodeAPI:         apiJSON,
@@ -267,10 +267,10 @@ func (s *Service) fetchAndBuildOpenCode(ctx context.Context, now time.Time) (cra
 	})
 }
 
-func (s *Service) fetchAndBuildCommandCode(ctx context.Context, now time.Time) (crawl.ProviderSyncData, error) {
+func (s *Service) fetchAndBuildCommandCode(ctx context.Context, now time.Time) (models.ProviderSyncData, error) {
 	htmlStr, err := crawl.FetchCommandCode(ctx)
 	if err != nil {
-		return crawl.ProviderSyncData{}, err
+		return models.ProviderSyncData{}, err
 	}
 	return crawl.BuildCommandCodeProviderData(crawl.CommandCodeBuildInput{
 		CommandCodeGoHTML: htmlStr,
@@ -279,10 +279,10 @@ func (s *Service) fetchAndBuildCommandCode(ctx context.Context, now time.Time) (
 	})
 }
 
-func (s *Service) fetchAndBuildOpenKodo(ctx context.Context, now time.Time) (crawl.ProviderSyncData, error) {
+func (s *Service) fetchAndBuildOpenKodo(ctx context.Context, now time.Time) (models.ProviderSyncData, error) {
 	modelsJSON, plansJSON, err := crawl.FetchOpenKodo(ctx)
 	if err != nil {
-		return crawl.ProviderSyncData{}, err
+		return models.ProviderSyncData{}, err
 	}
 	return crawl.BuildOpenKodoProviderData(crawl.OpenKodoBuildInput{
 		ModelsJSON: modelsJSON,
@@ -324,7 +324,7 @@ func (s *Service) handleCrawlFailure(
 		res.RolledBack = true
 		return res, nil
 	}
-	if errors.Is(restoreErr, store.ErrNoSnapshot) {
+	if errors.Is(restoreErr, models.ErrNoSnapshot) {
 		return models.SyncResult{}, crawlErr
 	}
 	return models.SyncResult{}, fmt.Errorf("service: restore latest snapshot after %v: %w", crawlErr, restoreErr)

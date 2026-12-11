@@ -22,26 +22,6 @@ type BuildInput struct {
 	SourceURL           string
 }
 
-// ProviderSyncData holds a single provider's normalized plans, models, pricing, and estimates.
-type ProviderSyncData struct {
-	Provider   models.Provider
-	Plans      []models.Plan
-	Models     []models.AIModel
-	Pricing    []models.ModelPricing
-	PlanModels []models.PlanModelEstimate
-}
-
-// DatabasePayload wraps ProviderSyncData into a models.DatabasePayload for storage.
-func (d ProviderSyncData) DatabasePayload() models.DatabasePayload {
-	return models.DatabasePayload{
-		Providers:  []models.Provider{d.Provider},
-		Plans:      d.Plans,
-		Models:     d.Models,
-		Pricing:    d.Pricing,
-		PlanModels: d.PlanModels,
-	}
-}
-
 // CommandCodeBuildInput provides the raw HTML and timestamp for Command Code Go parsing.
 type CommandCodeBuildInput struct {
 	CommandCodeGoHTML string
@@ -49,14 +29,14 @@ type CommandCodeBuildInput struct {
 	SourceURL         string
 }
 
-// BuildOpenCodeProviderData parses and joins OpenCode API and Console HTML into a ProviderSyncData.
-func BuildOpenCodeProviderData(input BuildInput) (ProviderSyncData, error) {
+// BuildOpenCodeProviderData parses and joins OpenCode API and Console HTML into a models.ProviderSyncData.
+func BuildOpenCodeProviderData(input BuildInput) (models.ProviderSyncData, error) {
 	apiRes, err := ParseOpenCodeAPI(input.OpenCodeAPI)
 	if err != nil {
-		return ProviderSyncData{}, err
+		return models.ProviderSyncData{}, err
 	}
 	if len(apiRes.Models) == 0 {
-		return ProviderSyncData{}, ErrEmptyCrawlResult
+		return models.ProviderSyncData{}, ErrEmptyCrawlResult
 	}
 
 	sourceURL := strings.TrimSpace(input.SourceURL)
@@ -72,7 +52,7 @@ func BuildOpenCodeProviderData(input BuildInput) (ProviderSyncData, error) {
 	consoleRows := ParseOpenCodeConsoleHTML(input.OpenCodeConsoleHTML)
 	consoleByName := make(map[string]OpenCodeEstimateRow, len(consoleRows))
 	for _, row := range consoleRows {
-		key := MatchName(row.Name)
+		key := models.MatchName(row.Name)
 		if key == "" {
 			continue
 		}
@@ -90,7 +70,7 @@ func BuildOpenCodeProviderData(input BuildInput) (ProviderSyncData, error) {
 		if seenModels[model.ID] {
 			continue
 		}
-		consoleRow, ok := consoleByName[MatchName(model.Name)]
+		consoleRow, ok := consoleByName[models.MatchName(model.Name)]
 		if !ok {
 			continue
 		}
@@ -133,12 +113,12 @@ func BuildOpenCodeProviderData(input BuildInput) (ProviderSyncData, error) {
 	}
 
 	if len(modelsRows) == 0 || len(planModels) == 0 {
-		return ProviderSyncData{}, ErrEmptyCrawlResult
+		return models.ProviderSyncData{}, ErrEmptyCrawlResult
 	}
 
 	pricing := dedupePricing(apiRes.Pricing, seenModels)
 
-	return ProviderSyncData{
+	return models.ProviderSyncData{
 		Provider:   models.DefaultProvider(),
 		Plans:      plans,
 		Models:     modelsRows,
@@ -147,17 +127,17 @@ func BuildOpenCodeProviderData(input BuildInput) (ProviderSyncData, error) {
 	}, nil
 }
 
-// BuildCommandCodeProviderData parses Command Code's Go documentation HTML into ProviderSyncData.
-func BuildCommandCodeProviderData(input CommandCodeBuildInput) (ProviderSyncData, error) {
+// BuildCommandCodeProviderData parses Command Code's Go documentation HTML into models.ProviderSyncData.
+func BuildCommandCodeProviderData(input CommandCodeBuildInput) (models.ProviderSyncData, error) {
 	fetchedAt := input.FetchedAt
 	if fetchedAt.IsZero() {
 		fetchedAt = time.Now().UTC()
 	}
 	res, err := ParseCommandCodeGo(input.CommandCodeGoHTML, fetchedAt.UTC(), input.SourceURL)
 	if err != nil {
-		return ProviderSyncData{}, err
+		return models.ProviderSyncData{}, err
 	}
-	return ProviderSyncData{
+	return models.ProviderSyncData{
 		Provider:   models.DefaultCommandCodeProvider(),
 		Plans:      []models.Plan{models.DefaultCommandCodeGoPlan()},
 		Models:     res.Models,
@@ -168,7 +148,7 @@ func BuildCommandCodeProviderData(input CommandCodeBuildInput) (ProviderSyncData
 
 // EnrichProviderModels enriches each model's IntelligenceIndex (from AA v5) and
 // ReleaseDate (override map then models.dev when nil).
-func EnrichProviderModels(data ProviderSyncData, aaEntries []AAIntelEntry, mdIdx ModelsDevIndex) ProviderSyncData {
+func EnrichProviderModels(data models.ProviderSyncData, aaEntries []AAIntelEntry, mdIdx ModelsDevIndex) models.ProviderSyncData {
 	if len(data.Models) == 0 {
 		return data
 	}

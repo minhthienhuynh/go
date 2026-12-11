@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -11,12 +10,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"plancomparison/crawl"
 	"plancomparison/models"
 )
-
-// ErrNoSnapshot is returned by RestoreLatestSnapshot when no snapshot row exists.
-var ErrNoSnapshot = errors.New("store: no plan snapshot available")
 
 const maxSnapshotCount = 3
 
@@ -123,7 +118,7 @@ func ApplyBaseModelFallbacks(ctx context.Context, now time.Time) error {
 			continue
 		}
 		changed := false
-		for _, candidate := range crawl.BaseModelCandidates(m.ID) {
+		for _, candidate := range models.BaseModelCandidates(m.ID) {
 			base, ok := byID[strings.ToLower(candidate)]
 			if !ok {
 				continue
@@ -206,7 +201,7 @@ func RestoreLatestSnapshot(
 		return models.DatabasePayload{}, nil, err
 	}
 	if snap == nil {
-		return models.DatabasePayload{}, nil, ErrNoSnapshot
+		return models.DatabasePayload{}, nil, models.ErrNoSnapshot
 	}
 
 	if err := ensureRequiredSeedRows(ctx, snap.Payload.V, now); err != nil {
@@ -607,12 +602,12 @@ func resolveModelAgainstDB(incoming models.AIModel, dbModels []models.AIModel) (
 		}
 	}
 
-	targetName := crawl.MatchName(incoming.Name)
+	targetName := models.MatchName(incoming.Name)
 	if targetName != "" {
 		var found models.AIModel
 		matches := 0
 		for _, dbm := range dbModels {
-			if crawl.MatchName(dbm.Name) == targetName {
+			if models.MatchName(dbm.Name) == targetName {
 				found = dbm
 				matches++
 			}

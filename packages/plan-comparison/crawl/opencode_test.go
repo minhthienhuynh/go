@@ -8,10 +8,10 @@ import (
 )
 
 func TestMatchNameAndNormalizeName(t *testing.T) {
-	if crawl.NormalizeName("GLM-5.3-Flash") != crawl.NormalizeName("glm 5.3 flash") {
-		t.Fatalf("NormalizeName mismatch: %q vs %q", crawl.NormalizeName("GLM-5.3-Flash"), crawl.NormalizeName("glm 5.3 flash"))
+	if models.NormalizeName("GLM-5.3-Flash") != models.NormalizeName("glm 5.3 flash") {
+		t.Fatalf("NormalizeName mismatch: %q vs %q", models.NormalizeName("GLM-5.3-Flash"), models.NormalizeName("glm 5.3 flash"))
 	}
-	if got := crawl.MatchName("DeepSeek V4.1 Flash (Off-Peak)"); got != "deepseek v4 1 flash" {
+	if got := models.MatchName("DeepSeek V4.1 Flash (Off-Peak)"); got != "deepseek v4 1 flash" {
 		t.Fatalf("MatchName = %q, want %q", got, "deepseek v4 1 flash")
 	}
 }

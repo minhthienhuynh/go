@@ -506,7 +506,7 @@ func TestRestoreLatestSnapshotReturnsErrNoSnapshotWhenEmpty(t *testing.T) {
 	_, ctx := openTestDB(t)
 
 	_, _, err := store.RestoreLatestSnapshot(ctx, time.Now().UTC())
-	if !errors.Is(err, store.ErrNoSnapshot) {
+	if !errors.Is(err, models.ErrNoSnapshot) {
 		t.Fatalf("expected ErrNoSnapshot, got %v", err)
 	}
 }

@@ -104,14 +104,14 @@ func bareOpenKodoID(code string) string {
 
 // BuildOpenKodoProviderData parses OpenKodo's public models/plans payloads into Lite models,
 // pricing rows, and script-exact request estimates.
-func BuildOpenKodoProviderData(input OpenKodoBuildInput) (ProviderSyncData, error) {
+func BuildOpenKodoProviderData(input OpenKodoBuildInput) (models.ProviderSyncData, error) {
 	var modelsPayload okModelsPayload
 	if err := json.Unmarshal(input.ModelsJSON, &modelsPayload); err != nil {
-		return ProviderSyncData{}, fmt.Errorf("parse openkodo models: %w", err)
+		return models.ProviderSyncData{}, fmt.Errorf("parse openkodo models: %w", err)
 	}
 	var plansPayload okPlansPayload
 	if err := json.Unmarshal(input.PlansJSON, &plansPayload); err != nil {
-		return ProviderSyncData{}, fmt.Errorf("parse openkodo plans: %w", err)
+		return models.ProviderSyncData{}, fmt.Errorf("parse openkodo plans: %w", err)
 	}
 
 	var lite *okPlan
@@ -123,7 +123,7 @@ func BuildOpenKodoProviderData(input OpenKodoBuildInput) (ProviderSyncData, erro
 	}
 	allowances := plansPayload.ModelAllowances["lite"]
 	if lite == nil || len(allowances) == 0 {
-		return ProviderSyncData{}, ErrEmptyCrawlResult
+		return models.ProviderSyncData{}, ErrEmptyCrawlResult
 	}
 
 	sourceURL := strings.TrimSpace(input.SourceURL)
@@ -219,10 +219,10 @@ func BuildOpenKodoProviderData(input OpenKodoBuildInput) (ProviderSyncData, erro
 	}
 
 	if len(outModels) == 0 {
-		return ProviderSyncData{}, ErrEmptyCrawlResult
+		return models.ProviderSyncData{}, ErrEmptyCrawlResult
 	}
 
-	return ProviderSyncData{
+	return models.ProviderSyncData{
 		Provider:   provider,
 		Plans:      []models.Plan{plan},
 		Models:     outModels,

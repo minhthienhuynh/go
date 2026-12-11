@@ -192,7 +192,7 @@ func ParseCommandCodeGo(htmlStr string, now time.Time, sourceURL string) (Comman
 	outModels := make([]models.AIModel, 0, len(parsedModels))
 	for _, pm := range parsedModels {
 		outModels = append(outModels, pm.model)
-		key := MatchName(pm.model.Name)
+		key := models.MatchName(pm.model.Name)
 		if key != "" {
 			if _, exists := byMatchName[key]; !exists {
 				byMatchName[key] = pm
@@ -218,7 +218,7 @@ func ParseCommandCodeGo(htmlStr string, now time.Time, sourceURL string) (Comman
 
 		goatRows := decodeGoatRowsWithRefs(goatTable.Rows)
 		for _, row := range goatRows {
-			pm, exists := byMatchName[MatchName(row.Name)]
+			pm, exists := byMatchName[models.MatchName(row.Name)]
 			if !exists || covered[pm.model.ID] {
 				continue
 			}
@@ -242,7 +242,7 @@ func ParseCommandCodeGo(htmlStr string, now time.Time, sourceURL string) (Comman
 
 	if olderRows := extractOlderModelRows(corpora); len(olderRows) > 0 {
 		for _, row := range olderRows {
-			pm, exists := byMatchName[MatchName(row.Name)]
+			pm, exists := byMatchName[models.MatchName(row.Name)]
 			if !exists || covered[pm.model.ID] {
 				continue
 			}
@@ -374,7 +374,7 @@ func filterAndBuildCommandCodeModels(items []ccModelItem, providerID string, now
 			continue
 		}
 
-		modelID := BareLowerID(item.ID)
+		modelID := models.BareLowerID(item.ID)
 		if modelID == "" || seen[modelID] {
 			continue
 		}
