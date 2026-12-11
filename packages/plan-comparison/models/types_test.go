@@ -3,6 +3,7 @@ package models_test
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -173,5 +174,21 @@ func TestDefaultOpenKodoSeedRows(t *testing.T) {
 	plans := models.DefaultPlans()
 	if len(plans) != 4 || plans[3].ID != "ok-lite" {
 		t.Fatalf("expected ok-lite appended to plans, got %+v", plans)
+	}
+}
+
+func TestPricingTierJSONValues(t *testing.T) {
+	for tier, want := range map[models.PricingTier]string{
+		models.TierStandard: `"standard"`,
+		models.TierPeak:     `"peak"`,
+		models.TierOffPeak:  `"off_peak"`,
+	} {
+		raw, err := json.Marshal(models.ModelPricing{ProviderID: "opencode", ModelID: "m1", Tier: tier})
+		if err != nil {
+			t.Fatalf("marshal tier %q: %v", tier, err)
+		}
+		if !strings.Contains(string(raw), `"tier":`+want) {
+			t.Fatalf("tier %q marshalled as %s, want %s", tier, raw, want)
+		}
 	}
 }

@@ -88,7 +88,7 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 	}
 	pricingByKey := map[string]models.ModelPricing{}
 	for _, p := range data.Pricing {
-		pricingByKey[p.ModelID+":"+p.Tier] = p
+		pricingByKey[p.ModelID+":"+string(p.Tier)] = p
 	}
 	dsStd := pricingByKey["deepseek-v4.1-flash:standard"]
 	if !approxEqual(dsStd.Input, 0.15) || !approxEqual(dsStd.Output, 0.6) || !approxEqual(dsStd.CacheRead, 0.003) {

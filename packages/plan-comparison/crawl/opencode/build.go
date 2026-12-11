@@ -121,7 +121,7 @@ func dedupePricing(rows []models.ModelPricing, validModels map[string]bool) []mo
 		if !validModels[r.ModelID] {
 			continue
 		}
-		key := r.ProviderID + ":" + r.ModelID + ":" + r.Tier
+		key := r.ProviderID + ":" + r.ModelID + ":" + string(r.Tier)
 		if seen[key] {
 			continue
 		}

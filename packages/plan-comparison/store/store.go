@@ -244,7 +244,7 @@ func resolveProviderPayload(
 		if targetID, ok := remap[pr.ModelID]; ok {
 			pr.ModelID = targetID
 		}
-		key := pr.ProviderID + ":" + pr.ModelID + ":" + pr.Tier
+		key := pr.ProviderID + ":" + pr.ModelID + ":" + string(pr.Tier)
 		if _, dup := seenPricing[key]; dup {
 			continue
 		}

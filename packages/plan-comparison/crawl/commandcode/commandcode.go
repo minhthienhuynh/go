@@ -375,7 +375,7 @@ func filterAndBuildCommandCodeModels(items []ccModelItem, providerID string, now
 		pricing = append(pricing, models.ModelPricing{
 			ProviderID: providerID,
 			ModelID:    modelID,
-			Tier:       "standard",
+			Tier:       models.TierStandard,
 			Input:      stdTriple.input,
 			Output:     stdTriple.output,
 			CacheRead:  stdTriple.cacheRead,
@@ -385,7 +385,7 @@ func filterAndBuildCommandCodeModels(items []ccModelItem, providerID string, now
 			pricing = append(pricing, models.ModelPricing{
 				ProviderID:   providerID,
 				ModelID:      modelID,
-				Tier:         "peak",
+				Tier:         models.TierPeak,
 				PeakSchedule: peakSchedule,
 				Input:        peakTriple.input,
 				Output:       peakTriple.output,

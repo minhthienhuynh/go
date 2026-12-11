@@ -223,14 +223,14 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 		res.Pricing = append(res.Pricing, models.ModelPricing{
 			ProviderID: "opencode",
 			ModelID:    modelID,
-			Tier:       "standard",
+			Tier:       models.TierStandard,
 			Input:      inputRate,
 			Output:     outputRate,
 			CacheRead:  cacheReadRate,
 			CacheWrite: cacheWriteRate,
 		})
 
-		seenTiers := map[string]bool{"standard": true}
+		seenTiers := map[models.PricingTier]bool{models.TierStandard: true}
 		if item.Cost != nil {
 			for _, mult := range item.Cost.Multipliers {
 				if !(mult.Factor > 0) || mult.Factor == 1 || math.IsNaN(mult.Factor) || math.IsInf(mult.Factor, 0) {
@@ -240,9 +240,9 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 				if schedule == "" {
 					continue
 				}
-				tier := "peak"
+				tier := models.TierPeak
 				if mult.Factor < 1 {
-					tier = "off_peak"
+					tier = models.TierOffPeak
 				}
 				if seenTiers[tier] {
 					continue
