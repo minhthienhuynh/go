@@ -65,9 +65,7 @@ export function defaultPlanSelection(plans?: Plan[]): PlanSelection {
 
 const PREFERRED_PRICING_PROVIDERS = ['opencode', 'command-code'] as const;
 
-function groupPricingByModelAndProvider(
-    pricing: ModelPricing[],
-): Map<string, Map<string, ModelPricingPair>> {
+function groupPricingByModelAndProvider(pricing: ModelPricing[]): Map<string, Map<string, ModelPricingPair>> {
     const byModelAndProvider = new Map<string, Map<string, ModelPricingPair>>();
     for (const entry of pricing) {
         let byProvider = byModelAndProvider.get(entry.model_id);
@@ -186,8 +184,7 @@ export function normalizePlanComparisonDatabase(
         if (!pm) return { credit: null, request: null };
         // Enforce > 0 so d3.scaleLog() never receives <= 0.
         const nativeReq = positiveFiniteOrNull(pm.est_per_month);
-        const providerStandard =
-            pricingByModelAndProvider.get(modelId)?.get(meta.providerId)?.standard ?? null;
+        const providerStandard = pricingByModelAndProvider.get(modelId)?.get(meta.providerId)?.standard ?? null;
         return {
             credit: pm.monthly_credits_usd,
             request: estimateRequests(estimateProfile, pm.monthly_credits_usd, providerStandard, nativeReq, modelId),

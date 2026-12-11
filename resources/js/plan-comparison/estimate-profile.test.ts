@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-    commandCodeOutputTokens,
-    estimateRequests,
-    openKodoCostMicros,
-    weTruncate2Sig,
-} from './estimate-profile';
+import { commandCodeOutputTokens, estimateRequests, openKodoCostMicros, weTruncate2Sig } from './estimate-profile';
 
 describe('openkodo profile (PricingPage script)', () => {
     it('rounds cost micros half-up then floors then truncates (hy4-flash)', () => {
@@ -17,7 +12,13 @@ describe('openkodo profile (PricingPage script)', () => {
     });
     it('matches published lite numbers for deepseek-v4.1-flash', () => {
         expect(
-            estimateRequests('openkodo', 40, { input: 0.15, output: 0.6, cache_read: 0.003 }, null, 'deepseek-v4.1-flash'),
+            estimateRequests(
+                'openkodo',
+                40,
+                { input: 0.15, output: 0.6, cache_read: 0.003 },
+                null,
+                'deepseek-v4.1-flash',
+            ),
         ).toBe(19000);
     });
     it('weTruncate2Sig mirrors the script helper', () => {
@@ -38,7 +39,13 @@ describe('commandcode profile (script 8069 / Go buildCCEstimate)', () => {
     it('recomputes with toPrecision(3) rounding', () => {
         // cost=(800*0.15 + 200*0.6 + 50000*0.003)/1e6=0.00039; 10/0.00039=25641... -> 25600
         expect(
-            estimateRequests('commandcode', 10, { input: 0.15, output: 0.6, cache_read: 0.003 }, null, 'deepseek-v4.1-flash'),
+            estimateRequests(
+                'commandcode',
+                10,
+                { input: 0.15, output: 0.6, cache_read: 0.003 },
+                null,
+                'deepseek-v4.1-flash',
+            ),
         ).toBe(25600);
     });
 });
