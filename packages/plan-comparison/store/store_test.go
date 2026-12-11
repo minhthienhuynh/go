@@ -51,10 +51,10 @@ func payloadJSON(t *testing.T, payload models.DatabasePayload) string {
 // whole payload through the per-provider path, then record one snapshot.
 func saveWholePayload(t *testing.T, ctx context.Context, payload models.DatabasePayload, now time.Time, rolledBack bool) models.PlanSnapshot {
 	t.Helper()
-	if err := store.SaveProviderPayload(ctx, payload, true, now); err != nil {
+	if err := (store.Store{}).SaveProviderPayload(ctx, payload, true, now); err != nil {
 		t.Fatalf("SaveProviderPayload: %v", err)
 	}
-	snap, err := store.RecordSnapshot(ctx, now, rolledBack)
+	snap, err := (store.Store{}).RecordSnapshot(ctx, now, rolledBack)
 	if err != nil {
 		t.Fatalf("RecordSnapshot: %v", err)
 	}
@@ -67,10 +67,10 @@ func TestEnsureSeededIsIdempotent(t *testing.T) {
 	t1 := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	t2 := t1.Add(time.Hour)
 
-	if err := store.EnsureSeeded(ctx, t1); err != nil {
+	if err := (store.Store{}).EnsureSeeded(ctx, t1); err != nil {
 		t.Fatalf("first EnsureSeeded: %v", err)
 	}
-	if err := store.EnsureSeeded(ctx, t2); err != nil {
+	if err := (store.Store{}).EnsureSeeded(ctx, t2); err != nil {
 		t.Fatalf("second EnsureSeeded: %v", err)
 	}
 
@@ -90,7 +90,7 @@ func TestEnsureSeededIsIdempotent(t *testing.T) {
 		t.Fatalf("expected 4 plans, got %d", planCount)
 	}
 
-	payload, snap, err := store.LoadDatabase(ctx)
+	payload, snap, err := (store.Store{}).LoadDatabase(ctx)
 	if err != nil {
 		t.Fatalf("LoadDatabase: %v", err)
 	}
@@ -163,11 +163,11 @@ func TestHasEstimates(t *testing.T) {
 	_, ctx := openTestDB(t)
 	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 
-	if err := store.EnsureSeeded(ctx, now); err != nil {
+	if err := (store.Store{}).EnsureSeeded(ctx, now); err != nil {
 		t.Fatalf("EnsureSeeded: %v", err)
 	}
 
-	has, err := store.HasEstimates(ctx, "oc-go")
+	has, err := (store.Store{}).HasEstimates(ctx, "oc-go")
 	if err != nil {
 		t.Fatalf("HasEstimates empty: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestHasEstimates(t *testing.T) {
 	}
 	saveWholePayload(t, ctx, payload, now, false)
 
-	has, err = store.HasEstimates(ctx, "oc-go")
+	has, err = (store.Store{}).HasEstimates(ctx, "oc-go")
 	if err != nil {
 		t.Fatalf("HasEstimates populated: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestHasEstimates(t *testing.T) {
 		t.Fatalf("expected HasEstimates=true after sync")
 	}
 
-	other, err := store.HasEstimates(ctx, "other-plan")
+	other, err := (store.Store{}).HasEstimates(ctx, "other-plan")
 	if err != nil {
 		t.Fatalf("HasEstimates other-plan: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestSaveProviderPayloadPrunesOrphansAndKeeps3Snapshots(t *testing.T) {
 	conn, ctx := openTestDB(t)
 	baseTime := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 
-	if err := store.EnsureSeeded(ctx, baseTime); err != nil {
+	if err := (store.Store{}).EnsureSeeded(ctx, baseTime); err != nil {
 		t.Fatalf("EnsureSeeded: %v", err)
 	}
 
@@ -390,7 +390,7 @@ func TestSaveProviderPayloadPrunesOrphansAndKeeps3Snapshots(t *testing.T) {
 	}
 
 	// Verify LoadDatabase reflects updated m1 and m3 and latest snapshot v4.
-	loaded, latestSnap, err := store.LoadDatabase(ctx)
+	loaded, latestSnap, err := (store.Store{}).LoadDatabase(ctx)
 	if err != nil {
 		t.Fatalf("LoadDatabase: %v", err)
 	}
@@ -409,7 +409,7 @@ func TestRestoreLatestSnapshotRepopulatesEmptyDB(t *testing.T) {
 	conn, ctx := openTestDB(t)
 	t1 := time.Date(2026, 12, 4, 14, 0, 0, 0, time.UTC)
 
-	if err := store.EnsureSeeded(ctx, t1); err != nil {
+	if err := (store.Store{}).EnsureSeeded(ctx, t1); err != nil {
 		t.Fatalf("EnsureSeeded: %v", err)
 	}
 
@@ -469,7 +469,7 @@ func TestRestoreLatestSnapshotRepopulatesEmptyDB(t *testing.T) {
 		}
 	}
 
-	restored, snap, err := store.RestoreLatestSnapshot(ctx, t1.Add(10*time.Minute))
+	restored, snap, err := (store.Store{}).RestoreLatestSnapshot(ctx, t1.Add(10*time.Minute))
 	if err != nil {
 		t.Fatalf("RestoreLatestSnapshot: %v", err)
 	}
@@ -490,7 +490,7 @@ func TestRestoreLatestSnapshotRepopulatesEmptyDB(t *testing.T) {
 	}
 
 	// Verify LoadDatabase reflects restored data and rolled_back=true.
-	loaded, loadedSnap, err := store.LoadDatabase(ctx)
+	loaded, loadedSnap, err := (store.Store{}).LoadDatabase(ctx)
 	if err != nil {
 		t.Fatalf("LoadDatabase after restore: %v", err)
 	}
@@ -505,7 +505,7 @@ func TestRestoreLatestSnapshotRepopulatesEmptyDB(t *testing.T) {
 func TestRestoreLatestSnapshotReturnsErrNoSnapshotWhenEmpty(t *testing.T) {
 	_, ctx := openTestDB(t)
 
-	_, _, err := store.RestoreLatestSnapshot(ctx, time.Now().UTC())
+	_, _, err := (store.Store{}).RestoreLatestSnapshot(ctx, time.Now().UTC())
 	if !errors.Is(err, models.ErrNoSnapshot) {
 		t.Fatalf("expected ErrNoSnapshot, got %v", err)
 	}
@@ -515,7 +515,7 @@ func TestLoadDatabaseParsesStringTimestampsAcrossDrivers(t *testing.T) {
 	conn, ctx := openTestDB(t)
 	now := time.Date(2026, 12, 4, 15, 30, 0, 0, time.UTC)
 
-	if err := store.EnsureSeeded(ctx, now); err != nil {
+	if err := (store.Store{}).EnsureSeeded(ctx, now); err != nil {
 		t.Fatalf("EnsureSeeded: %v", err)
 	}
 	if _, err := conn.ExecContext(
@@ -540,7 +540,7 @@ func TestLoadDatabaseParsesStringTimestampsAcrossDrivers(t *testing.T) {
 		t.Fatalf("insert snapshot with string timestamps: %v", err)
 	}
 
-	loaded, snap, err := store.LoadDatabase(ctx)
+	loaded, snap, err := (store.Store{}).LoadDatabase(ctx)
 	if err != nil {
 		t.Fatalf("LoadDatabase: %v", err)
 	}
@@ -594,7 +594,7 @@ func TestSnapshotRoundTripAndRestoreIncludesProvidersAndPlans(t *testing.T) {
 
 	savedSnap := saveWholePayload(t, ctx, syncPayload, t1, false)
 
-	loadedDB, loadedSnap, err := store.LoadDatabase(ctx)
+	loadedDB, loadedSnap, err := (store.Store{}).LoadDatabase(ctx)
 	if err != nil {
 		t.Fatalf("LoadDatabase: %v", err)
 	}
@@ -615,7 +615,7 @@ func TestSnapshotRoundTripAndRestoreIncludesProvidersAndPlans(t *testing.T) {
 		}
 	}
 
-	restored, restoredSnap, err := store.RestoreLatestSnapshot(ctx, t1.Add(5*time.Minute))
+	restored, restoredSnap, err := (store.Store{}).RestoreLatestSnapshot(ctx, t1.Add(5*time.Minute))
 	if err != nil {
 		t.Fatalf("RestoreLatestSnapshot: %v", err)
 	}
@@ -644,7 +644,7 @@ func TestRestoreLatestSnapshotLegacyPayloadFallback(t *testing.T) {
 		t.Fatalf("insert legacy snapshot: %v", err)
 	}
 
-	restored, snap, err := store.RestoreLatestSnapshot(ctx, now.Add(time.Minute))
+	restored, snap, err := (store.Store{}).RestoreLatestSnapshot(ctx, now.Add(time.Minute))
 	if err != nil {
 		t.Fatalf("RestoreLatestSnapshot on legacy payload: %v", err)
 	}
@@ -666,7 +666,7 @@ func TestSaveProviderPayloadMatchesExistingDBModelsAndPreservesMetadata(t *testi
 	_, ctx := openTestDB(t)
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 
-	if err := store.EnsureSeeded(ctx, now); err != nil {
+	if err := (store.Store{}).EnsureSeeded(ctx, now); err != nil {
 		t.Fatalf("EnsureSeeded: %v", err)
 	}
 
@@ -702,7 +702,7 @@ func TestSaveProviderPayloadMatchesExistingDBModelsAndPreservesMetadata(t *testi
 			{PlanID: "oc-go", ModelID: "hy4", MonthlyCreditsUSD: 60, EstPerMonth: ptrFloat(5000)},
 		},
 	}
-	if err := store.SaveProviderPayload(ctx, ocPayload, true, now); err != nil {
+	if err := (store.Store{}).SaveProviderPayload(ctx, ocPayload, true, now); err != nil {
 		t.Fatalf("SaveProviderPayload opencode: %v", err)
 	}
 
@@ -736,11 +736,11 @@ func TestSaveProviderPayloadMatchesExistingDBModelsAndPreservesMetadata(t *testi
 			{PlanID: "cmd-go", ModelID: "hy4-preview", MonthlyCreditsUSD: 6, EstPerMonth: ptrFloat(3000)},
 		},
 	}
-	if err := store.SaveProviderPayload(ctx, ccPayload, false, now.Add(time.Second)); err != nil {
+	if err := (store.Store{}).SaveProviderPayload(ctx, ccPayload, false, now.Add(time.Second)); err != nil {
 		t.Fatalf("SaveProviderPayload command-code: %v", err)
 	}
 
-	loaded, _, err := store.LoadDatabase(ctx)
+	loaded, _, err := (store.Store{}).LoadDatabase(ctx)
 	if err != nil {
 		t.Fatalf("LoadDatabase: %v", err)
 	}
@@ -773,7 +773,7 @@ func TestApplyBaseModelFallbacksInheritsAAAndReleaseDate(t *testing.T) {
 	_, ctx := openTestDB(t)
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 
-	if err := store.EnsureSeeded(ctx, now); err != nil {
+	if err := (store.Store{}).EnsureSeeded(ctx, now); err != nil {
 		t.Fatalf("EnsureSeeded: %v", err)
 	}
 	payload := models.DatabasePayload{
@@ -798,14 +798,14 @@ func TestApplyBaseModelFallbacksInheritsAAAndReleaseDate(t *testing.T) {
 			{PlanID: "cmd-go", ModelID: "qwen3.8-flash", MonthlyCreditsUSD: 6},
 		},
 	}
-	if err := store.SaveProviderPayload(ctx, payload, true, now); err != nil {
+	if err := (store.Store{}).SaveProviderPayload(ctx, payload, true, now); err != nil {
 		t.Fatalf("SaveProviderPayload: %v", err)
 	}
-	if err := store.ApplyBaseModelFallbacks(ctx, now); err != nil {
+	if err := (store.Store{}).ApplyBaseModelFallbacks(ctx, now); err != nil {
 		t.Fatalf("ApplyBaseModelFallbacks: %v", err)
 	}
 
-	loaded, err := store.LoadModels(ctx)
+	loaded, err := (store.Store{}).LoadModels(ctx)
 	if err != nil {
 		t.Fatalf("LoadModels: %v", err)
 	}
@@ -828,7 +828,7 @@ func TestRecordSnapshotCapturesFullDatabase(t *testing.T) {
 	conn, ctx := openTestDB(t)
 	t0 := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 
-	if err := store.EnsureSeeded(ctx, t0); err != nil {
+	if err := (store.Store{}).EnsureSeeded(ctx, t0); err != nil {
 		t.Fatalf("EnsureSeeded: %v", err)
 	}
 	payload := models.DatabasePayload{
@@ -841,11 +841,11 @@ func TestRecordSnapshotCapturesFullDatabase(t *testing.T) {
 			{PlanID: "cmd-go", ModelID: "glm-5", MonthlyCreditsUSD: 10},
 		},
 	}
-	if err := store.SaveProviderPayload(ctx, payload, true, t0); err != nil {
+	if err := (store.Store{}).SaveProviderPayload(ctx, payload, true, t0); err != nil {
 		t.Fatalf("SaveProviderPayload: %v", err)
 	}
 	for i := 1; i <= 4; i++ {
-		if _, err := store.RecordSnapshot(ctx, t0.Add(time.Duration(i)*time.Minute), false); err != nil {
+		if _, err := (store.Store{}).RecordSnapshot(ctx, t0.Add(time.Duration(i)*time.Minute), false); err != nil {
 			t.Fatalf("RecordSnapshot %d: %v", i, err)
 		}
 	}
@@ -856,7 +856,7 @@ func TestRecordSnapshotCapturesFullDatabase(t *testing.T) {
 	if snapCount != 3 {
 		t.Fatalf("plan_comparison_plan_snapshots count = %d, want 3", snapCount)
 	}
-	_, latestSnap, err := store.LoadDatabase(ctx)
+	_, latestSnap, err := (store.Store{}).LoadDatabase(ctx)
 	if err != nil {
 		t.Fatalf("LoadDatabase: %v", err)
 	}

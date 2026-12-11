@@ -13,71 +13,16 @@ import (
 	"plancomparison/models"
 )
 
+// Store is the persistence adapter for plan-comparison data. It is stateless;
+// all execution state travels in the context (framework DB/transaction scope).
+type Store struct{}
+
 const maxSnapshotCount = 3
-
-// EnsureSeeded idempotently inserts or updates the default providers and plans.
-func EnsureSeeded(ctx context.Context, now time.Time) error {
-	now = normalizeNow(now)
-
-	return ensureRequiredSeedRows(ctx, models.DatabasePayload{
-		Providers: models.DefaultProviders(),
-		Plans:     models.DefaultPlans(),
-	}, now)
-}
-
-// HasEstimates reports whether at least one estimate row exists for planID.
-func HasEstimates(ctx context.Context, planID string) (bool, error) {
-	exists, err := model.Query[models.PlanModelEstimate]().
-		WhereEq("plan_id", planID).
-		Exists(ctx)
-	if err != nil {
-		return false, fmt.Errorf("store: check estimates for %q: %w", planID, err)
-	}
-	return exists, nil
-}
-
-// CountPlanEstimates returns how many estimate rows exist for the given plans.
-func CountPlanEstimates(ctx context.Context, planIDs []string) (int, error) {
-	if len(planIDs) == 0 {
-		return 0, nil
-	}
-	count, err := model.Query[models.PlanModelEstimate]().
-		WhereIn("plan_id", planIDs).
-		Count(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("store: count estimates for plans %v: %w", planIDs, err)
-	}
-	return count, nil
-}
-
-// LoadDatabase reads all providers, plans, models, pricing, estimates, and the newest snapshot.
-func LoadDatabase(ctx context.Context) (models.DatabasePayload, *models.PlanSnapshot, error) {
-	payload, err := loadPayload(ctx)
-	if err != nil {
-		return models.DatabasePayload{}, nil, err
-	}
-
-	snap, err := loadLatestSnapshot(ctx)
-	if err != nil {
-		return models.DatabasePayload{}, nil, err
-	}
-
-	return payload, snap, nil
-}
-
-// LoadModels reads all persisted AIModel rows ordered by ID.
-func LoadModels(ctx context.Context) ([]models.AIModel, error) {
-	aiModels, err := model.Query[models.AIModel]().OrderBy("id").Get(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("store: load models: %w", err)
-	}
-	return aiModels, nil
-}
 
 // SaveProviderPayload resolves incoming models strictly against existing DB models,
 // merges metadata non-destructively (preserving richer fields when !authoritativeMetadata),
 // replaces only that provider's pricing and plan estimates, and prunes orphaned models.
-func SaveProviderPayload(
+func (s Store) SaveProviderPayload(
 	ctx context.Context,
 	payload models.DatabasePayload,
 	authoritativeMetadata bool,
@@ -89,7 +34,7 @@ func SaveProviderPayload(
 		return err
 	}
 
-	dbModels, err := LoadModels(ctx)
+	dbModels, err := s.LoadModels(ctx)
 	if err != nil {
 		return err
 	}
@@ -97,142 +42,12 @@ func SaveProviderPayload(
 	resolved := resolveProviderPayload(payload, dbModels, authoritativeMetadata)
 	return applySyncedEntities(ctx, resolved, now)
 }
-
-// ApplyBaseModelFallbacks copies missing IntelligenceIndex and ReleaseDate values
-// onto variant models from sibling base models in the DB using BaseModelCandidates.
-func ApplyBaseModelFallbacks(ctx context.Context, now time.Time) error {
-	now = normalizeNow(now)
-
-	dbModels, err := LoadModels(ctx)
-	if err != nil {
-		return err
-	}
-	byID := make(map[string]models.AIModel, len(dbModels))
-	for _, m := range dbModels {
-		byID[strings.ToLower(m.ID)] = m
-	}
-
-	var updates []models.AIModel
-	for _, m := range dbModels {
-		if m.IntelligenceIndex != nil && m.ReleaseDate != nil {
-			continue
-		}
-		changed := false
-		for _, candidate := range models.BaseModelCandidates(m.ID) {
-			base, ok := byID[strings.ToLower(candidate)]
-			if !ok {
-				continue
-			}
-			if m.IntelligenceIndex == nil && base.IntelligenceIndex != nil {
-				v := *base.IntelligenceIndex
-				m.IntelligenceIndex = &v
-				changed = true
-			}
-			if m.ReleaseDate == nil && base.ReleaseDate != nil {
-				d := *base.ReleaseDate
-				m.ReleaseDate = &d
-				changed = true
-			}
-			if m.IntelligenceIndex != nil && m.ReleaseDate != nil {
-				break
-			}
-		}
-		if changed {
-			updates = append(updates, m)
-		}
-	}
-
-	return upsertModels(ctx, updates, now)
-}
-
-// RecordSnapshot writes one versioned PlanSnapshot capturing the current full database
-// and retains at most 3 recent snapshots.
-func RecordSnapshot(
-	ctx context.Context,
-	fetchedAt time.Time,
-	rolledBack bool,
-) (models.PlanSnapshot, error) {
-	fetchedAt = normalizeNow(fetchedAt)
-
-	payload, err := loadPayload(ctx)
-	if err != nil {
-		return models.PlanSnapshot{}, err
-	}
-
-	latestVersion, err := model.Query[models.PlanSnapshot]().Max[*int64](ctx, "version")
-	if err != nil {
-		return models.PlanSnapshot{}, fmt.Errorf("store: query max snapshot version: %w", err)
-	}
-	version := int64(1)
-	if latestVersion != nil {
-		version = *latestVersion + 1
-	}
-
-	normalized := payload.Normalized()
-	snap := models.PlanSnapshot{
-		Version:    version,
-		FetchedAt:  fetchedAt,
-		RolledBack: rolledBack,
-		ModelCount: int64(len(normalized.Models)),
-		Payload:    db.NewJSON(normalized),
-		CreatedAt:  fetchedAt,
-	}
-	if err := model.Create(ctx, &snap); err != nil {
-		return models.PlanSnapshot{}, fmt.Errorf("store: insert plan snapshot: %w", err)
-	}
-
-	if err := pruneOldSnapshots(ctx, maxSnapshotCount); err != nil {
-		return models.PlanSnapshot{}, err
-	}
-
-	return snap, nil
-}
-
-// RestoreLatestSnapshot repopulates models, pricing, and estimates from the newest snapshot
-// and marks that snapshot as rolled_back.
-func RestoreLatestSnapshot(
-	ctx context.Context,
-	now time.Time,
-) (models.DatabasePayload, *models.PlanSnapshot, error) {
-	now = normalizeNow(now)
-
-	snap, err := loadLatestSnapshot(ctx)
-	if err != nil {
-		return models.DatabasePayload{}, nil, err
-	}
-	if snap == nil {
-		return models.DatabasePayload{}, nil, models.ErrNoSnapshot
-	}
-
-	if err := ensureRequiredSeedRows(ctx, snap.Payload.V, now); err != nil {
-		return models.DatabasePayload{}, nil, err
-	}
-	if err := applySyncedEntities(ctx, snap.Payload.V, now); err != nil {
-		return models.DatabasePayload{}, nil, err
-	}
-
-	if _, err := model.Query[models.PlanSnapshot]().
-		WhereEq("id", snap.ID).
-		Update(ctx, db.Values{"rolled_back": true}); err != nil {
-		return models.DatabasePayload{}, nil, fmt.Errorf("store: mark snapshot rolled back: %w", err)
-	}
-	snap.RolledBack = true
-
-	loaded, err := loadPayload(ctx)
-	if err != nil {
-		return models.DatabasePayload{}, nil, err
-	}
-
-	return loaded, snap, nil
-}
-
 func normalizeNow(t time.Time) time.Time {
 	if t.IsZero() {
 		return time.Now().UTC()
 	}
 	return t.UTC()
 }
-
 func upsertProviders(ctx context.Context, providers []models.Provider, now time.Time) error {
 	if len(providers) == 0 {
 		return nil
@@ -250,7 +65,6 @@ func upsertProviders(ctx context.Context, providers []models.Provider, now time.
 	}
 	return nil
 }
-
 func upsertPlans(ctx context.Context, plans []models.Plan, now time.Time) error {
 	if len(plans) == 0 {
 		return nil
@@ -268,7 +82,6 @@ func upsertPlans(ctx context.Context, plans []models.Plan, now time.Time) error 
 	}
 	return nil
 }
-
 func upsertModels(ctx context.Context, aiModels []models.AIModel, now time.Time) error {
 	if len(aiModels) == 0 {
 		return nil
@@ -286,50 +99,6 @@ func upsertModels(ctx context.Context, aiModels []models.AIModel, now time.Time)
 	}
 	return nil
 }
-
-func ensureRequiredSeedRows(ctx context.Context, payload models.DatabasePayload, now time.Time) error {
-	if err := upsertProviders(ctx, payload.Providers, now); err != nil {
-		return err
-	}
-	if err := upsertPlans(ctx, payload.Plans, now); err != nil {
-		return err
-	}
-
-	var missingProviders []models.Provider
-	for _, defaultProvider := range models.DefaultProviders() {
-		hasProvider, err := model.Query[models.Provider]().WhereEq("id", defaultProvider.ID).Exists(ctx)
-		if err != nil {
-			return fmt.Errorf("store: check default provider %q: %w", defaultProvider.ID, err)
-		}
-		if !hasProvider {
-			missingProviders = append(missingProviders, defaultProvider)
-		}
-	}
-	if len(missingProviders) > 0 {
-		if err := upsertProviders(ctx, missingProviders, now); err != nil {
-			return err
-		}
-	}
-
-	var missingPlans []models.Plan
-	for _, defaultPlan := range models.DefaultPlans() {
-		hasPlan, err := model.Query[models.Plan]().WhereEq("id", defaultPlan.ID).Exists(ctx)
-		if err != nil {
-			return fmt.Errorf("store: check default plan %q: %w", defaultPlan.ID, err)
-		}
-		if !hasPlan {
-			missingPlans = append(missingPlans, defaultPlan)
-		}
-	}
-	if len(missingPlans) > 0 {
-		if err := upsertPlans(ctx, missingPlans, now); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
 func applySyncedEntities(ctx context.Context, payload models.DatabasePayload, now time.Time) error {
 	// Delete old pricing and estimates for synced providers/plans before pruning
 	// unreferenced orphaned models so FK constraints never trip.
@@ -388,7 +157,6 @@ func applySyncedEntities(ctx context.Context, payload models.DatabasePayload, no
 
 	return nil
 }
-
 func collectProviderIDs(payload models.DatabasePayload) []string {
 	seen := make(map[string]struct{})
 	for _, p := range payload.Providers {
@@ -408,7 +176,6 @@ func collectProviderIDs(payload models.DatabasePayload) []string {
 	sort.Strings(ids)
 	return ids
 }
-
 func collectPlanIDs(payload models.DatabasePayload) []string {
 	seen := make(map[string]struct{})
 	for _, pl := range payload.Plans {
@@ -429,95 +196,11 @@ func collectPlanIDs(payload models.DatabasePayload) []string {
 	return ids
 }
 
-func pruneOldSnapshots(ctx context.Context, keep int) error {
-	snaps, err := model.Query[models.PlanSnapshot]().
-		OrderByDesc("version").
-		OrderByDesc("id").
-		Get(ctx)
-	if err != nil {
-		return fmt.Errorf("store: list snapshots for pruning: %w", err)
-	}
-	if len(snaps) <= keep {
-		return nil
-	}
-
-	ids := make([]int64, 0, len(snaps)-keep)
-	for _, snap := range snaps[keep:] {
-		ids = append(ids, snap.ID)
-	}
-
-	if _, err := model.Query[models.PlanSnapshot]().
-		WhereIn("id", ids).
-		Delete(ctx); err != nil {
-		return fmt.Errorf("store: delete pruned snapshots: %w", err)
-	}
-	return nil
-}
-
-func loadPayload(ctx context.Context) (models.DatabasePayload, error) {
-	providers, err := model.Query[models.Provider]().OrderBy("id").Get(ctx)
-	if err != nil {
-		return models.DatabasePayload{}, fmt.Errorf("store: load providers: %w", err)
-	}
-
-	plans, err := model.Query[models.Plan]().OrderBy("id").Get(ctx)
-	if err != nil {
-		return models.DatabasePayload{}, fmt.Errorf("store: load plans: %w", err)
-	}
-
-	aiModels, err := LoadModels(ctx)
-	if err != nil {
-		return models.DatabasePayload{}, err
-	}
-
-	pricing, err := model.Query[models.ModelPricing]().
-		OrderBy("provider_id").
-		OrderBy("model_id").
-		OrderBy("tier").
-		Get(ctx)
-	if err != nil {
-		return models.DatabasePayload{}, fmt.Errorf("store: load model pricing: %w", err)
-	}
-
-	planModels, err := model.Query[models.PlanModelEstimate]().
-		OrderBy("plan_id").
-		OrderBy("model_id").
-		Get(ctx)
-	if err != nil {
-		return models.DatabasePayload{}, fmt.Errorf("store: load plan model estimates: %w", err)
-	}
-
-	return models.DatabasePayload{
-		Providers:  providers,
-		Plans:      plans,
-		Models:     aiModels,
-		Pricing:    pricing,
-		PlanModels: planModels,
-	}, nil
-}
-
-func loadLatestSnapshot(ctx context.Context) (*models.PlanSnapshot, error) {
-	snap, err := model.Query[models.PlanSnapshot]().
-		OrderByDesc("version").
-		OrderByDesc("id").
-		First(ctx)
-	if db.IsNotFound(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("store: load latest snapshot: %w", err)
-	}
-
-	snap.Payload = db.NewJSON(snap.Payload.V.Normalized())
-	return &snap, nil
-}
-
 var idSepReplacer = strings.NewReplacer(".", "-", "_", "-")
 
 func normID(id string) string {
 	return idSepReplacer.Replace(strings.ToLower(strings.TrimSpace(id)))
 }
-
 func resolveProviderPayload(
 	payload models.DatabasePayload,
 	dbModels []models.AIModel,
@@ -579,7 +262,6 @@ func resolveProviderPayload(
 		PlanModels: resolvedEstimates,
 	}
 }
-
 func resolveModelAgainstDB(incoming models.AIModel, dbModels []models.AIModel) (models.AIModel, bool) {
 	for _, dbm := range dbModels {
 		if strings.EqualFold(dbm.ID, incoming.ID) {
@@ -619,7 +301,6 @@ func resolveModelAgainstDB(incoming models.AIModel, dbModels []models.AIModel) (
 
 	return models.AIModel{}, false
 }
-
 func mergeModelMetadata(base, incoming models.AIModel, authoritative bool) models.AIModel {
 	out := base
 	if authoritative {

@@ -16,5 +16,5 @@ var All = []laravel.Seeder{
 
 // Run idempotently seeds default provider and subscription plan rows.
 func Run(ctx context.Context) error {
-	return store.EnsureSeeded(ctx, date.Now(ctx))
+	return store.Store{}.EnsureSeeded(ctx, date.Now(ctx))
 }

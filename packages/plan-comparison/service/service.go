@@ -24,7 +24,7 @@ const (
 
 func hasAnyDefaultPlanEstimates(ctx context.Context) (bool, error) {
 	for _, plan := range models.DefaultPlans() {
-		hasEst, err := store.HasEstimates(ctx, plan.ID)
+		hasEst, err := (store.Store{}).HasEstimates(ctx, plan.ID)
 		if err != nil {
 			return false, err
 		}
@@ -81,7 +81,7 @@ func (s *Service) LoadPageData(ctx context.Context, autoSyncOnEmpty bool) (model
 		}
 	}
 
-	payload, snap, err := store.LoadDatabase(ctx)
+	payload, snap, err := (store.Store{}).LoadDatabase(ctx)
 	if err != nil {
 		return models.SyncResult{}, err
 	}
@@ -116,7 +116,7 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 				return err
 			}
 			if hasAny {
-				payload, snap, err := store.LoadDatabase(lockCtx)
+				payload, snap, err := (store.Store{}).LoadDatabase(lockCtx)
 				if err != nil {
 					return err
 				}
@@ -165,7 +165,7 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 				continue
 			}
 			if txErr := db.Transaction(lockCtx, func(txCtx context.Context) error {
-				return store.SaveProviderPayload(txCtx, data.DatabasePayload(), step.authoritative, now)
+				return (store.Store{}).SaveProviderPayload(txCtx, data.DatabasePayload(), step.authoritative, now)
 			}); txErr != nil {
 				providerErrs = append(providerErrs, fmt.Errorf("%s: %w", step.id, txErr))
 				continue
@@ -186,20 +186,20 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 			savedSnap  models.PlanSnapshot
 		)
 		if txErr := db.Transaction(lockCtx, func(txCtx context.Context) error {
-			if err := store.ApplyBaseModelFallbacks(txCtx, now); err != nil {
+			if err := (store.Store{}).ApplyBaseModelFallbacks(txCtx, now); err != nil {
 				return err
 			}
 			var err error
-			savedSnap, err = store.RecordSnapshot(txCtx, now, false)
+			savedSnap, err = (store.Store{}).RecordSnapshot(txCtx, now, false)
 			if err != nil {
 				return err
 			}
-			loaded, loadedSnap, err = store.LoadDatabase(txCtx)
+			loaded, loadedSnap, err = (store.Store{}).LoadDatabase(txCtx)
 			return err
 		}); txErr != nil {
 			// Providers already committed; surface their data with a warning
 			// instead of discarding the whole sync result.
-			payload, snap, loadErr := store.LoadDatabase(lockCtx)
+			payload, snap, loadErr := (store.Store{}).LoadDatabase(lockCtx)
 			if loadErr != nil {
 				return txErr
 			}
@@ -224,7 +224,7 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 		// instead of failing the request (cold-start visitors included).
 		var lockTimeout *cache.LockTimeoutError
 		if errors.As(err, &lockTimeout) {
-			if payload, snap, loadErr := store.LoadDatabase(ctx); loadErr == nil {
+			if payload, snap, loadErr := (store.Store{}).LoadDatabase(ctx); loadErr == nil {
 				msg := "sync already in progress; showing saved data"
 				return buildSyncResult(payload, snap, &msg), nil
 			}
@@ -243,7 +243,7 @@ func guardAgainstCatalogCollapse(ctx context.Context, providerID string, data mo
 		planIDs = append(planIDs, plan.ID)
 	}
 
-	existing, err := store.CountPlanEstimates(ctx, planIDs)
+	existing, err := (store.Store{}).CountPlanEstimates(ctx, planIDs)
 	if err != nil {
 		return fmt.Errorf("%s: %w", providerID, err)
 	}
@@ -302,7 +302,7 @@ func (s *Service) handleCrawlFailure(
 		return models.SyncResult{}, fmt.Errorf("service: check existing estimates after %v: %w", crawlErr, err)
 	}
 	if hasEst {
-		payload, snap, loadErr := store.LoadDatabase(ctx)
+		payload, snap, loadErr := (store.Store{}).LoadDatabase(ctx)
 		if loadErr != nil {
 			return models.SyncResult{}, fmt.Errorf("service: load existing database after %v: %w", crawlErr, loadErr)
 		}
@@ -316,7 +316,7 @@ func (s *Service) handleCrawlFailure(
 	)
 	restoreErr := db.Transaction(ctx, func(txCtx context.Context) error {
 		var err error
-		restored, snap, err = store.RestoreLatestSnapshot(txCtx, now)
+		restored, snap, err = (store.Store{}).RestoreLatestSnapshot(txCtx, now)
 		return err
 	})
 	if restoreErr == nil {
