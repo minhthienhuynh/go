@@ -5,6 +5,7 @@ import type {
     ChartTooltipContentContext,
     ChartTooltipRow,
     SceneLabel,
+    SceneRect,
 } from '@tanstack/charts';
 import { motion } from '@tanstack/charts/motion';
 import { scaleBand } from '@tanstack/charts/scales/band';
@@ -21,6 +22,9 @@ export interface CreditBarDatum {
     planId: string;
     planLabel: string;
     credit: number;
+    boostMultiple: number | null;
+    /** Metric-dependent segment base: funded credit for the credit metric. */
+    baseValue: number;
     row: EnrichedModelRow;
 }
 
@@ -32,7 +36,19 @@ export interface RequestDotDatum {
     planLabel: string;
     request: number;
     credit: number;
+    boostMultiple: number | null;
+    /** Unboosted request count; the bonus segment spans baseValue→request. */
+    baseValue: number;
     row: EnrichedModelRow;
+}
+
+export function isBoostedDatum(datum: { boostMultiple: number | null }): boolean {
+    return datum.boostMultiple != null && datum.boostMultiple > 1;
+}
+
+/** Effective stacked-bar total for the credit metric (funded credit × deal multiple). */
+export function creditBarTotal(datum: Pick<CreditBarDatum, 'credit' | 'boostMultiple'>): number {
+    return isBoostedDatum(datum) ? datum.credit * (datum.boostMultiple as number) : datum.credit;
 }
 
 const MIN_CHART_HEIGHT = 220;
@@ -57,7 +73,10 @@ function isPositiveFinite(value: number | null | undefined): value is number {
 function collectPlanData<T>(
     rows: readonly EnrichedModelRow[],
     plans: readonly PlanComparisonPlanMeta[],
-    pick: (base: Omit<CreditBarDatum, 'credit'>, funding: EnrichedModelRow['funding'][string] | undefined) => T | null,
+    pick: (
+        base: Omit<CreditBarDatum, 'credit' | 'boostMultiple' | 'baseValue'>,
+        funding: EnrichedModelRow['funding'][string] | undefined,
+    ) => T | null,
 ): T[] {
     const out: T[] = [];
     for (const row of rows) {
@@ -84,7 +103,9 @@ export function buildCreditBarData(
     plans: readonly PlanComparisonPlanMeta[],
 ): CreditBarDatum[] {
     return collectPlanData(rows, plans, (base, funding) =>
-        isPositiveFinite(funding?.credit) ? { ...base, credit: funding.credit } : null,
+        isPositiveFinite(funding?.credit)
+            ? { ...base, credit: funding.credit, boostMultiple: funding.boostMultiple ?? null, baseValue: funding.credit }
+            : null,
     );
 }
 
@@ -92,11 +113,20 @@ export function buildRequestDotData(
     rows: readonly EnrichedModelRow[],
     plans: readonly PlanComparisonPlanMeta[],
 ): RequestDotDatum[] {
-    return collectPlanData(rows, plans, (base, funding) =>
-        funding && isPositiveFinite(funding.credit) && isPositiveFinite(funding.request)
-            ? { ...base, credit: funding.credit, request: funding.request }
-            : null,
-    );
+    return collectPlanData(rows, plans, (base, funding) => {
+        if (!funding || !isPositiveFinite(funding.credit) || !isPositiveFinite(funding.request)) return null;
+        const baseValue =
+            isPositiveFinite(funding.baseRequest) && funding.baseRequest <= funding.request
+                ? funding.baseRequest
+                : funding.request;
+        return {
+            ...base,
+            credit: funding.credit,
+            request: funding.request,
+            boostMultiple: funding.boostMultiple ?? null,
+            baseValue,
+        };
+    });
 }
 
 export function buildModelYAxis(labelById: ReadonlyMap<string, string>) {
@@ -250,6 +280,66 @@ export function createBarTipLabelMark<TDatum extends { key: string; modelId: str
                         kind: 'group',
                         key: options.id,
                         className: 'ts-chart__bar-labels',
+                        ariaHidden: true,
+                        children: nodes,
+                    },
+                ],
+            };
+        },
+    }));
+}
+
+type ModelGroupBackgroundDatum = Pick<CreditBarDatum, 'key' | 'modelId'>;
+
+/**
+ * Alternating full-width bands behind each model's grouped bars, emitted as
+ * the first mark so bars render on top. Non-interactive and aria-hidden.
+ */
+export function createModelGroupBackgroundMark(
+    rows: readonly EnrichedModelRow[],
+    _plans?: readonly PlanComparisonPlanMeta[],
+) {
+    const source: ModelGroupBackgroundDatum[] = rows.map((row) => ({
+        key: row.model.id,
+        modelId: row.model.id,
+    }));
+    // Typed as CreditBarDatum so defineChart unifies the mark datum type with
+    // the bar/tip marks; rendering only reads modelId from the closure source.
+    return createMark<CreditBarDatum, number, string>(() => ({
+        id: 'model-group-background',
+        channels: {
+            y: { scale: 'y', values: source.map((d) => d.modelId) },
+        },
+        render: ({ scales, theme, chart }) => {
+            const resolvedY = scales.y;
+            if (!resolvedY) return { nodes: [] };
+
+            const left = chart.x;
+            const width = chart.width;
+            const bandwidth = resolvedY.bandwidth || 0;
+
+            const nodes: SceneRect[] = [];
+            source.forEach((datum, index) => {
+                const center = resolvedY.map(datum.modelId);
+                if (!Number.isFinite(center)) return;
+                const inset = 2;
+                nodes.push({
+                    kind: 'rect',
+                    key: `model-group-background:${datum.modelId}`,
+                    x: left,
+                    y: center - bandwidth / 2 + inset,
+                    width,
+                    height: Math.max(bandwidth - inset * 2, 0),
+                    style: { fill: theme.muted, fillOpacity: index % 2 === 0 ? 0.05 : 0.11 },
+                });
+            });
+
+            return {
+                nodes: [
+                    {
+                        kind: 'group',
+                        key: 'model-group-background',
+                        className: 'ts-chart__model-group-background',
                         ariaHidden: true,
                         children: nodes,
                     },

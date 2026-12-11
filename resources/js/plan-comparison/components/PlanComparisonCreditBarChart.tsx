@@ -14,7 +14,10 @@ import {
     computeLogTickValues,
     computeSafeLogDomain,
     createBarTipLabelMark,
+    createModelGroupBackgroundMark,
+    creditBarTotal,
     formatCompactRequests,
+    isBoostedDatum,
 } from '../chart-shared';
 import type { CreditBarDatum } from '../chart-shared';
 import { formatUsd } from '../format-usd';
@@ -46,12 +49,16 @@ function buildMetricConfig(
         const barBase = niceMin / Math.pow(ratio, 0.08);
         return {
             markId: 'request-bars',
+            boostMarkId: 'request-bar-boost',
             labelMarkId: 'request-bar-labels',
             data,
             xScale: (width: number) =>
                 scaleLog().domain([barBase, niceMax * Math.pow(ratio, width < 480 ? 0.28 : 0.18)]),
-            x1: () => barBase,
+            baseX1: () => barBase,
+            baseX2: (datum: CreditBarDatum) => datum.baseValue,
+            bonusX1: (datum: CreditBarDatum) => datum.baseValue,
             valueOf: (datum: CreditBarDatum) => datum.row.funding[datum.planId]?.request ?? 0,
+            bonusX2: (datum: CreditBarDatum) => datum.row.funding[datum.planId]?.request ?? 0,
             tipText: (datum: CreditBarDatum) => formatCompactRequests(datum.row.funding[datum.planId]?.request),
             ticks: (width: number) => ({
                 values: computeLogTickValues([niceMin, niceMax], width < 480 ? 4 : 6),
@@ -63,22 +70,28 @@ function buildMetricConfig(
     const data = buildCreditBarData(rows, plans);
     let maxCredit = 0;
     for (const datum of data) {
-        if (datum.credit > maxCredit) maxCredit = datum.credit;
+        // Domain must cover boosted totals or bonus segments clip at the plot edge.
+        const total = creditBarTotal(datum);
+        if (total > maxCredit) maxCredit = total;
     }
     // Room for the tip label beside the longest bar, expressed in data units:
     // ~42px of label + 6px gap, converted with the plot width the axis will get.
     const labelHeadroom = (width: number) => ((width < 480 ? 42 : 46) / Math.max(width, 1)) * (maxCredit || 10);
     return {
         markId: 'credit-bars',
+        boostMarkId: 'credit-bar-boost',
         labelMarkId: 'credit-bar-labels',
         data,
         xScale: (width: number) =>
             scaleLinear()
                 .domain([0, maxCredit > 0 ? maxCredit + labelHeadroom(width) : 10])
                 .nice(),
-        x1: undefined,
-        valueOf: (datum: CreditBarDatum) => datum.credit,
-        tipText: (datum: CreditBarDatum) => formatUsd(datum.credit),
+        baseX1: () => 0,
+        baseX2: (datum: CreditBarDatum) => datum.credit,
+        bonusX1: (datum: CreditBarDatum) => datum.credit,
+        valueOf: (datum: CreditBarDatum) => creditBarTotal(datum),
+        bonusX2: (datum: CreditBarDatum) => creditBarTotal(datum),
+        tipText: (datum: CreditBarDatum) => formatUsd(creditBarTotal(datum)),
         ticks: (width: number) => ({
             count: width < 480 ? 4 : 6,
             format: (value: number) => formatUsd(value),
@@ -94,9 +107,12 @@ export function createCreditBarChartDefinition(
     const labelById = buildLabelMap(rows);
     const yDomain = rows.map((row) => row.model.id);
     const planDomain = plans.map((plan) => plan.label);
-    const groupScale = scaleBand<string>().domain(planDomain).paddingInner(0.1).paddingOuter(0);
+    const makeGroupScale = () => scaleBand<string>().domain(planDomain).paddingInner(0.1).paddingOuter(0);
     const cfg = buildMetricConfig(rows, plans, metric);
     const barRows: CreditBarDatum[] = cfg.data;
+    const bonusRows: CreditBarDatum[] = barRows
+        .filter(isBoostedDatum)
+        .map((datum) => ({ ...datum, key: `${datum.key}:boost` }));
 
     return defineChart({
         keyboard: true,
@@ -105,16 +121,32 @@ export function createCreditBarChartDefinition(
         tooltip: buildModelTooltipConfig<CreditBarDatum>(plans),
         chart: ({ width }) => ({
             marks: [
+                createModelGroupBackgroundMark(rows, plans),
                 barX(barRows, {
                     id: cfg.markId,
                     key: 'key',
-                    x: cfg.valueOf,
-                    ...(cfg.x1 ? { x1: cfg.x1, x2: cfg.valueOf } : {}),
+                    x1: cfg.baseX1,
+                    x2: cfg.baseX2,
                     y: 'modelId',
                     color: 'planLabel',
-                    layout: group({ scale: groupScale }),
+                    layout: group({ scale: makeGroupScale() }),
                     radius: 4,
                 }),
+                ...(bonusRows.length > 0
+                    ? [
+                          barX(bonusRows, {
+                              id: cfg.boostMarkId,
+                              key: 'key',
+                              x1: cfg.bonusX1,
+                              x2: cfg.bonusX2,
+                              y: 'modelId',
+                              color: 'planLabel',
+                              layout: group({ scale: makeGroupScale() }),
+                              radius: 4,
+                              fillOpacity: 0.45,
+                          }),
+                      ]
+                    : []),
                 createBarTipLabelMark(barRows, {
                     id: cfg.labelMarkId,
                     x: cfg.valueOf,
@@ -165,6 +197,8 @@ export function PlanComparisonCreditBarChart({
     const height = useMemo(() => computeBarChartHeight(rows.length, plans.length), [rows.length, plans.length]);
 
     const footerParts: string[] = [];
+    const hasBoosted = rows.some((row) => plans.some((plan) => isBoostedDatum(row.funding[plan.planId] ?? { boostMultiple: null })));
+    if (hasBoosted) footerParts.push('Stacked segment = active model deal.');
     if (skipped.length > 0) footerParts.push(`No plan funds: ${skipped.join(', ')}.`);
     if (metric === 'requests' && noRequest.length > 0) {
         footerParts.push(`No request count published: ${noRequest.join(', ')}.`);

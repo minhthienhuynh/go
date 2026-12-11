@@ -1466,3 +1466,159 @@ describe('tokenharbor funding boost fields', () => {
         expect(html).toContain('value="tokenharbor"');
     });
 });
+
+describe('boost stacked segments & model-group background (Chart 1)', () => {
+    const boostChartDb = (): DatabasePayload => ({
+        providers: [{ id: 'opencode', name: 'OpenCode Go' }],
+        plans: [
+            {
+                id: 'oc-go',
+                provider_id: 'opencode',
+                name: 'OpenCode Go',
+                monthly_price_usd: 10,
+                monthly_credit_usd: 60,
+                has_api_access: true,
+                limit_monthly_usd: 60,
+            },
+        ],
+        models: [
+            {
+                id: 'glm-5.3-flash',
+                name: 'GLM 5.3 Flash',
+                context_window: 1_000_000,
+                output_limit: 128_000,
+                supports_text: true,
+                supports_vision: true,
+                supports_reasoning: false,
+                intelligence_index: 28,
+                release_date: '2026-10-01',
+            },
+            {
+                id: 'plain-model',
+                name: 'Plain Model',
+                context_window: 128_000,
+                output_limit: 8192,
+                supports_text: true,
+                supports_vision: false,
+                supports_reasoning: true,
+                intelligence_index: 30,
+                release_date: '2026-10-01',
+            },
+        ],
+        pricing: [],
+        plan_models: [
+            { plan_id: 'oc-go', model_id: 'glm-5.3-flash', monthly_credits_usd: 10, est_per_month: 19230 },
+            { plan_id: 'oc-go', model_id: 'plain-model', monthly_credits_usd: 5, est_per_month: 5000 },
+        ],
+    });
+    const boostFilters = {
+        hideOldModels: true,
+        oldBefore: DEFAULT_OLD_BEFORE,
+        hideLowIntel: false,
+        intelThreshold: DEFAULT_INTEL_THRESHOLD,
+    };
+
+    const collectLabels = (nodes: readonly SceneNode[]): string[] => {
+        const out: string[] = [];
+        for (const node of nodes) {
+            if (node.kind === 'group') out.push(...collectLabels(node.children));
+            else if (node.kind === 'label' && node.key.includes('bar-labels:')) out.push(node.text);
+        }
+        return out;
+    };
+
+    const collectRects = (nodes: readonly SceneNode[]) => {
+        const out: Extract<SceneNode, { kind: 'rect' }>[] = [];
+        const walk = (ns: readonly SceneNode[]) => {
+            for (const node of ns) {
+                if (node.kind === 'group') walk(node.children);
+                else if (node.kind === 'rect') out.push(node);
+            }
+        };
+        walk(nodes);
+        return out;
+    };
+
+    it('carries boostMultiple/baseValue on credit and request datums', () => {
+        const normalized = normalizePlanComparisonDatabase(boostChartDb(), boostFilters);
+        const creditData = buildCreditBarData(normalized.creditRows, normalized.selectedPlans);
+        const glmCredit = creditData.find((d) => d.modelId === 'glm-5.3-flash')!;
+        expect(glmCredit.credit).toBe(10);
+        expect(glmCredit.boostMultiple).toBe(2);
+        expect(glmCredit.baseValue).toBe(10);
+        const plainCredit = creditData.find((d) => d.modelId === 'plain-model')!;
+        expect(plainCredit.boostMultiple).toBeNull();
+        expect(plainCredit.baseValue).toBe(5);
+
+        const requestData = buildRequestDotData(normalized.dotRows, normalized.selectedPlans);
+        const glmRequest = requestData.find((d) => d.modelId === 'glm-5.3-flash')!;
+        expect(glmRequest.request).toBe(19230);
+        expect(glmRequest.boostMultiple).toBe(2);
+        expect(glmRequest.baseValue).toBe(9615);
+    });
+
+    it('credit metric: bonus segment datum spans credit→credit×multiple and domain covers the total', () => {
+        const normalized = normalizePlanComparisonDatabase(boostChartDb(), boostFilters);
+        const runtime = createChartRuntime();
+        const scene = runtime.render(
+            createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans, 'credit'),
+            { width: 720, height: 320 },
+        );
+        const boostPoints = scene.points.filter((p) => (p.datum as { key?: string }).key?.includes(':boost'));
+        expect(boostPoints).toHaveLength(1);
+        const datum = boostPoints[0]!.datum as { credit: number; boostMultiple: number; baseValue: number };
+        expect(datum.credit).toBe(10);
+        expect(datum.boostMultiple).toBe(2);
+        expect(datum.baseValue).toBe(10);
+        const domain = scene.scales.x.domain as number[];
+        expect(Math.max(...domain)).toBeGreaterThanOrEqual(20);
+        // Credit tip reads the boosted effective total at the stacked bar end.
+        expect(collectLabels(scene.nodes)).toContain('$20');
+        expect(collectLabels(scene.nodes)).toContain('$5');
+    });
+
+    it('requests metric: bonus segment datum spans baseRequest→request total', () => {
+        const normalized = normalizePlanComparisonDatabase(boostChartDb(), boostFilters);
+        const runtime = createChartRuntime();
+        const scene = runtime.render(
+            createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans, 'requests'),
+            { width: 720, height: 320 },
+        );
+        const boostPoints = scene.points.filter((p) => (p.datum as { key?: string }).key?.includes(':boost'));
+        expect(boostPoints).toHaveLength(1);
+        const datum = boostPoints[0]!.datum as { request: number; baseValue: number; boostMultiple: number };
+        expect(datum.baseValue).toBe(9615);
+        expect(datum.request).toBe(19230);
+        expect(datum.boostMultiple).toBe(2);
+        expect(collectLabels(scene.nodes)).toContain('19K req');
+    });
+
+    it('non-boosted rows produce no bonus points', () => {
+        const normalized = normalizePlanComparisonDatabase(boostChartDb(), boostFilters);
+        const plainRows = normalized.creditRows.filter((r) => r.model.id === 'plain-model');
+        const runtime = createChartRuntime();
+        const scene = runtime.render(createCreditBarChartDefinition(plainRows, normalized.selectedPlans, 'credit'), {
+            width: 720,
+            height: 320,
+        });
+        expect(scene.points.filter((p) => (p.datum as { key?: string }).key?.includes(':boost'))).toHaveLength(0);
+        expect(scene.points).toHaveLength(1);
+    });
+
+    it('background mark emits one rect per model row before the bars', () => {
+        const normalized = normalizePlanComparisonDatabase(boostChartDb(), boostFilters);
+        const runtime = createChartRuntime();
+        const scene = runtime.render(
+            createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans, 'credit'),
+            { width: 720, height: 320 },
+        );
+        const rects = collectRects(scene.nodes);
+        const backgrounds = rects.filter((r) => r.key.startsWith('model-group-background:'));
+        expect(backgrounds).toHaveLength(normalized.creditRows.length);
+        expect(rects[0]!.key.startsWith('model-group-background:')).toBe(true);
+        for (const rect of backgrounds) {
+            expect(rect.width).toBeGreaterThan(100);
+            expect(rect.height).toBeGreaterThan(0);
+        }
+    });
+});
