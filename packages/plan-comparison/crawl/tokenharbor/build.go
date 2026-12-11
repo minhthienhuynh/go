@@ -314,7 +314,9 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 		}
 
 		// Estimates replicate the site estimator: promo cost replaces the base
-		// cost; an active rate boost divides the base request count.
+		// cost (unit prices are already discounted in pricing rows, so promos
+		// do not add an allowance boost); only an active rate boost splits
+		// base/boosted counts.
 		promo, hasPromo := props.Promos[alias]
 		rate := 0.0
 		if !hasPromo {
@@ -326,11 +328,6 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 		var boostMultiple, baseEst *float64
 		if hasPromo && promo.Cost > 0 {
 			month = floorDiv(plan.MonthlyCreditUSD, promo.Cost)
-			if promo.Multiple > 1 {
-				m := promo.Multiple
-				boostMultiple = &m
-				baseEst = &monthBase
-			}
 		} else if rate > 0 {
 			month = math.Floor(monthBase / rate)
 			m := 1 / rate

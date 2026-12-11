@@ -1508,6 +1508,98 @@ describe('tokenharbor funding boost fields', () => {
         expect(okRow.funding['th-agent']).toMatchObject({ request: 4400, baseRequest: 2200, boostMultiple: 2 });
     });
 
+    it('promo-priced DS1017 computes from usage USD and provider pricing without 2x boost in any profile', () => {
+        const promoDb: DatabasePayload = {
+            providers: [
+                { id: 'command-code', name: 'Command Code' },
+                { id: 'tokenharbor', name: 'Token Harbor' },
+            ],
+            plans: [
+                {
+                    id: 'cmd-go',
+                    provider_id: 'command-code',
+                    name: 'Command Code Go',
+                    monthly_price_usd: 10,
+                    monthly_credit_usd: 10,
+                    limit_monthly_usd: 10,
+                    has_api_access: false,
+                },
+                {
+                    id: 'th-agent',
+                    provider_id: 'tokenharbor',
+                    name: 'Agent Pass',
+                    monthly_price_usd: 1.99,
+                    monthly_credit_usd: 10,
+                    limit_monthly_usd: 10,
+                    has_api_access: true,
+                },
+            ],
+            models: [
+                {
+                    id: 'deepseek-v4.1-flash-1017',
+                    slug: 'deepseek-v4-1-flash-1017',
+                    name: 'DeepSeek V4.1 Flash 1017',
+                    release_date: '2026-10-17',
+                    intelligence_index: 32.4,
+                    supports_text: true,
+                    supports_vision: false,
+                    supports_reasoning: true,
+                },
+            ],
+            pricing: [
+                {
+                    provider_id: 'command-code',
+                    model_id: 'deepseek-v4.1-flash-1017',
+                    tier: 'standard',
+                    input: 0.15,
+                    output: 0.6,
+                    cache_read: 0.003,
+                },
+                {
+                    provider_id: 'tokenharbor',
+                    model_id: 'deepseek-v4.1-flash-1017',
+                    tier: 'standard',
+                    input: 0.15,
+                    output: 0.6,
+                    cache_read: 0.003,
+                },
+            ],
+            plan_models: [
+                {
+                    plan_id: 'cmd-go',
+                    model_id: 'deepseek-v4.1-flash-1017',
+                    monthly_credits_usd: 10,
+                    est_per_month: 25600,
+                },
+                {
+                    plan_id: 'th-agent',
+                    model_id: 'deepseek-v4.1-flash-1017',
+                    monthly_credits_usd: 10,
+                    est_per_month: 10822,
+                },
+            ],
+        };
+
+        for (const profile of ['native', 'tokenharbor', 'commandcode', 'openkodo'] as const) {
+            const normalized = normalizePlanComparisonDatabase(promoDb, boostFilters, undefined, profile);
+            const row = normalized.creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-1017')!;
+            expect(row.funding['th-agent'].boostMultiple).toBeNull();
+            expect(row.funding['th-agent'].baseRequest).toBe(row.funding['th-agent'].request);
+        }
+
+        const cc = normalizePlanComparisonDatabase(promoDb, boostFilters, undefined, 'commandcode').creditRows[0]!;
+        expect(cc.funding['cmd-go'].request).toBe(25600);
+        expect(cc.funding['th-agent'].request).toBe(25600);
+
+        const ok = normalizePlanComparisonDatabase(promoDb, boostFilters, undefined, 'openkodo').creditRows[0]!;
+        expect(ok.funding['cmd-go'].request).toBe(4800);
+        expect(ok.funding['th-agent'].request).toBe(4800);
+
+        const th = normalizePlanComparisonDatabase(promoDb, boostFilters, undefined, 'tokenharbor').creditRows[0]!;
+        expect(th.funding['cmd-go'].request).toBe(10822);
+        expect(th.funding['th-agent'].request).toBe(10822);
+    });
+
     it('filter bar offers the Token Harbor estimate profile', () => {
         const noop = () => {};
         const html = renderToStaticMarkup(

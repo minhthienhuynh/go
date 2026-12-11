@@ -175,8 +175,8 @@ func TestTokenHarborBuildAgentPass(t *testing.T) {
 	if e := est["glm-5.3-flash"]; !approxEqual(ptrVal(e.BoostMultiple), 2) || !approxEqual(ptrVal(e.BaseEstPerMonth), 9615) || !approxEqual(ptrVal(e.EstPerWeek), 4806) {
 		t.Fatalf("glm boost fields = mult %v base %v week %v, want 2/9615/4806", ptrVal(e.BoostMultiple), ptrVal(e.BaseEstPerMonth), ptrVal(e.EstPerWeek))
 	}
-	if e := est["deepseek-v4.1-flash-1017"]; !approxEqual(ptrVal(e.BoostMultiple), 2) || !approxEqual(ptrVal(e.BaseEstPerMonth), 5387) {
-		t.Fatalf("DS1017 boost fields = mult %v base %v, want 2/5387 (promo cost, no double rate)", ptrVal(e.BoostMultiple), ptrVal(e.BaseEstPerMonth))
+	if e := est["deepseek-v4.1-flash-1017"]; e.BoostMultiple != nil || e.BaseEstPerMonth != nil {
+		t.Fatalf("DS1017 promo price is not an allowance boost: BoostMultiple=%v BaseEstPerMonth=%v, want nil/nil", ptrVal(e.BoostMultiple), ptrVal(e.BaseEstPerMonth))
 	}
 	for _, id := range []string{"deepseek-v4.1-flash", "qwen3.8-flash", "claude-haiku-5.5", "gpt-6-luna"} {
 		if e := est[id]; e.BoostMultiple != nil || e.BaseEstPerMonth != nil {

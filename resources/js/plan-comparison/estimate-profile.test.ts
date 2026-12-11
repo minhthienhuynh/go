@@ -127,11 +127,11 @@ describe('tokenharbor profile', () => {
         expect(activeDealMultiple('qwen3.8-flash', new Date('2026-09-25T00:00:00Z'))).toBe(2);
         expect(activeDealMultiple('qwen3.8-flash', NOW)).toBeNull();
         expect(activeDealMultiple('glm-5.3-flash', NOW)).toBe(2);
-        expect(activeDealMultiple('deepseek-v4.1-flash-1017', NOW)).toBe(2);
+        expect(activeDealMultiple('deepseek-v4.1-flash-1017', NOW)).toBeNull();
     });
 
-    it('promo-priced DS1017 needs no rate adjustment; baseRequest is halved for segmentation', () => {
-        // stored prices are already promo: (2000*.15 + 8000*.003 + 1000*.6)/1e6 = .000924 -> 10822
+    it('promo-priced DS1017 computes directly from discounted unit prices with no boost split', () => {
+        // stored prices are already discounted: (2000*.15 + 8000*.003 + 1000*.6)/1e6 = .000924 -> 10822
         expect(
             estimateProfileValues(
                 'tokenharbor',
@@ -142,7 +142,7 @@ describe('tokenharbor profile', () => {
                 NOW,
                 'tokenharbor',
             ),
-        ).toEqual({ request: 10822, baseRequest: 5411 });
+        ).toEqual({ request: 10822, baseRequest: 10822 });
     });
 
     it('does not apply the boost without a Token Harbor provider (e.g. Command Code pricing)', () => {

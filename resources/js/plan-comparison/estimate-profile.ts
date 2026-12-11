@@ -21,14 +21,12 @@ export interface TokenHarborDeal {
 
 /**
  * Token Harbor active-deal registry, mirroring the backend adapter constants
- * (client script module 512376 at crawl-implementation time). Promo-priced
- * models (DS1017) are already discounted in stored prices, so their multiple
- * is for display segmentation only; rate-boosted models additionally appear
- * in TOKEN_HARBOR_BOOST_RATES.
+ * (client script module 512376 at crawl-implementation time). Only allowance-rate
+ * boosts belong here; promo-priced models (such as DS1017) already carry their
+ * discounted unit prices in `pricing` and compute directly from budget and price.
  */
 export const TOKEN_HARBOR_DEALS: Record<string, TokenHarborDeal> = {
     'glm-5.3-flash': { multiple: 2 },
-    'deepseek-v4.1-flash-1017': { multiple: 2 },
     'deepseek-v4.1-flash': { multiple: 2, from: '2026-09-10', until: '2026-09-24' },
     'qwen3.8-flash': { multiple: 2, from: '2026-09-20', until: '2026-10-04' },
     'claude-haiku-5.5': { multiple: 2, from: '2026-10-08', until: '2026-10-15' },
@@ -106,11 +104,6 @@ export function estimateProfileValues(
         const rate = multiple != null ? TOKEN_HARBOR_BOOST_RATES[modelId.toLowerCase()] : undefined;
         if (rate != null && rate > 0 && rate < 1) {
             return { request: Math.floor(base / rate), baseRequest: base };
-        }
-        if (multiple != null && multiple > 1) {
-            // Promo-priced model: stored prices are already discounted, so the
-            // request total stands and only the segmentation base is derived.
-            return { request: base, baseRequest: Math.floor(base / multiple) };
         }
         return { request: base, baseRequest: base };
     }
