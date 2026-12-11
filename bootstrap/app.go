@@ -9,6 +9,8 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"plancomparison"
+
 	"app/commands"
 	"app/database/migrations"
 	"app/database/schema"
@@ -30,6 +32,11 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			// Trust the single Dokploy/Traefik hop in front of the app (its address
+			// is dynamic). Only the immediate calling proxy is trusted, so
+			// visitor-supplied X-Forwarded-For entries further left are ignored.
+			m.Proxies = []string{"*"}
+
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{
@@ -40,6 +47,7 @@ func Options() laravel.Options {
 		Views: resources.Views,
 
 		Drivers:    []db.Driver{postgres.Driver},
+		Packages:   []laravel.Package{plancomparison.New()},
 		Migrations: migrations.All,
 		Schema:     schema.Dumps,
 		Seeders:    seeders.All,

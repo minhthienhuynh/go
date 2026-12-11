@@ -4,7 +4,12 @@ go 1.27
 
 ignore ./node_modules
 
-require go.laravel.com v0.3.0
+require (
+	go.laravel.com v0.3.0
+	plancomparison v0.0.0
+)
+
+replace plancomparison => ./packages/plan-comparison
 
 require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
