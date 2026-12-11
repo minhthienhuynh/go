@@ -19,10 +19,22 @@ type Store struct{}
 
 const maxSnapshotCount = 3
 
-// SaveProviderPayload resolves incoming models strictly against existing DB models,
+// SaveProviderPayload atomically persists one provider's payload (the adapter owns the transaction).
+func (s Store) SaveProviderPayload(
+	ctx context.Context,
+	payload models.DatabasePayload,
+	authoritativeMetadata bool,
+	now time.Time,
+) error {
+	return db.Transaction(ctx, func(txCtx context.Context) error {
+		return s.saveProviderPayload(txCtx, payload, authoritativeMetadata, now)
+	})
+}
+
+// saveProviderPayload resolves incoming models strictly against existing DB models,
 // merges metadata non-destructively (preserving richer fields when !authoritativeMetadata),
 // replaces only that provider's pricing and plan estimates, and prunes orphaned models.
-func (s Store) SaveProviderPayload(
+func (s Store) saveProviderPayload(
 	ctx context.Context,
 	payload models.DatabasePayload,
 	authoritativeMetadata bool,

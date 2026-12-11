@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -9,7 +10,6 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
-	"go.laravel.com/cache"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/httpclienttest"
@@ -19,6 +19,7 @@ import (
 	"plancomparison/migrations"
 	"plancomparison/models"
 	"plancomparison/service"
+	"plancomparison/store"
 )
 
 func openServiceTestDB(t *testing.T) (*db.DB, context.Context, *upstreamStub) {
@@ -38,6 +39,20 @@ func openServiceTestDB(t *testing.T) (*db.DB, context.Context, *upstreamStub) {
 	stub := &upstreamStub{handlers: map[string]mockResponse{}}
 	stub.fake = httpclienttest.New(client).Respond("*", stub.answer())
 	return db.From(ctx), ctx, stub
+}
+
+func newTestService(deps service.Dependencies) *service.Service {
+	st := store.Store{}
+	if deps.Store == nil {
+		deps.Store = st
+	}
+	if deps.Snapshots == nil {
+		deps.Snapshots = st
+	}
+	if deps.Loader == nil {
+		deps.Loader = st
+	}
+	return service.New(deps)
 }
 
 type lockCall struct {
@@ -184,7 +199,7 @@ func TestLoadPageDataAutoSyncsWhenEmptyAndSkipsWhenPopulated(t *testing.T) {
 	fetcher.SetHandlers(validMockHandlers())
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: locker,
 		Clock:  func(context.Context) time.Time { return now },
 	})
@@ -262,7 +277,7 @@ func TestLoadPageDataWithoutAutoSyncReturnsEmptyWhenDBIsEmpty(t *testing.T) {
 	locker := &mockLocker{}
 	fetcher.SetHandlers(validMockHandlers())
 
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: locker,
 		Clock:  func(context.Context) time.Time { return time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC) },
 	})
@@ -288,7 +303,7 @@ func TestSyncPreservesExistingDataOnCrawlFailure(t *testing.T) {
 	fetcher.SetHandlers(validMockHandlers())
 	currentTime := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: locker,
 		Clock:  func(context.Context) time.Time { return currentTime },
 	})
@@ -337,7 +352,7 @@ func TestSyncRollsBackToLatestSnapshotWhenEmptyAndCrawlFails(t *testing.T) {
 	t1 := time.Date(2026, 12, 4, 9, 30, 0, 0, time.UTC)
 	currentTime := t1
 
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: locker,
 		Clock:  func(context.Context) time.Time { return currentTime },
 	})
@@ -394,7 +409,7 @@ func TestSyncFailsWhenEmptyAndNoSnapshotExists(t *testing.T) {
 	locker := &mockLocker{}
 	fetcher.SetHandlers(failingAPIHandlers())
 
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: locker,
 		Clock:  func(context.Context) time.Time { return time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC) },
 	})
@@ -423,7 +438,7 @@ func TestSyncHandlesBuildFailureWhenEmptyAndSnapshotExists(t *testing.T) {
 	fetcher.SetHandlers(validMockHandlers())
 	t1 := time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)
 
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: locker,
 		Clock:  func(context.Context) time.Time { return t1 },
 	})
@@ -469,7 +484,7 @@ func TestLoadPageDataConcurrentColdStartSingleSync(t *testing.T) {
 	fetcher.SetHandlers(validMockHandlers())
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: locker,
 		Clock:  func(context.Context) time.Time { return now },
 	})
@@ -531,7 +546,7 @@ func TestSyncRunsProvidersSequentiallyAndHandlesPartialFailure(t *testing.T) {
 	t1 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	current := t1
 
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: locker,
 		Clock:  func(context.Context) time.Time { return current },
 	})
@@ -590,7 +605,7 @@ func TestSyncOpenKodoStepResolvesExistingModelAndPartialFailure(t *testing.T) {
 	t1 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	current := t1
 
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: locker,
 		Clock:  func(context.Context) time.Time { return current },
 	})
@@ -656,7 +671,7 @@ func TestLoadPageDataAutoSyncUsesHasAnyDefaultPlanEstimates(t *testing.T) {
 	fetcher.SetHandlers(validMockHandlers())
 	t1 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: locker,
 		Clock:  func(context.Context) time.Time { return t1 },
 	})
@@ -687,13 +702,13 @@ func TestSyncReturnsCachedDataWhenLockTimesOut(t *testing.T) {
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	clock := func(context.Context) time.Time { return now }
 
-	svc := service.New(service.Dependencies{Locker: &mockLocker{}, Clock: clock})
+	svc := newTestService(service.Dependencies{Locker: &mockLocker{}, Clock: clock})
 	if _, err := svc.Sync(ctx); err != nil {
 		t.Fatalf("initial Sync: %v", err)
 	}
 
-	timeoutSvc := service.New(service.Dependencies{
-		Locker: &mockLocker{err: &cache.LockTimeoutError{Name: "plancomparison:sync"}},
+	timeoutSvc := newTestService(service.Dependencies{
+		Locker: &mockLocker{err: fmt.Errorf("cluster busy: %w", service.ErrLockTimeout)},
 		Clock:  clock,
 	})
 	res, err := timeoutSvc.Sync(ctx)
@@ -747,7 +762,7 @@ func TestSyncKeepsExistingDataWhenProviderCatalogCollapses(t *testing.T) {
 	conn, ctx, fetcher := openServiceTestDB(t)
 	fetcher.SetHandlers(multiModelHandlers([]string{"m-a", "m-b", "m-c"}))
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
-	svc := service.New(service.Dependencies{
+	svc := newTestService(service.Dependencies{
 		Locker: &mockLocker{},
 		Clock:  func(context.Context) time.Time { return now },
 	})

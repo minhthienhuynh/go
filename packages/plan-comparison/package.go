@@ -18,6 +18,7 @@ import (
 	"plancomparison/migrations"
 	"plancomparison/seeders"
 	"plancomparison/service"
+	"plancomparison/store"
 )
 
 const syncLockWait = 10 * time.Second
@@ -115,9 +116,13 @@ func (p *Package) serviceFor() *service.Service {
 }
 
 func newSyncService() *service.Service {
+	st := store.Store{}
 	return service.New(service.Dependencies{
-		Locker: laravelLocker{},
-		Clock:  date.Now,
+		Locker:    laravelLocker{},
+		Clock:     date.Now,
+		Store:     st,
+		Snapshots: st,
+		Loader:    st,
 	})
 }
 
@@ -150,5 +155,10 @@ func normalizeBasePath(raw string) string {
 type laravelLocker struct{}
 
 func (laravelLocker) WithLock(ctx context.Context, key string, ttl time.Duration, fn func(context.Context) error) error {
-	return cache.Lock(key, ttl).BlockRun(ctx, syncLockWait, fn)
+	err := cache.Lock(key, ttl).BlockRun(ctx, syncLockWait, fn)
+	var lockTimeout *cache.LockTimeoutError
+	if errors.As(err, &lockTimeout) {
+		return fmt.Errorf("%w: %w", service.ErrLockTimeout, err)
+	}
+	return err
 }

@@ -102,9 +102,53 @@ func (s Store) RecordSnapshot(
 	return snap, nil
 }
 
+// FinalizeSync atomically applies base-model fallbacks, records the end-of-run
+// snapshot, and reloads the database (read-your-writes inside one transaction).
+func (s Store) FinalizeSync(ctx context.Context, now time.Time) (models.DatabasePayload, *models.PlanSnapshot, error) {
+	var loaded models.DatabasePayload
+	var loadedSnap *models.PlanSnapshot
+	var savedSnap models.PlanSnapshot
+	err := db.Transaction(ctx, func(txCtx context.Context) error {
+		if err := s.ApplyBaseModelFallbacks(txCtx, now); err != nil {
+			return err
+		}
+		var err error
+		savedSnap, err = s.RecordSnapshot(txCtx, now, false)
+		if err != nil {
+			return err
+		}
+		loaded, loadedSnap, err = s.LoadDatabase(txCtx)
+		return err
+	})
+	if err != nil {
+		return models.DatabasePayload{}, nil, err
+	}
+	if loadedSnap == nil {
+		loadedSnap = &savedSnap
+	}
+	return loaded, loadedSnap, nil
+}
+
 // RestoreLatestSnapshot repopulates models, pricing, and estimates from the newest snapshot
-// and marks that snapshot as rolled_back.
+// and marks that snapshot as rolled_back. The restore runs in its own transaction.
 func (s Store) RestoreLatestSnapshot(
+	ctx context.Context,
+	now time.Time,
+) (models.DatabasePayload, *models.PlanSnapshot, error) {
+	var restored models.DatabasePayload
+	var snap *models.PlanSnapshot
+	err := db.Transaction(ctx, func(txCtx context.Context) error {
+		var err error
+		restored, snap, err = s.restoreLatestSnapshot(txCtx, now)
+		return err
+	})
+	if err != nil {
+		return models.DatabasePayload{}, nil, err
+	}
+	return restored, snap, nil
+}
+
+func (s Store) restoreLatestSnapshot(
 	ctx context.Context,
 	now time.Time,
 ) (models.DatabasePayload, *models.PlanSnapshot, error) {
