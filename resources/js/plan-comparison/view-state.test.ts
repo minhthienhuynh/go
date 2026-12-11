@@ -13,6 +13,7 @@ import type { PlanComparisonFilters } from './normalize';
 import type { SortOptionId } from './sort';
 import type { Plan } from './types';
 import type { ChartMetric } from './view-state';
+import type { EstimateProfile } from './estimate-profile';
 
 class MemoryStorage {
     private data = new Map<string, string>();
@@ -52,6 +53,7 @@ const DEFAULTS: {
     filters: PlanComparisonFilters;
     sortOption: SortOptionId;
     chartMetric: ChartMetric;
+    estimateProfile: EstimateProfile;
 } = {
     filters: {
         hideOldModels: true,
@@ -61,6 +63,7 @@ const DEFAULTS: {
     },
     sortOption: 'newest',
     chartMetric: 'credit',
+    estimateProfile: 'native',
 };
 
 describe('resolveViewState', () => {
@@ -149,6 +152,7 @@ describe('view state storage', () => {
             filters: { ...DEFAULTS.filters, oldBefore: '2025-01-02', intelThreshold: 33 },
             sortOption: 'name-asc' as const,
             chartMetric: 'requests' as const,
+            estimateProfile: 'native' as const,
             planSelection: { 'cmd-go': false, 'oc-go': true },
         };
 
@@ -190,6 +194,7 @@ describe('view state storage', () => {
                 filters: DEFAULTS.filters,
                 sortOption: 'newest',
                 chartMetric: 'credit',
+                estimateProfile: 'native',
                 planSelection: { 'oc-go': false },
             },
             storage,
@@ -200,5 +205,32 @@ describe('view state storage', () => {
         expect(storage.getItem(FILTERS_STORAGE_KEY)).toBeNull();
         expect(storage.getItem(PLAN_SELECTION_STORAGE_KEY)).toBeNull();
         expect(storage.getItem(CHART_METRIC_STORAGE_KEY)).toBeNull();
+    });
+
+    it('round-trips estimateProfile under its own storage key', () => {
+        const storage = new MemoryStorage();
+        writeStoredViewState(
+            {
+                filters: DEFAULTS.filters,
+                sortOption: 'newest',
+                chartMetric: 'credit',
+                planSelection: {},
+                estimateProfile: 'openkodo',
+            },
+            storage,
+        );
+        expect(storage.getItem('pc-estimate-profile')).toBe('"openkodo"');
+        const state = resolveViewState({ stored: readStoredViewState(storage), plans: [], defaults: DEFAULTS });
+        expect(state.estimateProfile).toBe('openkodo');
+    });
+
+    it('falls back to native for invalid stored estimateProfile and after reset', () => {
+        const storage = new MemoryStorage();
+        storage.setItem('pc-estimate-profile', '"bogus"');
+        expect(
+            resolveViewState({ stored: readStoredViewState(storage), plans: [], defaults: DEFAULTS }).estimateProfile,
+        ).toBe('native');
+        resetViewState(storage);
+        expect(storage.getItem('pc-estimate-profile')).toBeNull();
     });
 });

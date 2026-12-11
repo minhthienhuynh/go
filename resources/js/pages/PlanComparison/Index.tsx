@@ -26,6 +26,7 @@ import {
     writeStoredViewState,
 } from '@/plan-comparison/view-state';
 import type { ChartMetric } from '@/plan-comparison/view-state';
+import type { EstimateProfile } from '@/plan-comparison/estimate-profile';
 import { ensureZoomLock } from '@/plan-comparison/zoom-lock';
 
 const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -124,6 +125,7 @@ export default function Index(initialProps: PageProps) {
     const [intelThreshold, setIntelThreshold] = useState(DEFAULT_VIEW_DEFAULTS.filters.intelThreshold);
     const [sortOption, setSortOption] = useState<SortOptionId>(DEFAULT_VIEW_DEFAULTS.sortOption);
     const [chartMetric, setChartMetric] = useState<ChartMetric>(DEFAULT_VIEW_DEFAULTS.chartMetric);
+    const [estimateProfile, setEstimateProfile] = useState<EstimateProfile>(DEFAULT_VIEW_DEFAULTS.estimateProfile);
     const [searchQuery, setSearchQuery] = useState('');
     const [planSelection, setPlanSelection] = useState<PlanSelection>(() =>
         defaultPlanSelection(initialProps.database.plans),
@@ -150,14 +152,15 @@ export default function Index(initialProps: PageProps) {
         setIntelThreshold(state.filters.intelThreshold);
         setSortOption(state.sortOption);
         setChartMetric(state.chartMetric);
+        setEstimateProfile(state.estimateProfile);
         setPlanSelection(state.planSelection);
         hydrated.current = true;
     }, [initialProps.database.plans]);
 
     useEffect(() => {
         if (!hydrated.current) return;
-        writeStoredViewState({ filters: storedFilters, sortOption, chartMetric, planSelection });
-    }, [storedFilters, sortOption, chartMetric, planSelection]);
+        writeStoredViewState({ filters: storedFilters, sortOption, chartMetric, estimateProfile, planSelection });
+    }, [storedFilters, sortOption, chartMetric, estimateProfile, planSelection]);
 
     const handleTogglePlan = useCallback((planId: string, selected: boolean) => {
         setPlanSelection((prev) => ({ ...prev, [planId]: selected }));
@@ -171,6 +174,7 @@ export default function Index(initialProps: PageProps) {
         setIntelThreshold(DEFAULT_VIEW_DEFAULTS.filters.intelThreshold);
         setSortOption(DEFAULT_VIEW_DEFAULTS.sortOption);
         setChartMetric(DEFAULT_VIEW_DEFAULTS.chartMetric);
+        setEstimateProfile(DEFAULT_VIEW_DEFAULTS.estimateProfile);
         setPlanSelection(defaultPlanSelection(initialProps.database.plans));
     }, [initialProps.database.plans]);
 
@@ -237,8 +241,18 @@ export default function Index(initialProps: PageProps) {
                     searchQuery,
                 },
                 planSelection,
+                estimateProfile,
             ),
-        [syncState.database, hideOldModels, oldBefore, hideLowIntel, intelThreshold, searchQuery, planSelection],
+        [
+            syncState.database,
+            hideOldModels,
+            oldBefore,
+            hideLowIntel,
+            intelThreshold,
+            searchQuery,
+            planSelection,
+            estimateProfile,
+        ],
     );
 
     const creditRows = useMemo(() => sortRows(normalized.creditRows, sortOption), [normalized.creditRows, sortOption]);
@@ -335,6 +349,8 @@ export default function Index(initialProps: PageProps) {
                     <PlanComparisonFilterBar
                         sortOption={sortOption}
                         onSortOptionChange={setSortOption}
+                        estimateProfile={estimateProfile}
+                        onEstimateProfileChange={setEstimateProfile}
                         hideOldModels={hideOldModels}
                         onHideOldModelsChange={setHideOldModels}
                         oldBefore={oldBefore}

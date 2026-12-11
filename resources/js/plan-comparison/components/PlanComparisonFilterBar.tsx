@@ -1,9 +1,12 @@
 import { DEFAULT_INTEL_THRESHOLD, DEFAULT_OLD_BEFORE } from '../normalize';
+import type { EstimateProfile } from '../estimate-profile';
 import type { SortOptionId } from '../sort';
 
 interface PlanComparisonFilterBarProps {
     sortOption: SortOptionId;
     onSortOptionChange: (value: SortOptionId) => void;
+    estimateProfile: EstimateProfile;
+    onEstimateProfileChange: (value: EstimateProfile) => void;
     hideOldModels: boolean;
     onHideOldModelsChange: (value: boolean) => void;
     oldBefore: string;
@@ -47,6 +50,8 @@ const groupClass =
 export function PlanComparisonFilterBar({
     sortOption,
     onSortOptionChange,
+    estimateProfile,
+    onEstimateProfileChange,
     hideOldModels,
     onHideOldModelsChange,
     oldBefore,
@@ -76,6 +81,22 @@ export function PlanComparisonFilterBar({
                             {item.label}
                         </option>
                     ))}
+                </select>
+            </div>
+
+            <div className={groupClass}>
+                <label htmlFor="pc-estimate-profile" className={LABEL_CLASS}>
+                    Estimate
+                </label>
+                <select
+                    id="pc-estimate-profile"
+                    value={estimateProfile}
+                    onChange={(e) => onEstimateProfileChange(e.target.value as EstimateProfile)}
+                    className={`${CONTROL_CLASS} w-full px-2 sm:w-40`}
+                >
+                    <option value="native">Native</option>
+                    <option value="commandcode">Command Code</option>
+                    <option value="openkodo">OpenKodo</option>
                 </select>
             </div>
 

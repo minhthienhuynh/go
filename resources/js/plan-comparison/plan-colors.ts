@@ -14,6 +14,11 @@ export const PLAN_COMPARISON_PLANS: Omit<PlanComparisonPlanMeta, 'providerId'>[]
         color: 'var(--pc-plan-cmd-go)',
     },
     {
+        planId: 'ok-lite',
+        label: 'OpenKodo Lite',
+        color: 'var(--pc-plan-ok-lite)',
+    },
+    {
         planId: 'cmd-goat',
         label: 'Command Code GOAT',
         color: 'var(--pc-plan-cmd-goat)',

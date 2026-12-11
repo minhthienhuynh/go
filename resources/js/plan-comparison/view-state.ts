@@ -1,5 +1,6 @@
 import { DEFAULT_INTEL_THRESHOLD, DEFAULT_OLD_BEFORE } from './normalize';
 import type { PlanComparisonFilters, PlanSelection } from './normalize';
+import type { EstimateProfile } from './estimate-profile';
 import type { SortOptionId } from './sort';
 import type { Plan } from './types';
 
@@ -19,6 +20,7 @@ export interface ViewState {
     filters: PlanComparisonFilters;
     sortOption: SortOptionId;
     chartMetric: ChartMetric;
+    estimateProfile: EstimateProfile;
     planSelection: PlanSelection;
 }
 
@@ -26,12 +28,14 @@ export interface StoredViewState {
     filters?: unknown;
     sortOption?: unknown;
     chartMetric?: unknown;
+    estimateProfile?: unknown;
     planSelection?: unknown;
 }
 
 export const FILTERS_STORAGE_KEY = 'pc-filters';
 export const PLAN_SELECTION_STORAGE_KEY = 'pc-plan-selection';
 export const CHART_METRIC_STORAGE_KEY = 'pc-chart-metric';
+export const ESTIMATE_PROFILE_STORAGE_KEY = 'pc-estimate-profile';
 
 type StorageLike = {
     getItem(key: string): string | null;
@@ -102,6 +106,10 @@ function resolveChartMetric(stored: unknown, fallback: ChartMetric): ChartMetric
     return stored === 'credit' || stored === 'requests' ? stored : fallback;
 }
 
+function resolveEstimateProfile(stored: unknown, fallback: EstimateProfile): EstimateProfile {
+    return stored === 'native' || stored === 'commandcode' || stored === 'openkodo' ? stored : fallback;
+}
+
 /**
  * Plans that were never toggled (for example one that appears after the
  * visitor last used the page) fall back to enabled, so new plans stay visible.
@@ -116,13 +124,19 @@ function resolvePlanSelection(stored: unknown, plans: Plan[]): PlanSelection {
 export function resolveViewState(input: {
     stored: StoredViewState;
     plans: Plan[];
-    defaults: { filters: PlanComparisonFilters; sortOption: SortOptionId; chartMetric: ChartMetric };
+    defaults: {
+        filters: PlanComparisonFilters;
+        sortOption: SortOptionId;
+        chartMetric: ChartMetric;
+        estimateProfile: EstimateProfile;
+    };
 }): ViewState {
     const { stored, plans, defaults } = input;
     return {
         filters: resolveFilters(stored.filters, defaults.filters),
         sortOption: resolveSortOption(stored.sortOption, defaults.sortOption),
         chartMetric: resolveChartMetric(stored.chartMetric, defaults.chartMetric),
+        estimateProfile: resolveEstimateProfile(stored.estimateProfile, defaults.estimateProfile),
         planSelection: resolvePlanSelection(stored.planSelection, plans),
     };
 }
@@ -143,6 +157,8 @@ export function readStoredViewState(storage?: StorageLike | null): StoredViewSta
     if (planSelection !== undefined) state.planSelection = planSelection;
     const chartMetric = readJSON(storage, CHART_METRIC_STORAGE_KEY);
     if (chartMetric !== undefined) state.chartMetric = chartMetric;
+    const estimateProfile = readJSON(storage, ESTIMATE_PROFILE_STORAGE_KEY);
+    if (estimateProfile !== undefined) state.estimateProfile = estimateProfile;
     return state;
 }
 
@@ -151,6 +167,7 @@ export function writeStoredViewState(
         filters: PlanComparisonFilters;
         sortOption: SortOptionId;
         chartMetric: ChartMetric;
+        estimateProfile: EstimateProfile;
         planSelection: PlanSelection;
     },
     storage?: StorageLike | null,
@@ -158,12 +175,14 @@ export function writeStoredViewState(
     writeJSON(storage, FILTERS_STORAGE_KEY, { ...state.filters, sortOption: state.sortOption });
     writeJSON(storage, PLAN_SELECTION_STORAGE_KEY, state.planSelection);
     writeJSON(storage, CHART_METRIC_STORAGE_KEY, state.chartMetric);
+    writeJSON(storage, ESTIMATE_PROFILE_STORAGE_KEY, state.estimateProfile);
 }
 
 export function resetViewState(storage?: StorageLike | null): void {
     removeKey(storage, FILTERS_STORAGE_KEY);
     removeKey(storage, PLAN_SELECTION_STORAGE_KEY);
     removeKey(storage, CHART_METRIC_STORAGE_KEY);
+    removeKey(storage, ESTIMATE_PROFILE_STORAGE_KEY);
 }
 
 const DEFAULT_FILTERS: PlanComparisonFilters = {
@@ -177,4 +196,5 @@ export const DEFAULT_VIEW_DEFAULTS = {
     filters: DEFAULT_FILTERS,
     sortOption: 'newest' as SortOptionId,
     chartMetric: 'credit' as ChartMetric,
+    estimateProfile: 'native' as EstimateProfile,
 };

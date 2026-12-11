@@ -17,6 +17,7 @@
 
 :root {
     --pc-plan-cmd-go: #059669;
+    --pc-plan-ok-lite: #be185d;
     --pc-plan-cmd-goat: #4338ca;
     --pc-plan-oc-go: #a7bfd6;
     --pc-plan-oc-go-plus: #cdb88f;
@@ -36,6 +37,7 @@
 @media (prefers-color-scheme: dark) {
     :root:not(.light) {
         --pc-plan-cmd-go: #10b981;
+        --pc-plan-ok-lite: #f472b6;
         --pc-plan-cmd-goat: #4f46e5;
         --pc-plan-oc-go: #4e81b1;
         --pc-plan-oc-go-plus: #b49c6e;
@@ -54,6 +56,7 @@
 :root.dark,
 .dark {
     --pc-plan-cmd-go: #10b981;
+    --pc-plan-ok-lite: #f472b6;
     --pc-plan-cmd-goat: #4f46e5;
     --pc-plan-oc-go: #4e81b1;
     --pc-plan-oc-go-plus: #b49c6e;
