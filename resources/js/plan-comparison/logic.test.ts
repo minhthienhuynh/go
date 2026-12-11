@@ -1494,6 +1494,20 @@ describe('tokenharbor funding boost fields', () => {
         expect(row.funding['oc-go'].baseRequest).toBe(57692);
     });
 
+    it('commandcode/openkodo profiles still apply the stored deal uplift to the total', () => {
+        const cc = normalizePlanComparisonDatabase(boostDb, boostFilters, undefined, 'commandcode');
+        const ccRow = cc.creditRows.find((r) => r.model.id === 'glm-5.3-flash')!;
+        // CC shape on $10: 5900 unboosted; th-agent deal x2 -> 11800 total, base 5900.
+        expect(ccRow.funding['th-agent']).toMatchObject({ request: 11800, baseRequest: 5900, boostMultiple: 2 });
+        // oc-go has no stored deal: $60 CC-shape total stays unboosted.
+        expect(ccRow.funding['oc-go']).toMatchObject({ request: 35400, baseRequest: 35400, boostMultiple: null });
+
+        const ok = normalizePlanComparisonDatabase(boostDb, boostFilters, undefined, 'openkodo');
+        const okRow = ok.creditRows.find((r) => r.model.id === 'glm-5.3-flash')!;
+        // OK shape on $10: 2200 unboosted; th-agent deal x2 -> 4400 total, base 2200.
+        expect(okRow.funding['th-agent']).toMatchObject({ request: 4400, baseRequest: 2200, boostMultiple: 2 });
+    });
+
     it('filter bar offers the Token Harbor estimate profile', () => {
         const noop = () => {};
         const html = renderToStaticMarkup(

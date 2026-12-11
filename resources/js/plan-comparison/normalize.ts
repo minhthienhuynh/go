@@ -203,23 +203,36 @@ export function normalizePlanComparisonDatabase(
         const backendMultiple = positiveFiniteOrNull(pm.boost_multiple);
         const boostMultiple = backendMultiple != null && backendMultiple > 1 ? backendMultiple : null;
 
+        // The stored deal uplifts the total under every profile. Native stored
+        // estimates and the tokenharbor profile (for Token Harbor's own plans)
+        // already include the uplift; commandcode/openkodo recomputations do
+        // not, so multiply their total by the multiple and keep the segment
+        // base at the unboosted recompute.
+        const alreadyBoosted =
+            estimateProfile === 'native' || (estimateProfile === 'tokenharbor' && meta.providerId === 'tokenharbor');
+        let request = values.request;
         let baseRequest: number | null;
         const backendBase = positiveFiniteOrNull(pm.base_est_per_month);
         if (boostMultiple == null) {
             baseRequest = values.request;
-        } else if (estimateProfile === 'tokenharbor') {
+        } else if (estimateProfile === 'tokenharbor' && meta.providerId === 'tokenharbor') {
             baseRequest = values.baseRequest ?? backendBase;
         } else if (estimateProfile === 'native' && backendBase != null) {
             baseRequest = backendBase;
-        } else if (boostMultiple != null && values.request != null) {
-            baseRequest = values.request / boostMultiple;
+        } else if (values.request != null) {
+            if (alreadyBoosted) {
+                baseRequest = values.request / boostMultiple;
+            } else {
+                baseRequest = values.request;
+                request = values.request * boostMultiple;
+            }
         } else {
             baseRequest = values.request;
         }
 
         return {
             credit: pm.monthly_credits_usd,
-            request: values.request,
+            request,
             boostMultiple,
             baseRequest,
         };
