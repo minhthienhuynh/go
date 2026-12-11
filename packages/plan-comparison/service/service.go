@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"time"
+
+	"plancomparison/models"
 )
 
 const (
@@ -36,8 +38,7 @@ type Service struct {
 }
 
 // New constructs a Service with defaults for optional dependencies.
-// Transitional defaults (providers, enricher factory) are removed once every
-// caller wires concrete adapters explicitly.
+// Providers must be wired explicitly by the composition root.
 func New(deps Dependencies) *Service {
 	clock := deps.Clock
 	if clock == nil {
@@ -56,10 +57,10 @@ func New(deps Dependencies) *Service {
 		panic("service: Store, Snapshots, and Loader dependencies are required")
 	}
 	if len(s.providers) == 0 {
-		s.providers = s.defaultSources()
+		panic("service: Providers dependency is required")
 	}
 	if s.newEnricher == nil {
-		s.newEnricher = func(ctx context.Context) Enricher { return defaultNewEnricher(ctx) }
+		s.newEnricher = func(context.Context) Enricher { return noopEnricher{} }
 	}
 	return s
 }
@@ -71,3 +72,7 @@ func (s *Service) now(ctx context.Context) time.Time {
 	}
 	return t.UTC()
 }
+
+type noopEnricher struct{}
+
+func (noopEnricher) Enrich(data models.ProviderSyncData) models.ProviderSyncData { return data }

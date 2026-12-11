@@ -1,6 +1,7 @@
 package models
 
 import (
+	"math"
 	"regexp"
 	"strings"
 )
@@ -87,4 +88,39 @@ func stripVariantSuffixOnce(id string) string {
 		return id[:loc[0]]
 	}
 	return ""
+}
+
+var releaseDateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// NormalizeReleaseDate trims and validates a YYYY-MM-DD release date, returning nil when invalid.
+func NormalizeReleaseDate(s *string) *string {
+	trimmed := trimmedStringPtr(s)
+	if trimmed == nil || len(*trimmed) < 10 {
+		return nil
+	}
+	date := (*trimmed)[:10]
+	if !releaseDateRe.MatchString(date) {
+		return nil
+	}
+	return &date
+}
+
+func trimmedStringPtr(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*s)
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
+// Int64PtrFromFloatPtr converts a finite float64 pointer to an int64 pointer, else nil.
+func Int64PtrFromFloatPtr(f *float64) *int64 {
+	if f == nil || math.IsNaN(*f) || math.IsInf(*f, 0) {
+		return nil
+	}
+	v := int64(*f)
+	return &v
 }

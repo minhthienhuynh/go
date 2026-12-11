@@ -1,55 +1,34 @@
-package crawl
+package opencode
 
 import (
-	"errors"
 	"math"
 	"strings"
 	"time"
 
+	"plancomparison/crawl"
 	"plancomparison/models"
 )
 
-// ErrEmptyCrawlResult indicates that a crawl yielded zero valid paid models or plan rows.
-var ErrEmptyCrawlResult = errors.New("crawl: empty crawl result")
-
-// BuildInput provides the raw payloads and metadata needed to construct a DatabasePayload.
-type BuildInput struct {
-	OpenCodeAPI         []byte
-	OpenCodeConsoleHTML string
-	AALeaderboardHTML   string
-	ModelsDevJSON       []byte
-	FetchedAt           time.Time
-	SourceURL           string
-}
-
-// CommandCodeBuildInput provides the raw HTML and timestamp for Command Code Go parsing.
-type CommandCodeBuildInput struct {
-	CommandCodeGoHTML string
-	FetchedAt         time.Time
-	SourceURL         string
-}
-
-// BuildOpenCodeProviderData parses and joins OpenCode API and Console HTML into a models.ProviderSyncData.
-func BuildOpenCodeProviderData(input BuildInput) (models.ProviderSyncData, error) {
-	apiRes, err := ParseOpenCodeAPI(input.OpenCodeAPI)
+// buildProviderData parses and joins OpenCode API and Console HTML into a models.ProviderSyncData.
+func buildProviderData(apiJSON []byte, consoleHTML string, fetchedAt time.Time, sourceURL string) (models.ProviderSyncData, error) {
+	apiRes, err := ParseOpenCodeAPI(apiJSON)
 	if err != nil {
 		return models.ProviderSyncData{}, err
 	}
 	if len(apiRes.Models) == 0 {
-		return models.ProviderSyncData{}, ErrEmptyCrawlResult
+		return models.ProviderSyncData{}, crawl.ErrEmptyCrawlResult
 	}
 
-	sourceURL := strings.TrimSpace(input.SourceURL)
+	sourceURL = strings.TrimSpace(sourceURL)
 	if sourceURL == "" {
-		sourceURL = OpenCodeConsoleURL
+		sourceURL = crawl.OpenCodeConsoleURL
 	}
-	fetchedAt := input.FetchedAt
 	if fetchedAt.IsZero() {
 		fetchedAt = time.Now().UTC()
 	}
 	tsCopy := fetchedAt.UTC()
 
-	consoleRows := ParseOpenCodeConsoleHTML(input.OpenCodeConsoleHTML)
+	consoleRows := ParseOpenCodeConsoleHTML(consoleHTML)
 	consoleByName := make(map[string]OpenCodeEstimateRow, len(consoleRows))
 	for _, row := range consoleRows {
 		key := models.MatchName(row.Name)
@@ -113,7 +92,7 @@ func BuildOpenCodeProviderData(input BuildInput) (models.ProviderSyncData, error
 	}
 
 	if len(modelsRows) == 0 || len(planModels) == 0 {
-		return models.ProviderSyncData{}, ErrEmptyCrawlResult
+		return models.ProviderSyncData{}, crawl.ErrEmptyCrawlResult
 	}
 
 	pricing := dedupePricing(apiRes.Pricing, seenModels)
@@ -125,51 +104,6 @@ func BuildOpenCodeProviderData(input BuildInput) (models.ProviderSyncData, error
 		Pricing:    pricing,
 		PlanModels: planModels,
 	}, nil
-}
-
-// BuildCommandCodeProviderData parses Command Code's Go documentation HTML into models.ProviderSyncData.
-func BuildCommandCodeProviderData(input CommandCodeBuildInput) (models.ProviderSyncData, error) {
-	fetchedAt := input.FetchedAt
-	if fetchedAt.IsZero() {
-		fetchedAt = time.Now().UTC()
-	}
-	res, err := ParseCommandCodeGo(input.CommandCodeGoHTML, fetchedAt.UTC(), input.SourceURL)
-	if err != nil {
-		return models.ProviderSyncData{}, err
-	}
-	return models.ProviderSyncData{
-		Provider:   models.DefaultCommandCodeProvider(),
-		Plans:      []models.Plan{models.DefaultCommandCodeGoPlan()},
-		Models:     res.Models,
-		Pricing:    res.Pricing,
-		PlanModels: res.Estimates,
-	}, nil
-}
-
-// EnrichProviderModels enriches each model's IntelligenceIndex (from AA v5) and
-// ReleaseDate (override map then models.dev when nil).
-func EnrichProviderModels(data models.ProviderSyncData, aaEntries []AAIntelEntry, mdIdx ModelsDevIndex) models.ProviderSyncData {
-	if len(data.Models) == 0 {
-		return data
-	}
-	enriched := make([]models.AIModel, len(data.Models))
-	copy(enriched, data.Models)
-	for i := range enriched {
-		if len(aaEntries) > 0 {
-			if score := ScoreFromLeaderboard(aaEntries, enriched[i].ID, enriched[i].Name); score != nil {
-				enriched[i].IntelligenceIndex = score
-			}
-		}
-		if enriched[i].ReleaseDate == nil {
-			if date := LookupReleaseDateOverride(enriched[i].ID); date != nil {
-				enriched[i].ReleaseDate = date
-			} else if date := ModelsDevReleaseDate(mdIdx, enriched[i].ID, enriched[i].Name); date != nil {
-				enriched[i].ReleaseDate = date
-			}
-		}
-	}
-	data.Models = enriched
-	return data
 }
 
 func validEstimateSet(per5h, perWeek, perMonth *float64) bool {

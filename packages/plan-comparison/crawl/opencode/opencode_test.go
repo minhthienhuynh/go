@@ -1,9 +1,9 @@
-package crawl_test
+package opencode_test
 
 import (
 	"testing"
 
-	"plancomparison/crawl"
+	"plancomparison/crawl/opencode"
 	"plancomparison/models"
 )
 
@@ -97,7 +97,7 @@ func TestParseOpenCodeAPIPaidOnlyAndMultipliers(t *testing.T) {
 		]
 	}`)
 
-	res, err := crawl.ParseOpenCodeAPI(payload)
+	res, err := opencode.ParseOpenCodeAPI(payload)
 	if err != nil {
 		t.Fatalf("ParseOpenCodeAPI unexpected error: %v", err)
 	}
@@ -250,7 +250,7 @@ func TestParseOpenCodeAPIIgnoresDegenerateMultipliers(t *testing.T) {
 		]
 	}`)
 
-	res, err := crawl.ParseOpenCodeAPI(payload)
+	res, err := opencode.ParseOpenCodeAPI(payload)
 	if err != nil {
 		t.Fatalf("ParseOpenCodeAPI error: %v", err)
 	}
@@ -282,7 +282,7 @@ func TestParseOpenCodeAPIIgnoresDegenerateMultipliers(t *testing.T) {
 		t.Fatalf("offPeakRow.PeakSchedule = %v, want %q", offPeakRow.PeakSchedule, "Sat, Sun 00:00-08:00 UTC")
 	}
 
-	if _, err := crawl.ParseOpenCodeAPI([]byte(`{bad json`)); err == nil {
+	if _, err := opencode.ParseOpenCodeAPI([]byte(`{bad json`)); err == nil {
 		t.Fatal("expected error for invalid JSON payload")
 	}
 }
@@ -318,7 +318,7 @@ func TestParseOpenCodeAPINormalizesReleaseDate(t *testing.T) {
 		]
 	}`)
 
-	res, err := crawl.ParseOpenCodeAPI(payload)
+	res, err := opencode.ParseOpenCodeAPI(payload)
 	if err != nil {
 		t.Fatalf("ParseOpenCodeAPI error: %v", err)
 	}
@@ -379,7 +379,7 @@ func TestParseOpenCodeConsoleHTML(t *testing.T) {
 				</tbody>
 			</table>
 		`
-		rows := crawl.ParseOpenCodeConsoleHTML(modernHTML)
+		rows := opencode.ParseOpenCodeConsoleHTML(modernHTML)
 		if len(rows) != 3 {
 			t.Fatalf("len(rows) = %d, want 3: %+v", len(rows), rows)
 		}
@@ -431,7 +431,7 @@ func TestParseOpenCodeConsoleHTML(t *testing.T) {
 				</tbody>
 			</table>
 		`
-		rows := crawl.ParseOpenCodeConsoleHTML(html)
+		rows := opencode.ParseOpenCodeConsoleHTML(html)
 		wantNames := []string{"New Horizon", "Qwen3 Renew", "Qwen3 Renew", "Qwen3 Unlimited", "Alpha"}
 		if len(rows) != len(wantNames) {
 			t.Fatalf("len(rows) = %d, want %d: %+v", len(rows), len(wantNames), rows)
@@ -444,10 +444,10 @@ func TestParseOpenCodeConsoleHTML(t *testing.T) {
 	})
 
 	t.Run("empty and malformed HTML returns empty slice", func(t *testing.T) {
-		if rows := crawl.ParseOpenCodeConsoleHTML(""); len(rows) != 0 {
+		if rows := opencode.ParseOpenCodeConsoleHTML(""); len(rows) != 0 {
 			t.Fatalf("expected empty slice for empty HTML, got %+v", rows)
 		}
-		if rows := crawl.ParseOpenCodeConsoleHTML("<div><table><tr><td>broken"); len(rows) != 0 {
+		if rows := opencode.ParseOpenCodeConsoleHTML("<div><table><tr><td>broken"); len(rows) != 0 {
 			t.Fatalf("expected empty slice for malformed HTML, got %+v", rows)
 		}
 	})
@@ -495,7 +495,7 @@ func TestParseOpenCodeAPICacheWriteObjectMap(t *testing.T) {
 		]
 	}`)
 
-	res, err := crawl.ParseOpenCodeAPI(payload)
+	res, err := opencode.ParseOpenCodeAPI(payload)
 	if err != nil {
 		t.Fatalf("ParseOpenCodeAPI unexpected error: %v", err)
 	}

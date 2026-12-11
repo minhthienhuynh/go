@@ -1,4 +1,4 @@
-package crawl
+package openkodo
 
 import (
 	"encoding/json"
@@ -8,16 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"plancomparison/crawl"
 	"plancomparison/models"
 )
-
-// OpenKodoBuildInput provides the raw public API payloads for OpenKodo Lite parsing.
-type OpenKodoBuildInput struct {
-	ModelsJSON []byte
-	PlansJSON  []byte
-	FetchedAt  time.Time
-	SourceURL  string
-}
 
 type okModel struct {
 	Code                string   `json:"code"`
@@ -104,13 +97,13 @@ func bareOpenKodoID(code string) string {
 
 // BuildOpenKodoProviderData parses OpenKodo's public models/plans payloads into Lite models,
 // pricing rows, and script-exact request estimates.
-func BuildOpenKodoProviderData(input OpenKodoBuildInput) (models.ProviderSyncData, error) {
+func buildProviderData(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time, sourceURL string) (models.ProviderSyncData, error) {
 	var modelsPayload okModelsPayload
-	if err := json.Unmarshal(input.ModelsJSON, &modelsPayload); err != nil {
+	if err := json.Unmarshal(modelsJSON, &modelsPayload); err != nil {
 		return models.ProviderSyncData{}, fmt.Errorf("parse openkodo models: %w", err)
 	}
 	var plansPayload okPlansPayload
-	if err := json.Unmarshal(input.PlansJSON, &plansPayload); err != nil {
+	if err := json.Unmarshal(plansJSON, &plansPayload); err != nil {
 		return models.ProviderSyncData{}, fmt.Errorf("parse openkodo plans: %w", err)
 	}
 
@@ -123,14 +116,13 @@ func BuildOpenKodoProviderData(input OpenKodoBuildInput) (models.ProviderSyncDat
 	}
 	allowances := plansPayload.ModelAllowances["lite"]
 	if lite == nil || len(allowances) == 0 {
-		return models.ProviderSyncData{}, ErrEmptyCrawlResult
+		return models.ProviderSyncData{}, crawl.ErrEmptyCrawlResult
 	}
 
-	sourceURL := strings.TrimSpace(input.SourceURL)
+	sourceURL = strings.TrimSpace(sourceURL)
 	if sourceURL == "" {
-		sourceURL = OpenKodoPricingURL
+		sourceURL = crawl.OpenKodoPricingURL
 	}
-	fetchedAt := input.FetchedAt
 	if fetchedAt.IsZero() {
 		fetchedAt = time.Now().UTC()
 	}
@@ -219,7 +211,7 @@ func BuildOpenKodoProviderData(input OpenKodoBuildInput) (models.ProviderSyncDat
 	}
 
 	if len(outModels) == 0 {
-		return models.ProviderSyncData{}, ErrEmptyCrawlResult
+		return models.ProviderSyncData{}, crawl.ErrEmptyCrawlResult
 	}
 
 	return models.ProviderSyncData{

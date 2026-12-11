@@ -16,6 +16,9 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"plancomparison/crawl"
+	crawlcommandcode "plancomparison/crawl/commandcode"
+	crawlopencode "plancomparison/crawl/opencode"
+	crawlopenkodo "plancomparison/crawl/openkodo"
 	"plancomparison/migrations"
 	"plancomparison/models"
 	"plancomparison/service"
@@ -51,6 +54,19 @@ func newTestService(deps service.Dependencies) *service.Service {
 	}
 	if deps.Loader == nil {
 		deps.Loader = st
+	}
+	if len(deps.Providers) == 0 {
+		fetcher := crawl.FrameworkFetcher{}
+		deps.Providers = []service.ProviderSource{
+			crawlopencode.New(fetcher),
+			crawlcommandcode.New(fetcher),
+			crawlopenkodo.New(fetcher),
+		}
+	}
+	if deps.NewEnricher == nil {
+		deps.NewEnricher = func(ctx context.Context) service.Enricher {
+			return crawl.NewEnricher(ctx, crawl.FrameworkFetcher{})
+		}
 	}
 	return service.New(deps)
 }

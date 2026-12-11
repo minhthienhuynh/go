@@ -1,4 +1,4 @@
-package crawl
+package opencode
 
 import (
 	"bytes"
@@ -291,47 +291,16 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 		res.Models = append(res.Models, models.AIModel{
 			ID:                modelID,
 			Name:              name,
-			ContextWindow:     int64PtrFromFloatPtr(rawContext),
-			OutputLimit:       int64PtrFromFloatPtr(rawOutput),
+			ContextWindow:     models.Int64PtrFromFloatPtr(rawContext),
+			OutputLimit:       models.Int64PtrFromFloatPtr(rawOutput),
 			SupportsText:      true,
 			SupportsVision:    supportsVision,
 			SupportsReasoning: supportsReasoning,
-			ReleaseDate:       normalizeReleaseDate(item.ReleaseDate),
+			ReleaseDate:       models.NormalizeReleaseDate(item.ReleaseDate),
 		})
 	}
 
 	return res, nil
-}
-
-func normalizeReleaseDate(s *string) *string {
-	trimmed := trimmedStringPtr(s)
-	if trimmed == nil || len(*trimmed) < 10 {
-		return nil
-	}
-	date := (*trimmed)[:10]
-	if !releaseDateRe.MatchString(date) {
-		return nil
-	}
-	return &date
-}
-
-func trimmedStringPtr(s *string) *string {
-	if s == nil {
-		return nil
-	}
-	v := strings.TrimSpace(*s)
-	if v == "" {
-		return nil
-	}
-	return &v
-}
-
-func int64PtrFromFloatPtr(f *float64) *int64 {
-	if f == nil || math.IsNaN(*f) || math.IsInf(*f, 0) {
-		return nil
-	}
-	v := int64(*f)
-	return &v
 }
 
 func roundScaledRate(v float64) float64 {

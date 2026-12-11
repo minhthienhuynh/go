@@ -15,6 +15,10 @@ import (
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 
+	"plancomparison/crawl"
+	crawlcommandcode "plancomparison/crawl/commandcode"
+	crawlopencode "plancomparison/crawl/opencode"
+	crawlopenkodo "plancomparison/crawl/openkodo"
 	"plancomparison/migrations"
 	"plancomparison/seeders"
 	"plancomparison/service"
@@ -117,12 +121,21 @@ func (p *Package) serviceFor() *service.Service {
 
 func newSyncService() *service.Service {
 	st := store.Store{}
+	fetcher := crawl.FrameworkFetcher{}
 	return service.New(service.Dependencies{
 		Locker:    laravelLocker{},
 		Clock:     date.Now,
 		Store:     st,
 		Snapshots: st,
 		Loader:    st,
+		Providers: []service.ProviderSource{
+			crawlopencode.New(fetcher),
+			crawlcommandcode.New(fetcher),
+			crawlopenkodo.New(fetcher),
+		},
+		NewEnricher: func(ctx context.Context) service.Enricher {
+			return crawl.NewEnricher(ctx, fetcher)
+		},
 	})
 }
 

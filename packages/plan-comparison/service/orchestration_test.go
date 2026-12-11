@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"plancomparison/crawl"
+	crawlcommandcode "plancomparison/crawl/commandcode"
+	crawlopencode "plancomparison/crawl/opencode"
+	crawlopenkodo "plancomparison/crawl/openkodo"
 	"plancomparison/models"
 	"plancomparison/service"
 )
@@ -259,5 +263,34 @@ func TestLoadPageDataAutoSyncsOnlyWhenEmpty(t *testing.T) {
 	}
 	if src.calls != 1 {
 		t.Fatalf("source Build calls = %d after empty load, want 1", src.calls)
+	}
+}
+
+type contractFetcher struct{}
+
+func (contractFetcher) Get(context.Context, string) ([]byte, error) {
+	return []byte(`{}`), nil
+}
+
+func TestProviderSourcesContract(t *testing.T) {
+	sources := []struct {
+		src      service.ProviderSource
+		wantID   string
+		wantAuth bool
+	}{
+		{src: crawlopencode.New(contractFetcher{}), wantID: "opencode", wantAuth: true},
+		{src: crawlcommandcode.New(contractFetcher{}), wantID: "command-code", wantAuth: false},
+		{src: crawlopenkodo.New(contractFetcher{}), wantID: "openkodo", wantAuth: false},
+	}
+	for _, tc := range sources {
+		if tc.src.ID() != tc.wantID {
+			t.Fatalf("source ID = %q, want %q", tc.src.ID(), tc.wantID)
+		}
+		if tc.src.Authoritative() != tc.wantAuth {
+			t.Fatalf("%s Authoritative = %v, want %v", tc.wantID, tc.src.Authoritative(), tc.wantAuth)
+		}
+		if _, err := tc.src.Build(context.Background(), orchNow()); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
+			t.Fatalf("%s Build on empty upstream err = %v, want ErrEmptyCrawlResult", tc.wantID, err)
+		}
 	}
 }

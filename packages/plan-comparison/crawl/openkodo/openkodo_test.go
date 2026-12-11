@@ -1,15 +1,14 @@
-package crawl_test
+package openkodo_test
 
 import (
+	"context"
 	"errors"
 	"math"
-	"net/http"
 	"testing"
 	"time"
 
-	"go.laravel.com/httpclienttest"
-
 	"plancomparison/crawl"
+	"plancomparison/crawl/openkodo"
 	"plancomparison/models"
 )
 
@@ -49,11 +48,7 @@ func approxEqual(a, b float64) bool {
 
 func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
-	data, err := crawl.BuildOpenKodoProviderData(crawl.OpenKodoBuildInput{
-		ModelsJSON: []byte(openKodoModelsFixture()),
-		PlansJSON:  []byte(openKodoPlansFixture()),
-		FetchedAt:  now,
-	})
+	data, err := buildViaSource([]byte(openKodoModelsFixture()), []byte(openKodoPlansFixture()), now)
 	if err != nil {
 		t.Fatalf("BuildOpenKodoProviderData: %v", err)
 	}
@@ -160,61 +155,56 @@ func TestBuildOpenKodoProviderDataEmptyAndInvalid(t *testing.T) {
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 
 	emptyPlans := `{"plans":[{"code":"lite","included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000}],"model_allowances":{"lite":{}}}`
-	if _, err := crawl.BuildOpenKodoProviderData(crawl.OpenKodoBuildInput{
-		ModelsJSON: []byte(openKodoModelsFixture()),
-		PlansJSON:  []byte(emptyPlans),
-		FetchedAt:  now,
-	}); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
+	if _, err := buildViaSource([]byte(openKodoModelsFixture()), []byte(emptyPlans), now); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
 		t.Fatalf("empty allowances err = %v, want ErrEmptyCrawlResult", err)
 	}
 
-	if _, err := crawl.BuildOpenKodoProviderData(crawl.OpenKodoBuildInput{
-		ModelsJSON: []byte(openKodoModelsFixture()),
-		PlansJSON:  []byte(`{not json`),
-		FetchedAt:  now,
-	}); err == nil || errors.Is(err, crawl.ErrEmptyCrawlResult) {
+	if _, err := buildViaSource([]byte(openKodoModelsFixture()), []byte(`{not json`), now); err == nil || errors.Is(err, crawl.ErrEmptyCrawlResult) {
 		t.Fatalf("malformed plans err = %v, want decode error", err)
 	}
 
-	if _, err := crawl.BuildOpenKodoProviderData(crawl.OpenKodoBuildInput{
-		ModelsJSON: []byte(`{not json`),
-		PlansJSON:  []byte(openKodoPlansFixture()),
-		FetchedAt:  now,
-	}); err == nil || errors.Is(err, crawl.ErrEmptyCrawlResult) {
+	if _, err := buildViaSource([]byte(`{not json`), []byte(openKodoPlansFixture()), now); err == nil || errors.Is(err, crawl.ErrEmptyCrawlResult) {
 		t.Fatalf("malformed models err = %v, want decode error", err)
 	}
 }
 
-func TestFetchOpenKodo(t *testing.T) {
-	t.Run("returns both bodies on success", func(t *testing.T) {
-		client, ctx := newFetchTestClient(t)
-		httpclienttest.New(client).
-			Respond("openkodo.ai/api/public/models", httpclienttest.Text(`{"models":[]}`)).
-			Respond("openkodo.ai/api/public/plans", httpclienttest.Text(`{"plans":[]}`))
+type fakeFetcher struct {
+	bodies map[string][]byte
+	errs   map[string]error
+}
 
-		modelsJSON, plansJSON, err := crawl.FetchOpenKodo(ctx)
-		if err != nil {
-			t.Fatalf("FetchOpenKodo unexpected error: %v", err)
-		}
-		if string(modelsJSON) != `{"models":[]}` {
-			t.Fatalf("modelsJSON = %q", modelsJSON)
-		}
-		if string(plansJSON) != `{"plans":[]}` {
-			t.Fatalf("plansJSON = %q", plansJSON)
-		}
-	})
+func (f fakeFetcher) Get(_ context.Context, url string) ([]byte, error) {
+	if err := f.errs[url]; err != nil {
+		return nil, err
+	}
+	return f.bodies[url], nil
+}
 
-	t.Run("returns error when plans URL returns 500", func(t *testing.T) {
-		client, ctx := newFetchTestClient(t)
-		fake := httpclienttest.New(client).
-			Respond("openkodo.ai/api/public/models", httpclienttest.Text(`{"models":[]}`)).
-			Respond("openkodo.ai/api/public/plans", httpclienttest.Status(http.StatusInternalServerError))
+func buildViaSource(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time) (models.ProviderSyncData, error) {
+	src := openkodo.New(fakeFetcher{bodies: map[string][]byte{
+		crawl.OpenKodoModelsURL: modelsJSON,
+		crawl.OpenKodoPlansURL:  plansJSON,
+	}})
+	return src.Build(context.Background(), fetchedAt)
+}
 
-		if _, _, err := crawl.FetchOpenKodo(ctx); err == nil {
-			t.Fatal("expected error when OpenKodo plans fetch fails")
-		}
-		if got := countSent(fake, crawl.OpenKodoPlansURL); got != 2 {
-			t.Fatalf("OpenKodoPlansURL attempts = %d, want 2", got)
-		}
-	})
+func TestOpenKodoSourceFetchSemantics(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+
+	src := openkodo.New(fakeFetcher{bodies: map[string][]byte{
+		crawl.OpenKodoModelsURL: []byte(openKodoModelsFixture()),
+		crawl.OpenKodoPlansURL:  []byte(openKodoPlansFixture()),
+	}})
+	data, err := src.Build(context.Background(), now)
+	if err != nil {
+		t.Fatalf("Build unexpected error: %v", err)
+	}
+	if len(data.Models) != 7 {
+		t.Fatalf("models = %d, want 7", len(data.Models))
+	}
+
+	failing := openkodo.New(fakeFetcher{errs: map[string]error{crawl.OpenKodoPlansURL: errors.New("plans down")}})
+	if _, err := failing.Build(context.Background(), now); err == nil {
+		t.Fatal("expected error when OpenKodo plans fetch fails")
+	}
 }

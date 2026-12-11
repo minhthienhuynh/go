@@ -1,16 +1,16 @@
-package crawl_test
+package commandcode_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
+	"math"
 	"strings"
 	"testing"
 	"time"
 
-	"go.laravel.com/httpclienttest"
-
 	"plancomparison/crawl"
+	"plancomparison/crawl/commandcode"
 )
 
 func TestOutputTokensForVendor(t *testing.T) {
@@ -28,39 +28,10 @@ func TestOutputTokensForVendor(t *testing.T) {
 		{"", 200},
 	}
 	for _, tc := range cases {
-		if got := crawl.OutputTokensForVendor(tc.vendor); got != tc.want {
+		if got := commandcode.OutputTokensForVendor(tc.vendor); got != tc.want {
 			t.Fatalf("OutputTokensForVendor(%q) = %v, want %v", tc.vendor, got, tc.want)
 		}
 	}
-}
-
-func TestFetchCommandCode(t *testing.T) {
-	t.Run("returns body on success", func(t *testing.T) {
-		client, ctx := newFetchTestClient(t)
-		httpclienttest.New(client).
-			Respond("commandcode.ai/docs/plans/go", httpclienttest.Text("<html>cmd-go</html>"))
-
-		htmlStr, err := crawl.FetchCommandCode(ctx)
-		if err != nil {
-			t.Fatalf("FetchCommandCode unexpected error: %v", err)
-		}
-		if htmlStr != "<html>cmd-go</html>" {
-			t.Fatalf("html = %q, want <html>cmd-go</html>", htmlStr)
-		}
-	})
-
-	t.Run("returns error when CommandCodeGoURL returns 500", func(t *testing.T) {
-		client, ctx := newFetchTestClient(t)
-		fake := httpclienttest.New(client).
-			Respond("commandcode.ai/docs/plans/go", httpclienttest.Status(http.StatusInternalServerError))
-
-		if _, err := crawl.FetchCommandCode(ctx); err == nil {
-			t.Fatal("expected error when Command Code fetch fails")
-		}
-		if got := countSent(fake, crawl.CommandCodeGoURL); got != 2 {
-			t.Fatalf("CommandCodeGoURL attempts = %d, want 2", got)
-		}
-	})
 }
 
 func TestParseCommandCodeGo(t *testing.T) {
@@ -117,7 +88,7 @@ func TestParseCommandCodeGo(t *testing.T) {
 
 	html := `<html><script>self.__next_f.push([1,` + mustJSONQuote(t, flightPayload) + `])</script></html>`
 
-	res, err := crawl.ParseCommandCodeGo(html, now, crawl.CommandCodeGoURL)
+	res, err := commandcode.ParseCommandCodeGo(html, now, crawl.CommandCodeGoURL)
 	if err != nil {
 		t.Fatalf("ParseCommandCodeGo unexpected error: %v", err)
 	}
@@ -235,7 +206,7 @@ func TestParseCommandCodeGo(t *testing.T) {
 	}
 
 	t.Run("returns ErrEmptyCrawlResult on HTML without models block", func(t *testing.T) {
-		_, err := crawl.ParseCommandCodeGo("<html><body>empty</body></html>", now, crawl.CommandCodeGoURL)
+		_, err := commandcode.ParseCommandCodeGo("<html><body>empty</body></html>", now, crawl.CommandCodeGoURL)
 		if !errors.Is(err, crawl.ErrEmptyCrawlResult) {
 			t.Fatalf("err = %v, want errors.Is(_, ErrEmptyCrawlResult)", err)
 		}
@@ -256,4 +227,58 @@ func mustJSONQuote(t *testing.T, s string) string {
 		t.Fatalf("marshal string: %v", err)
 	}
 	return string(b)
+}
+
+type fakeFetcher struct {
+	bodies map[string][]byte
+	errs   map[string]error
+}
+
+func (f fakeFetcher) Get(_ context.Context, url string) ([]byte, error) {
+	if err := f.errs[url]; err != nil {
+		return nil, err
+	}
+	return f.bodies[url], nil
+}
+
+func TestBuildOpenCodeAndCommandCodeProviderData(t *testing.T) {
+	fetchedAt := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+
+	ccFlight := `5:["$","$L10",null,{"models":[` +
+		`{"id":"zhipuai/glm-5.3","slug":"glm-5.3","name":"GLM-5.3","vendor":"Z.AI","minPlanName":"Go","contextWindow":200000,"caps":{"text":true,"vision":true,"reasoning":true},"releaseDate":"$undefined","intelligenceIndex":39.0,"deal":"$undefined","tiers":[{"rates":{"input":0.5,"output":2.0,"cacheRead":0.05}}],"timeOfDay":"$undefined"}` +
+		`]}]
+6:["$","$L11",null,{"rows":[` +
+		`{"name":"GLM-5.3","budgetUsd":8,"rates":{"inputCost":0.5,"outputCost":2.0,"cacheReadCost":0.05},"shape":{"inputTokens":800,"outputTokens":150,"cacheReadTokens":50000},"timeOfDay":"$undefined"}` +
+		`],"fiveHourFraction":0.3,"weeklyFraction":0.6}]`
+	ccHTML := `<html><script>self.__next_f.push([1,` + mustJSONQuote(t, ccFlight) + `])</script></html>`
+
+	src := commandcode.New(fakeFetcher{bodies: map[string][]byte{crawl.CommandCodeGoURL: []byte(ccHTML)}})
+	ccData, err := src.Build(context.Background(), fetchedAt)
+	if err != nil {
+		t.Fatalf("CommandCode Source.Build: %v", err)
+	}
+	if ccData.Provider.ID != "command-code" || len(ccData.Plans) != 1 || ccData.Plans[0].ID != "cmd-go" {
+		t.Fatalf("unexpected provider/plans: %+v / %+v", ccData.Provider, ccData.Plans)
+	}
+	if len(ccData.Models) != 1 || ccData.Models[0].ID != "glm-5.3" || ccData.Models[0].IntelligenceIndex != nil {
+		t.Fatalf("unexpected Command Code model before enrich: %+v", ccData.Models)
+	}
+
+	const q = `\"`
+	aaHTML := `<script>[{` + q + `initialModels` + q + `:[` +
+		`{` + q + `slug` + q + `:` + q + `glm-5-3` + q + `,` + q + `name` + q + `:` + q + `GLM-5.3 (Max)` + q + `,` + q + `intelligenceIndex` + q + `:31.7,` + q + `intelligenceIndexIsEstimated` + q + `:false}` +
+		`]}]</script>`
+	mdJSON := []byte(`{"zai":{"models":{"glm-5.3":{"name":"GLM-5.3","release_date":"2026-10-15"}}}}`)
+
+	enricher := crawl.NewEnricher(context.Background(), fakeFetcher{bodies: map[string][]byte{
+		crawl.AALeaderboardURL: []byte(aaHTML),
+		crawl.ModelsDevURL:     mdJSON,
+	}})
+	enriched := enricher.Enrich(ccData)
+	if enriched.Models[0].IntelligenceIndex == nil || math.Abs(*enriched.Models[0].IntelligenceIndex-31.7) > 1e-9 {
+		t.Fatalf("expected enriched IntelligenceIndex 31.7, got %v", enriched.Models[0].IntelligenceIndex)
+	}
+	if enriched.Models[0].ReleaseDate == nil || *enriched.Models[0].ReleaseDate != "2026-10-15" {
+		t.Fatalf("expected enriched ReleaseDate 2026-10-15, got %v", enriched.Models[0].ReleaseDate)
+	}
 }
