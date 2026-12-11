@@ -653,6 +653,23 @@ describe('modelInfoFields', () => {
 });
 
 describe('fundingWithPlans & negative est_per_month', () => {
+    it('shows the effective boosted quota ($20) alongside the funded credit for boosted rows', () => {
+        const db = sampleDatabase();
+        const pm = db.plan_models.find((r) => r.plan_id === 'oc-go' && r.model_id === 'glm-5.2')!;
+        pm.boost_multiple = 2;
+        pm.base_est_per_month = 300;
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const boostedRow = normalized.creditRows.find((r) => r.model.id === 'glm-5.2')!;
+        expect(fundingWithPlans(boostedRow, normalized.selectedPlans)[0]?.value).toBe(
+            '$10 → $20 eff. · 600 req/mo (2× deal)',
+        );
+    });
+
     it('excludes negative est_per_month from dotRows and formats funding rows', () => {
         const db = sampleDatabase();
         db.plan_models[2]!.est_per_month = -5;
