@@ -44,11 +44,20 @@ func DefaultCommandCodeProvider() Provider {
 	}
 }
 
+// DefaultOpenKodoProvider returns the canonical OpenKodo provider row.
+func DefaultOpenKodoProvider() Provider {
+	return Provider{
+		ID:   "openkodo",
+		Name: "OpenKodo",
+	}
+}
+
 // DefaultProviders returns all default providers tracked by the package.
 func DefaultProviders() []Provider {
 	return []Provider{
 		DefaultProvider(),
 		DefaultCommandCodeProvider(),
+		DefaultOpenKodoProvider(),
 	}
 }
 
@@ -86,12 +95,37 @@ func DefaultCommandCodeGoPlan() Plan {
 	}
 }
 
+// DefaultOpenKodoLitePlan returns the canonical OpenKodo Lite subscription plan row.
+func DefaultOpenKodoLitePlan() Plan {
+	limit5h := 10.0
+	limitWeekly := 20.0
+	p5h := 25.0
+	pWeekly := 50.0
+	pMonthly := 100.0
+
+	return Plan{
+		ID:                  "ok-lite",
+		ProviderID:          "openkodo",
+		Name:                "Lite",
+		MonthlyPriceUSD:     4.99,
+		MonthlyCreditUSD:    40,
+		HasAPIAccess:        true,
+		Limit5hUSD:          &limit5h,
+		LimitWeeklyUSD:      &limitWeekly,
+		LimitMonthlyUSD:     40,
+		Limit5hPercent:      &p5h,
+		LimitWeeklyPercent:  &pWeekly,
+		LimitMonthlyPercent: &pMonthly,
+	}
+}
+
 // DefaultPlans returns all subscription plans tracked by the package.
 func DefaultPlans() []Plan {
 	return []Plan{
 		DefaultPlan(),
 		DefaultGoPlusPlan(),
 		DefaultCommandCodeGoPlan(),
+		DefaultOpenKodoLitePlan(),
 	}
 }
 

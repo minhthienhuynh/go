@@ -145,3 +145,33 @@ func TestModelsJSONRoundTripAndNonNilZeroValues(t *testing.T) {
 		t.Fatalf("unexpected snapshot: %+v", decodedSnap)
 	}
 }
+
+func TestDefaultOpenKodoSeedRows(t *testing.T) {
+	provider := models.DefaultOpenKodoProvider()
+	if provider.ID != "openkodo" || provider.Name != "OpenKodo" {
+		t.Fatalf("unexpected provider: %+v", provider)
+	}
+
+	plan := models.DefaultOpenKodoLitePlan()
+	if plan.ID != "ok-lite" || plan.ProviderID != "openkodo" || plan.Name != "Lite" {
+		t.Fatalf("unexpected plan identity: %+v", plan)
+	}
+	if plan.MonthlyPriceUSD != 4.99 || plan.MonthlyCreditUSD != 40 || !plan.HasAPIAccess {
+		t.Fatalf("unexpected plan pricing: %+v", plan)
+	}
+	if plan.LimitMonthlyUSD != 40 || *plan.Limit5hUSD != 10 || *plan.LimitWeeklyUSD != 20 {
+		t.Fatalf("unexpected plan limits: %+v", plan)
+	}
+	if *plan.Limit5hPercent != 25 || *plan.LimitWeeklyPercent != 50 || *plan.LimitMonthlyPercent != 100 {
+		t.Fatalf("unexpected plan percents: %+v", plan)
+	}
+
+	providers := models.DefaultProviders()
+	if len(providers) != 3 || providers[2].ID != "openkodo" {
+		t.Fatalf("expected openkodo appended to providers, got %+v", providers)
+	}
+	plans := models.DefaultPlans()
+	if len(plans) != 4 || plans[3].ID != "ok-lite" {
+		t.Fatalf("expected ok-lite appended to plans, got %+v", plans)
+	}
+}
