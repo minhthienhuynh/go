@@ -20,6 +20,7 @@ import (
 	crawlopencode "plancomparison/crawl/opencode"
 	crawlopenkodo "plancomparison/crawl/openkodo"
 	"plancomparison/migrations"
+	"plancomparison/models"
 	"plancomparison/seeders"
 	"plancomparison/service"
 	"plancomparison/store"
@@ -117,6 +118,16 @@ func (p *Package) serviceFor() pageService {
 		return p.svc
 	}
 	return newSyncService()
+}
+
+// Sync runs a full provider sync through the package service (for jobs and host handlers).
+func (p *Package) Sync(ctx context.Context) (models.SyncResult, error) {
+	return p.serviceFor().Sync(ctx)
+}
+
+// LoadPageData loads the persisted dataset, auto-syncing when empty if requested.
+func (p *Package) LoadPageData(ctx context.Context, autoSyncOnEmpty bool) (models.SyncResult, error) {
+	return p.serviceFor().LoadPageData(ctx, autoSyncOnEmpty)
 }
 
 func newSyncService() *service.Service {

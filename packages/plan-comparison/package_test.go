@@ -336,6 +336,32 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	}
 }
 
+func TestPackageServiceAccessorsViaFrom(t *testing.T) {
+	client := newApp(t)
+	stub := newUpstreamStub(fixtureV1())
+	httpclienttest.New(client).Respond("*", stub.answer())
+
+	ctx := client.Context()
+	res, err := plancomparison.From(ctx).Sync(ctx)
+	if err != nil {
+		t.Fatalf("Package.Sync via From: %v", err)
+	}
+	if res.SyncError != nil {
+		t.Fatalf("unexpected SyncError: %q", *res.SyncError)
+	}
+	if len(res.Database.Models) != 1 || len(res.Database.PlanModels) != 4 {
+		t.Fatalf("unexpected sync result: models=%d planModels=%d", len(res.Database.Models), len(res.Database.PlanModels))
+	}
+
+	loaded, err := plancomparison.From(ctx).LoadPageData(ctx, false)
+	if err != nil {
+		t.Fatalf("Package.LoadPageData via From: %v", err)
+	}
+	if len(loaded.Database.Models) != 1 || len(loaded.Database.PlanModels) != 4 {
+		t.Fatalf("unexpected loaded result: models=%d planModels=%d", len(loaded.Database.Models), len(loaded.Database.PlanModels))
+	}
+}
+
 func TestPackageGetRendersGracefullyWhenInitialCrawlFails(t *testing.T) {
 	client := newApp(t)
 	stub := newUpstreamStub(failingFixture())
