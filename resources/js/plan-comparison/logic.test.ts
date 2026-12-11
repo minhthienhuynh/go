@@ -1069,6 +1069,50 @@ describe('chart-shared helpers', () => {
         expect(inputPriceOf('oc-go', 'OpenCode Go')).toBe('$0.15/1M tokens');
     });
 
+    it('falls back to preferred provider pricing when no plan is active', () => {
+        const normalized = normalizePlanComparisonDatabase(sampleDatabase(), {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.2')!;
+        const datum = {
+            key: 'glm-5.2:oc-go',
+            modelId: row.model.id,
+            modelName: row.label,
+            planId: 'oc-go',
+            planLabel: 'OpenCode Go',
+            credit: 10,
+            row,
+        };
+        const point = {
+            datum,
+            x: 0,
+            y: 0,
+            xValue: 10,
+            yValue: 'glm-5.2',
+            key: datum.key,
+            group: 'OpenCode Go',
+            groupLabel: 'OpenCode Go',
+            color: '',
+            markId: 'credit-bars',
+            datumIndex: 0,
+        } as unknown as ChartPoint<typeof datum>;
+        const content = buildModelTooltipContent(
+            [point],
+            {
+                pinned: false,
+                xLabel: '',
+                yLabel: '',
+                formatX: String,
+                formatY: String,
+            } as unknown as ChartTooltipContentContext,
+            normalized.selectedPlans,
+        );
+        expect(content.rows.find((r) => r.label === 'Input price')?.value).toBe('$1/1M tokens');
+    });
+
     it('builds label maps and monotonic chart heights with a 220px floor', () => {
         const db = sampleDatabase();
         const normalized = normalizePlanComparisonDatabase(db, {
