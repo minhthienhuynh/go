@@ -302,10 +302,7 @@ export function normalizePlanComparisonDatabase(
             const data = planDataById.get(meta.planId);
             if (!data) return null;
             const stats = planStatsById.get(data.id);
-            const creditRange =
-                stats && stats.hasCredit && stats.minCredit !== stats.maxCredit
-                    ? { min: stats.minCredit, max: stats.maxCredit }
-                    : null;
+            const creditRange = stats && stats.hasCredit ? { min: stats.minCredit, max: stats.maxCredit } : null;
             return {
                 id: data.id,
                 name: data.name,

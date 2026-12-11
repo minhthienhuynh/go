@@ -32,6 +32,7 @@ import { resolvePlanMeta } from './plan-colors';
 import { SORT_OPTIONS, sortRows } from './sort';
 import { applyThemeToDocument, persistTheme, readStoredTheme, resolveTheme } from './theme';
 import { PlanComparisonFilterBar, VISIBLE_SORT_ITEMS } from './components/PlanComparisonFilterBar';
+import { PlanComparisonPlanCards } from './components/PlanComparisonPlanCards';
 import type { AIModel, DatabasePayload, ModelPricing, SyncResult } from './types';
 
 function sampleDatabase(): DatabasePayload {
@@ -240,6 +241,28 @@ describe('normalizePlanComparisonDatabase', () => {
         expect(normalized.dotRows.map((r) => r.model.id)).toEqual(['glm-5.2', 'glm-5.10']);
         expect(normalized.noRequestModelNames).toEqual(['Zero Req Model']);
         expect(normalized.skippedModelNames).toEqual(['Unfunded Model']);
+    });
+
+    it('keeps a single-value credit range when all model credits are uniform', () => {
+        const db = sampleDatabase();
+        for (const row of db.plan_models) row.monthly_credits_usd = 10;
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        expect(normalized.planCards[0]?.creditRange).toEqual({ min: 10, max: 10 });
+
+        const html = renderToStaticMarkup(
+            createElement(PlanComparisonPlanCards, {
+                planCards: normalized.planCards,
+                selection: {},
+                onToggle: () => {},
+            }),
+        );
+        expect(html).toContain('$10');
+        expect(html).not.toContain('$10–$10');
     });
 
     it('derives limitPercent from USD limits when explicit percents are missing', () => {

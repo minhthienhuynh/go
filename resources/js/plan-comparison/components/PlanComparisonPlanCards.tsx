@@ -14,7 +14,13 @@ function compactSpecs(plan: PlanCard): string[] {
     if (plan.limitPercent?.monthly != null && plan.limitPercent.monthly !== 100) {
         parts.push(`Monthly ${plan.limitPercent.monthly}%`);
     }
-    if (plan.creditRange) parts.push(`${formatUsd(plan.creditRange.min)}–${formatUsd(plan.creditRange.max)}`);
+    if (plan.creditRange) {
+        parts.push(
+            plan.creditRange.min === plan.creditRange.max
+                ? formatUsd(plan.creditRange.min)
+                : `${formatUsd(plan.creditRange.min)}–${formatUsd(plan.creditRange.max)}`,
+        );
+    }
     parts.push(`${plan.modelCount} models`);
     return parts;
 }
