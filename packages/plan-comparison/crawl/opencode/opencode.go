@@ -516,8 +516,8 @@ func extractPlanWindowEstimates(reqTD *html.Node, dataPlan string) (WindowEstima
 	if per5h == nil {
 		return WindowEstimates{}, false
 	}
-	perWeek := Round3(*per5h * 2.5)
-	perMonth := Round3(*per5h * 5.0)
+	perWeek := round3(*per5h * 2.5)
+	perMonth := round3(*per5h * 5.0)
 	return WindowEstimates{
 		Per5h:    per5h,
 		PerWeek:  &perWeek,

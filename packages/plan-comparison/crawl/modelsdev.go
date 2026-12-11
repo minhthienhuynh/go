@@ -2,11 +2,10 @@ package crawl
 
 import (
 	"encoding/json"
-	"regexp"
 	"strings"
-)
 
-var releaseDateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	"plancomparison/models"
+)
 
 // ModelsDevIndex maps compact model keys to reported release dates and the set
 // of provider IDs voting for each date.
@@ -51,14 +50,11 @@ func IndexModelsDev(raw []byte) ModelsDevIndex {
 			if err := json.Unmarshal(modRaw, &mod); err != nil || mod.ReleaseDate == nil {
 				continue
 			}
-			rawDate := *mod.ReleaseDate
-			if len(rawDate) < 10 {
+			normalized := models.NormalizeReleaseDate(mod.ReleaseDate)
+			if normalized == nil {
 				continue
 			}
-			date := rawDate[:10]
-			if !releaseDateRe.MatchString(date) {
-				continue
-			}
+			date := *normalized
 
 			candidates := []string{modelID}
 			if mod.Name != nil {

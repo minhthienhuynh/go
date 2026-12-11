@@ -95,7 +95,7 @@ func bareOpenKodoID(code string) string {
 	}
 }
 
-// BuildOpenKodoProviderData parses OpenKodo's public models/plans payloads into Lite models,
+// buildProviderData parses OpenKodo's public models/plans payloads into Lite models,
 // pricing rows, and script-exact request estimates.
 func buildProviderData(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time, sourceURL string) (models.ProviderSyncData, error) {
 	var modelsPayload okModelsPayload
