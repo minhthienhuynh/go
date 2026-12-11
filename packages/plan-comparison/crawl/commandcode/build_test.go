@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"plancomparison/crawl"
+	"plancomparison/internal/testutil"
 )
 
 func TestRound3(t *testing.T) {
@@ -48,7 +49,7 @@ func TestCommandCodeSourceFetchSemantics(t *testing.T) {
 	escaped := strings.ReplaceAll(strings.ReplaceAll(flight, `"`, `\"`), "\n", `\n`)
 	html := `<html><script>self.__next_f.push([1,"` + escaped + `"])</script></html>`
 
-	src := New(fakeFetcher{bodies: map[string][]byte{crawl.CommandCodeGoURL: []byte(html)}})
+	src := New(testutil.FakeFetcher{Bodies: map[string][]byte{crawl.CommandCodeGoURL: []byte(html)}})
 	data, err := src.Build(context.Background(), now)
 	if err != nil {
 		t.Fatalf("Build unexpected error: %v", err)
@@ -57,7 +58,7 @@ func TestCommandCodeSourceFetchSemantics(t *testing.T) {
 		t.Fatalf("models = %+v, want [glm-5.3]", data.Models)
 	}
 
-	failing := New(fakeFetcher{errs: map[string]error{crawl.CommandCodeGoURL: errors.New("page down")}})
+	failing := New(testutil.FakeFetcher{Errs: map[string]error{crawl.CommandCodeGoURL: errors.New("page down")}})
 	if _, err := failing.Build(context.Background(), now); err == nil {
 		t.Fatal("expected error when Command Code page fetch fails")
 	}

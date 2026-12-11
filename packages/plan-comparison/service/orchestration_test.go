@@ -12,6 +12,7 @@ import (
 	crawlcommandcode "plancomparison/crawl/commandcode"
 	crawlopencode "plancomparison/crawl/opencode"
 	crawlopenkodo "plancomparison/crawl/openkodo"
+	"plancomparison/internal/testutil"
 	"plancomparison/models"
 	"plancomparison/service"
 )
@@ -266,21 +267,15 @@ func TestLoadPageDataAutoSyncsOnlyWhenEmpty(t *testing.T) {
 	}
 }
 
-type contractFetcher struct{}
-
-func (contractFetcher) Get(context.Context, string) ([]byte, error) {
-	return []byte(`{}`), nil
-}
-
 func TestProviderSourcesContract(t *testing.T) {
 	sources := []struct {
 		src      service.ProviderSource
 		wantID   string
 		wantAuth bool
 	}{
-		{src: crawlopencode.New(contractFetcher{}), wantID: "opencode", wantAuth: true},
-		{src: crawlcommandcode.New(contractFetcher{}), wantID: "command-code", wantAuth: false},
-		{src: crawlopenkodo.New(contractFetcher{}), wantID: "openkodo", wantAuth: false},
+		{src: crawlopencode.New(testutil.FakeFetcher{}), wantID: "opencode", wantAuth: true},
+		{src: crawlcommandcode.New(testutil.FakeFetcher{}), wantID: "command-code", wantAuth: false},
+		{src: crawlopenkodo.New(testutil.FakeFetcher{}), wantID: "openkodo", wantAuth: false},
 	}
 	for _, tc := range sources {
 		if tc.src.ID() != tc.wantID {

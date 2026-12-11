@@ -11,6 +11,7 @@ import (
 
 	"plancomparison/crawl"
 	"plancomparison/crawl/commandcode"
+	"plancomparison/internal/testutil"
 )
 
 func TestOutputTokensForVendor(t *testing.T) {
@@ -252,7 +253,7 @@ func TestBuildOpenCodeAndCommandCodeProviderData(t *testing.T) {
 		`],"fiveHourFraction":0.3,"weeklyFraction":0.6}]`
 	ccHTML := `<html><script>self.__next_f.push([1,` + mustJSONQuote(t, ccFlight) + `])</script></html>`
 
-	src := commandcode.New(fakeFetcher{bodies: map[string][]byte{crawl.CommandCodeGoURL: []byte(ccHTML)}})
+	src := commandcode.New(testutil.FakeFetcher{Bodies: map[string][]byte{crawl.CommandCodeGoURL: []byte(ccHTML)}})
 	ccData, err := src.Build(context.Background(), fetchedAt)
 	if err != nil {
 		t.Fatalf("CommandCode Source.Build: %v", err)
@@ -270,7 +271,7 @@ func TestBuildOpenCodeAndCommandCodeProviderData(t *testing.T) {
 		`]}]</script>`
 	mdJSON := []byte(`{"zai":{"models":{"glm-5.3":{"name":"GLM-5.3","release_date":"2026-10-15"}}}}`)
 
-	enricher := crawl.NewEnricher(context.Background(), fakeFetcher{bodies: map[string][]byte{
+	enricher := crawl.NewEnricher(context.Background(), testutil.FakeFetcher{Bodies: map[string][]byte{
 		crawl.AALeaderboardURL: []byte(aaHTML),
 		crawl.ModelsDevURL:     mdJSON,
 	}})

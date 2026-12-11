@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"plancomparison/crawl"
+	"plancomparison/internal/testutil"
 	"plancomparison/models"
 )
 
@@ -25,7 +26,7 @@ func (f *fakeFetcher) Get(_ context.Context, url string) ([]byte, error) {
 }
 
 func TestNewEnricherDegradesOnFetchFailure(t *testing.T) {
-	enricher := crawl.NewEnricher(context.Background(), &fakeFetcher{err: errors.New("upstream down")})
+	enricher := crawl.NewEnricher(context.Background(), &testutil.FakeFetcher{Err: errors.New("upstream down")})
 
 	data := models.ProviderSyncData{
 		Provider:   models.Provider{ID: "opencode", Name: "OpenCode Go"},

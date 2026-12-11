@@ -9,6 +9,7 @@ import (
 
 	"plancomparison/crawl"
 	"plancomparison/crawl/openkodo"
+	"plancomparison/internal/testutil"
 	"plancomparison/models"
 )
 
@@ -181,7 +182,7 @@ func (f fakeFetcher) Get(_ context.Context, url string) ([]byte, error) {
 }
 
 func buildViaSource(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time) (models.ProviderSyncData, error) {
-	src := openkodo.New(fakeFetcher{bodies: map[string][]byte{
+	src := openkodo.New(testutil.FakeFetcher{Bodies: map[string][]byte{
 		crawl.OpenKodoModelsURL: modelsJSON,
 		crawl.OpenKodoPlansURL:  plansJSON,
 	}})
@@ -191,7 +192,7 @@ func buildViaSource(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time) (m
 func TestOpenKodoSourceFetchSemantics(t *testing.T) {
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 
-	src := openkodo.New(fakeFetcher{bodies: map[string][]byte{
+	src := openkodo.New(testutil.FakeFetcher{Bodies: map[string][]byte{
 		crawl.OpenKodoModelsURL: []byte(openKodoModelsFixture()),
 		crawl.OpenKodoPlansURL:  []byte(openKodoPlansFixture()),
 	}})
@@ -203,7 +204,7 @@ func TestOpenKodoSourceFetchSemantics(t *testing.T) {
 		t.Fatalf("models = %d, want 7", len(data.Models))
 	}
 
-	failing := openkodo.New(fakeFetcher{errs: map[string]error{crawl.OpenKodoPlansURL: errors.New("plans down")}})
+	failing := openkodo.New(testutil.FakeFetcher{Errs: map[string]error{crawl.OpenKodoPlansURL: errors.New("plans down")}})
 	if _, err := failing.Build(context.Background(), now); err == nil {
 		t.Fatal("expected error when OpenKodo plans fetch fails")
 	}

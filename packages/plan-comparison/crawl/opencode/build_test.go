@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"plancomparison/crawl"
+	"plancomparison/internal/testutil"
 	"plancomparison/models"
 )
 
@@ -28,7 +29,7 @@ func TestOpenCodeSourceFetchSemantics(t *testing.T) {
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 
 	t.Run("succeeds with api and console bodies", func(t *testing.T) {
-		src := New(fakeFetcher{bodies: map[string][]byte{
+		src := New(testutil.FakeFetcher{Bodies: map[string][]byte{
 			crawl.OpenCodeAPIURL:     []byte(apiBody),
 			crawl.OpenCodeConsoleURL: []byte(`<table><thead><tr><th>Model</th><th>Est. requests / 5 hr</th></tr></thead><tbody><tr><th scope="row"><span>GLM-5.3</span></th><td data-allowance-type="requests"><span data-plan="go">1,200</span><span data-plan="go-plus">4,800</span></td></tr></tbody></table>`),
 		}})
@@ -42,16 +43,16 @@ func TestOpenCodeSourceFetchSemantics(t *testing.T) {
 	})
 
 	t.Run("api failure propagates", func(t *testing.T) {
-		src := New(fakeFetcher{errs: map[string]error{crawl.OpenCodeAPIURL: errors.New("api down")}})
+		src := New(testutil.FakeFetcher{Errs: map[string]error{crawl.OpenCodeAPIURL: errors.New("api down")}})
 		if _, err := src.Build(context.Background(), now); err == nil {
 			t.Fatal("expected error when OpenCode API fetch fails")
 		}
 	})
 
 	t.Run("console failure yields empty result from builder", func(t *testing.T) {
-		src := New(fakeFetcher{
-			bodies: map[string][]byte{crawl.OpenCodeAPIURL: []byte(apiBody)},
-			errs:   map[string]error{crawl.OpenCodeConsoleURL: errors.New("console down")},
+		src := New(testutil.FakeFetcher{
+			Bodies: map[string][]byte{crawl.OpenCodeAPIURL: []byte(apiBody)},
+			Errs:   map[string]error{crawl.OpenCodeConsoleURL: errors.New("console down")},
 		})
 		if _, err := src.Build(context.Background(), now); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
 			t.Fatalf("Build with console failure err = %v, want ErrEmptyCrawlResult (console rows are required by the builder)", err)
@@ -171,7 +172,7 @@ func TestBuildOpenCodeProviderDataJoinAndEdgeCases(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildOpenCodeProviderData unexpected error: %v", err)
 	}
-	enricher := crawl.NewEnricher(context.Background(), fakeFetcher{bodies: map[string][]byte{
+	enricher := crawl.NewEnricher(context.Background(), testutil.FakeFetcher{Bodies: map[string][]byte{
 		crawl.AALeaderboardURL: []byte(aaHTML),
 		crawl.ModelsDevURL:     modelsDevJSON,
 	}})
