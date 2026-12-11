@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createChartRuntime } from '@tanstack/charts';
 import type { ChartPoint, ChartTooltipContentContext, SceneNode } from '@tanstack/charts';
@@ -708,8 +709,8 @@ describe('chart-shared helpers', () => {
             intelThreshold: DEFAULT_INTEL_THRESHOLD,
         });
         const rows = normalized.creditRows;
-        rows[1]!.funding['oc-go'] = { credit: 0, request: 3000 };
-        rows[2]!.funding['oc-go'] = { credit: Number.NaN, request: null };
+        rows[1]!.funding['oc-go'] = { credit: 0, request: 3000, boostMultiple: null, baseRequest: 3000 };
+        rows[2]!.funding['oc-go'] = { credit: Number.NaN, request: null, boostMultiple: null, baseRequest: null };
 
         const bars = buildCreditBarData(rows, normalized.selectedPlans);
         expect(bars.map((b) => b.key)).toEqual(['glm-5.2:oc-go']);
@@ -727,7 +728,7 @@ describe('chart-shared helpers', () => {
             intelThreshold: DEFAULT_INTEL_THRESHOLD,
         });
         const rows = [...normalized.creditRows];
-        rows[1]!.funding['oc-go'] = { credit: 200, request: Number.POSITIVE_INFINITY };
+        rows[1]!.funding['oc-go'] = { credit: 200, request: Number.POSITIVE_INFINITY, boostMultiple: null, baseRequest: null };
 
         const dots = buildRequestDotData(rows, normalized.selectedPlans);
         expect(dots.map((d) => d.key)).toEqual(['glm-5.2:oc-go']);
@@ -1345,5 +1346,123 @@ describe('theme helpers', () => {
         expect(classes.has('light')).toBe(true);
         expect(classes.has('dark')).toBe(false);
         expect(mockRoot.style.colorScheme).toBe('light');
+    });
+});
+
+describe('tokenharbor funding boost fields', () => {
+    const boostDb: DatabasePayload = {
+        providers: [
+            { id: 'opencode', name: 'OpenCode Go' },
+            { id: 'tokenharbor', name: 'Token Harbor' },
+        ],
+        plans: [
+            {
+                id: 'oc-go',
+                provider_id: 'opencode',
+                name: 'OpenCode Go',
+                monthly_price_usd: 10,
+                monthly_credit_usd: 60,
+                has_api_access: true,
+                limit_monthly_usd: 60,
+            },
+            {
+                id: 'th-agent',
+                provider_id: 'tokenharbor',
+                name: 'Agent Pass',
+                monthly_price_usd: 1.99,
+                monthly_credit_usd: 10,
+                has_api_access: true,
+                limit_monthly_usd: 10,
+            },
+        ],
+        models: [
+            {
+                id: 'glm-5.3-flash',
+                name: 'GLM 5.3 Flash',
+                context_window: 1_000_000,
+                output_limit: 128_000,
+                supports_text: true,
+                supports_vision: true,
+                supports_reasoning: false,
+                intelligence_index: 28,
+                release_date: '2026-10-01',
+            },
+        ],
+        pricing: [
+            { provider_id: 'opencode', model_id: 'glm-5.3-flash', tier: 'standard', input: 0.15, output: 0.5, cache_read: 0.03 },
+            {
+                provider_id: 'tokenharbor',
+                model_id: 'glm-5.3-flash',
+                tier: 'standard',
+                input: 0.15,
+                output: 0.5,
+                cache_read: 0.03,
+                cache_write: 0,
+            },
+        ],
+        plan_models: [
+            { plan_id: 'oc-go', model_id: 'glm-5.3-flash', monthly_credits_usd: 60, est_per_month: 115380 },
+            {
+                plan_id: 'th-agent',
+                model_id: 'glm-5.3-flash',
+                monthly_credits_usd: 10,
+                est_per_month: 19230,
+                boost_multiple: 2,
+                base_est_per_month: 9615,
+            },
+        ],
+    };
+    const boostFilters = {
+        hideOldModels: true,
+        oldBefore: DEFAULT_OLD_BEFORE,
+        hideLowIntel: false,
+        intelThreshold: DEFAULT_INTEL_THRESHOLD,
+    };
+
+    it('exposes backend boost fields on the th-agent row (native profile)', () => {
+        const normalized = normalizePlanComparisonDatabase(boostDb, boostFilters);
+        const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.3-flash')!;
+        expect(row.funding['th-agent']).toMatchObject({ request: 19230, boostMultiple: 2, baseRequest: 9615 });
+    });
+
+    it('derives the deal for other providers from the registry (native profile)', () => {
+        const normalized = normalizePlanComparisonDatabase(boostDb, boostFilters);
+        const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.3-flash')!;
+        expect(row.funding['oc-go'].boostMultiple).toBe(2);
+        expect(row.funding['oc-go'].baseRequest).toBe(57690);
+        expect(row.funding['oc-go'].request).toBe(115380);
+    });
+
+    it('tokenharbor profile recomputes base/total from provider pricing', () => {
+        const normalized = normalizePlanComparisonDatabase(boostDb, boostFilters, undefined, 'tokenharbor');
+        const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.3-flash')!;
+        expect(row.funding['th-agent']).toMatchObject({ request: 19230, baseRequest: 9615 });
+        // oc-go budget $60 with opencode GLM pricing: base floor(60/.00104)=57692, boosted 115384
+        expect(row.funding['oc-go'].request).toBe(115384);
+        expect(row.funding['oc-go'].baseRequest).toBe(57692);
+    });
+
+    it('filter bar offers the Token Harbor estimate profile', () => {
+        const noop = () => {};
+        const html = renderToStaticMarkup(
+            createElement(PlanComparisonFilterBar, {
+                sortOption: 'newest',
+                onSortOptionChange: noop,
+                estimateProfile: 'native',
+                onEstimateProfileChange: noop,
+                hideOldModels: false,
+                onHideOldModelsChange: noop,
+                oldBefore: '2026-09-02',
+                onOldBeforeChange: noop,
+                hideLowIntel: false,
+                onHideLowIntelChange: noop,
+                intelThreshold: 24,
+                onIntelThresholdChange: noop,
+                searchQuery: '',
+                onSearchQueryChange: noop,
+            }),
+        );
+        expect(html).toContain('Token Harbor');
+        expect(html).toContain('value="tokenharbor"');
     });
 });

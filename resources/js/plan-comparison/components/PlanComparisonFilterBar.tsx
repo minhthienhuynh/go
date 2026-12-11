@@ -97,6 +97,7 @@ export function PlanComparisonFilterBar({
                     <option value="native">Native</option>
                     <option value="commandcode">Command Code</option>
                     <option value="openkodo">OpenKodo</option>
+                    <option value="tokenharbor">Token Harbor</option>
                 </select>
             </div>
 

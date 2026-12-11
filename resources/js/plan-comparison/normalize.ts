@@ -1,4 +1,4 @@
-import { estimateRequests } from './estimate-profile';
+import { activeDealMultiple, estimateProfileValues } from './estimate-profile';
 import type { EstimateProfile } from './estimate-profile';
 import { PLAN_COMPARISON_PLANS, resolvePlanMeta } from './plan-colors';
 import type { PlanComparisonPlanMeta } from './plan-colors';
@@ -12,6 +12,8 @@ export const DEFAULT_INTEL_THRESHOLD = 24;
 export interface PlanFunding {
     credit: number | null;
     request: number | null;
+    boostMultiple: number | null;
+    baseRequest: number | null;
 }
 
 interface ModelPricingPair {
@@ -181,13 +183,40 @@ export function normalizePlanComparisonDatabase(
 
     const getFunding = (meta: PlanComparisonPlanMeta, modelId: string): PlanFunding => {
         const pm = planModelIndex.get(`${meta.planId}:${modelId}`);
-        if (!pm) return { credit: null, request: null };
+        if (!pm) return { credit: null, request: null, boostMultiple: null, baseRequest: null };
         // Enforce > 0 so d3.scaleLog() never receives <= 0.
         const nativeReq = positiveFiniteOrNull(pm.est_per_month);
         const providerStandard = pricingByModelAndProvider.get(modelId)?.get(meta.providerId)?.standard ?? null;
+        const values = estimateProfileValues(
+            estimateProfile,
+            pm.monthly_credits_usd,
+            providerStandard,
+            nativeReq,
+            modelId,
+        );
+        // Boost applies per model regardless of provider/plan: backend boost
+        // metadata first, then the active-deal registry.
+        const backendMultiple = positiveFiniteOrNull(pm.boost_multiple);
+        const dealMultiple = backendMultiple ?? activeDealMultiple(modelId);
+        const boostMultiple = dealMultiple != null && dealMultiple > 1 ? dealMultiple : null;
+
+        let baseRequest: number | null;
+        const backendBase = positiveFiniteOrNull(pm.base_est_per_month);
+        if (estimateProfile === 'tokenharbor') {
+            baseRequest = values.baseRequest;
+        } else if (estimateProfile === 'native' && backendBase != null) {
+            baseRequest = backendBase;
+        } else if (boostMultiple != null && values.request != null) {
+            baseRequest = values.request / boostMultiple;
+        } else {
+            baseRequest = values.request;
+        }
+
         return {
             credit: pm.monthly_credits_usd,
-            request: estimateRequests(estimateProfile, pm.monthly_credits_usd, providerStandard, nativeReq, modelId),
+            request: values.request,
+            boostMultiple,
+            baseRequest,
         };
     };
 

@@ -19,6 +19,11 @@ export const PLAN_COMPARISON_PLANS: Omit<PlanComparisonPlanMeta, 'providerId'>[]
         color: 'var(--pc-plan-ok-lite)',
     },
     {
+        planId: 'th-agent',
+        label: 'Token Harbor Agent',
+        color: 'var(--pc-plan-th-agent)',
+    },
+    {
         planId: 'cmd-goat',
         label: 'Command Code GOAT',
         color: 'var(--pc-plan-cmd-goat)',
@@ -37,11 +42,6 @@ export const PLAN_COMPARISON_PLANS: Omit<PlanComparisonPlanMeta, 'providerId'>[]
         planId: 'od-go',
         label: 'OpenDesign Go',
         color: 'var(--pc-plan-od-go)',
-    },
-    {
-        planId: 'th-agent',
-        label: 'Token Harbor Agent',
-        color: 'var(--pc-plan-th-agent)',
     },
     {
         planId: 'th-office',

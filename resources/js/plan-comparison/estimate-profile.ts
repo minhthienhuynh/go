@@ -1,9 +1,54 @@
-export type EstimateProfile = 'native' | 'commandcode' | 'openkodo';
+export type EstimateProfile = 'native' | 'commandcode' | 'openkodo' | 'tokenharbor';
 
 export interface StandardPricingLike {
     input: number;
     output: number;
     cache_read: number;
+    cache_write?: number | null;
+}
+
+export interface EstimateProfileValues {
+    request: number | null;
+    baseRequest: number | null;
+}
+
+export interface TokenHarborDeal {
+    multiple: number;
+    /** Inclusive ISO date window (YYYY-MM-DD); omitted means always active. */
+    from?: string;
+    until?: string;
+}
+
+/**
+ * Token Harbor active-deal registry, mirroring the backend adapter constants
+ * (client script module 512376 at crawl-implementation time). Promo-priced
+ * models (DS1017) are already discounted in stored prices, so their multiple
+ * is for display segmentation only; rate-boosted models additionally appear
+ * in TOKEN_HARBOR_BOOST_RATES.
+ */
+export const TOKEN_HARBOR_DEALS: Record<string, TokenHarborDeal> = {
+    'glm-5.3-flash': { multiple: 2 },
+    'deepseek-v4.1-flash-1017': { multiple: 2 },
+    'deepseek-v4.1-flash': { multiple: 2, from: '2026-09-10', until: '2026-09-24' },
+    'qwen3.8-flash': { multiple: 2, from: '2026-09-20', until: '2026-10-04' },
+    'claude-haiku-5.5': { multiple: 2, from: '2026-10-08', until: '2026-10-15' },
+};
+
+const TOKEN_HARBOR_BOOST_RATES: Record<string, number> = {
+    'glm-5.3-flash': 0.5,
+    'deepseek-v4.1-flash': 0.5,
+    'qwen3.8-flash': 0.5,
+    'claude-haiku-5.5': 0.5,
+};
+
+/** Active deal multiple for a model at `now`, or null when no deal is active. */
+export function activeDealMultiple(modelId: string, now: Date = new Date()): number | null {
+    const deal = TOKEN_HARBOR_DEALS[modelId.toLowerCase()];
+    if (!deal) return null;
+    const day = now.toISOString().slice(0, 10);
+    if (deal.from != null && day < deal.from) return null;
+    if (deal.until != null && day > deal.until) return null;
+    return deal.multiple;
 }
 
 function toMicros(usd: number): number {
@@ -29,25 +74,58 @@ export function commandCodeOutputTokens(modelId: string): number {
     return 200;
 }
 
+export function estimateProfileValues(
+    profile: EstimateProfile,
+    budgetUsd: number,
+    pricing: StandardPricingLike | null,
+    nativeEst: number | null,
+    modelId: string,
+    now: Date = new Date(),
+): EstimateProfileValues {
+    const fallback: EstimateProfileValues = { request: nativeEst, baseRequest: nativeEst };
+    if (profile === 'native' || pricing == null) return fallback;
+    if (!Number.isFinite(budgetUsd) || budgetUsd <= 0) return fallback;
+
+    if (profile === 'openkodo') {
+        const costMicros = openKodoCostMicros(pricing);
+        if (costMicros <= 0) return fallback;
+        const budgetMicros = Math.round(budgetUsd * 1e6);
+        const request = weTruncate2Sig(Math.floor(budgetMicros / costMicros));
+        return { request, baseRequest: request };
+    }
+
+    if (profile === 'tokenharbor') {
+        const uncached = pricing.cache_write != null && pricing.cache_write > 0 ? pricing.cache_write : pricing.input;
+        const cost = (2000 * uncached + 8000 * pricing.cache_read + 1000 * pricing.output) / 1e6;
+        if (!Number.isFinite(cost) || cost <= 0) return fallback;
+        const base = Math.floor(budgetUsd / cost);
+        const multiple = activeDealMultiple(modelId, now);
+        const rate = multiple != null ? TOKEN_HARBOR_BOOST_RATES[modelId.toLowerCase()] : undefined;
+        if (rate != null && rate > 0 && rate < 1) {
+            return { request: Math.floor(base / rate), baseRequest: base };
+        }
+        if (multiple != null && multiple > 1) {
+            // Promo-priced model: stored prices are already discounted, so the
+            // request total stands and only the segmentation base is derived.
+            return { request: base, baseRequest: Math.floor(base / multiple) };
+        }
+        return { request: base, baseRequest: base };
+    }
+
+    const outTok = commandCodeOutputTokens(modelId);
+    const cost = (800 * pricing.input + outTok * pricing.output + 50000 * pricing.cache_read) / 1e6;
+    if (!Number.isFinite(cost) || cost <= 0) return fallback;
+    const request = Number((budgetUsd / cost).toPrecision(3));
+    return { request, baseRequest: request };
+}
+
 export function estimateRequests(
     profile: EstimateProfile,
     budgetUsd: number,
     pricing: StandardPricingLike | null,
     nativeEst: number | null,
     modelId: string,
+    now: Date = new Date(),
 ): number | null {
-    if (profile === 'native' || pricing == null) return nativeEst;
-    if (!Number.isFinite(budgetUsd) || budgetUsd <= 0) return nativeEst;
-
-    if (profile === 'openkodo') {
-        const costMicros = openKodoCostMicros(pricing);
-        if (costMicros <= 0) return nativeEst;
-        const budgetMicros = Math.round(budgetUsd * 1e6);
-        return weTruncate2Sig(Math.floor(budgetMicros / costMicros));
-    }
-
-    const outTok = commandCodeOutputTokens(modelId);
-    const cost = (800 * pricing.input + outTok * pricing.output + 50000 * pricing.cache_read) / 1e6;
-    if (!Number.isFinite(cost) || cost <= 0) return nativeEst;
-    return Number((budgetUsd / cost).toPrecision(3));
+    return estimateProfileValues(profile, budgetUsd, pricing, nativeEst, modelId, now).request;
 }

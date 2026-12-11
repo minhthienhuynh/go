@@ -234,3 +234,22 @@ describe('view state storage', () => {
         expect(storage.getItem('pc-estimate-profile')).toBeNull();
     });
 });
+
+describe('tokenharbor estimate profile persistence', () => {
+    it('accepts tokenharbor as a stored estimateProfile', () => {
+        const storage = new MemoryStorage();
+        writeStoredViewState(
+            {
+                filters: DEFAULTS.filters,
+                sortOption: 'newest',
+                chartMetric: 'credit',
+                planSelection: {},
+                estimateProfile: 'tokenharbor',
+            },
+            storage,
+        );
+        expect(storage.getItem('pc-estimate-profile')).toBe('"tokenharbor"');
+        const state = resolveViewState({ stored: readStoredViewState(storage), plans: [], defaults: DEFAULTS });
+        expect(state.estimateProfile).toBe('tokenharbor');
+    });
+});

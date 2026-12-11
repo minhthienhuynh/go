@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { commandCodeOutputTokens, estimateRequests, openKodoCostMicros, weTruncate2Sig } from './estimate-profile';
+import {
+    activeDealMultiple,
+    commandCodeOutputTokens,
+    estimateProfileValues,
+    estimateRequests,
+    openKodoCostMicros,
+    weTruncate2Sig,
+} from './estimate-profile';
 
 describe('openkodo profile (PricingPage script)', () => {
     it('rounds cost micros half-up then floors then truncates (hy4-flash)', () => {
@@ -58,5 +65,86 @@ describe('estimateRequests fallbacks', () => {
         expect(estimateRequests('openkodo', 40, { input: 0, output: 0, cache_read: 0 }, 777, 'x')).toBe(777);
         expect(estimateRequests('commandcode', 0, p, 777, 'x')).toBe(777);
         expect(estimateRequests('commandcode', 10, p, null, 'x')).not.toBeNull();
+    });
+});
+
+describe('tokenharbor profile', () => {
+    const NOW = new Date('2026-12-11T12:00:00Z');
+
+    it('applies the GLM rate boost on the write-fallback cost', () => {
+        // uncached priced at input (cache_write 0): (2000*.15 + 8000*.03 + 1000*.5)/1e6 = .00104
+        // base = floor(10/.00104) = 9615, boosted = floor(9615/.5) = 19230
+        expect(
+            estimateRequests(
+                'tokenharbor',
+                10,
+                { input: 0.15, output: 0.5, cache_read: 0.03, cache_write: 0 },
+                null,
+                'glm-5.3-flash',
+                NOW,
+            ),
+        ).toBe(19230);
+        expect(
+            estimateProfileValues(
+                'tokenharbor',
+                10,
+                { input: 0.15, output: 0.5, cache_read: 0.03, cache_write: 0 },
+                null,
+                'glm-5.3-flash',
+                NOW,
+            ),
+        ).toEqual({ request: 19230, baseRequest: 9615 });
+    });
+
+    it('prices uncached tokens at cache_write when positive (Haiku-like, no active deal)', () => {
+        // (2000*.125 + 8000*.01 + 1000*.5)/1e6 = .00083 -> 12048
+        expect(
+            estimateRequests(
+                'tokenharbor',
+                10,
+                { input: 0.1, output: 0.5, cache_read: 0.01, cache_write: 0.125 },
+                null,
+                'gpt-6-luna',
+                NOW,
+            ),
+        ).toBe(12048);
+    });
+
+    it('does not boost expired-window models', () => {
+        // qwen3.8-flash write-variant cost .000998 -> 10020, window ended 2026-10-04
+        expect(
+            estimateRequests(
+                'tokenharbor',
+                10,
+                { input: 0.15, output: 0.47, cache_read: 0.016, cache_write: 0.2 },
+                null,
+                'qwen3.8-flash',
+                NOW,
+            ),
+        ).toBe(10020);
+        expect(activeDealMultiple('qwen3.8-flash', new Date('2026-09-25T00:00:00Z'))).toBe(2);
+        expect(activeDealMultiple('qwen3.8-flash', NOW)).toBeNull();
+        expect(activeDealMultiple('glm-5.3-flash', NOW)).toBe(2);
+        expect(activeDealMultiple('deepseek-v4.1-flash-1017', NOW)).toBe(2);
+    });
+
+    it('promo-priced DS1017 needs no rate adjustment; baseRequest is halved for segmentation', () => {
+        // stored prices are already promo: (2000*.15 + 8000*.003 + 1000*.6)/1e6 = .000924 -> 10822
+        expect(
+            estimateProfileValues(
+                'tokenharbor',
+                10,
+                { input: 0.15, output: 0.6, cache_read: 0.003, cache_write: null },
+                null,
+                'deepseek-v4.1-flash-1017',
+                NOW,
+            ),
+        ).toEqual({ request: 10822, baseRequest: 5411 });
+    });
+
+    it('falls back to native est when pricing is all zero (Muse)', () => {
+        expect(
+            estimateRequests('tokenharbor', 10, { input: 0, output: 0, cache_read: 0, cache_write: null }, 13661, 'muse-ember-1.1', NOW),
+        ).toBe(13661);
     });
 });

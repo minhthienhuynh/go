@@ -26,6 +26,7 @@ export interface Plan {
 
 export interface AIModel {
     id: string;
+    slug?: string;
     name: string;
     context_window?: number | null;
     output_limit?: number | null;
@@ -54,6 +55,8 @@ export interface PlanModelEstimate {
     est_per_5h?: number | null;
     est_per_week?: number | null;
     est_per_month?: number | null;
+    boost_multiple?: number | null;
+    base_est_per_month?: number | null;
     source_url?: string | null;
     fetched_at?: string | null;
 }
