@@ -82,6 +82,7 @@ describe('tokenharbor profile', () => {
                 null,
                 'glm-5.3-flash',
                 NOW,
+                'tokenharbor',
             ),
         ).toBe(19230);
         expect(
@@ -92,6 +93,7 @@ describe('tokenharbor profile', () => {
                 null,
                 'glm-5.3-flash',
                 NOW,
+                'tokenharbor',
             ),
         ).toEqual({ request: 19230, baseRequest: 9615 });
     });
@@ -138,8 +140,17 @@ describe('tokenharbor profile', () => {
                 null,
                 'deepseek-v4.1-flash-1017',
                 NOW,
+                'tokenharbor',
             ),
         ).toEqual({ request: 10822, baseRequest: 5411 });
+    });
+
+    it('does not apply the boost without a Token Harbor provider (e.g. Command Code pricing)', () => {
+        const glmPricing = { input: 0.15, output: 0.5, cache_read: 0.03, cache_write: 0 };
+        expect(
+            estimateProfileValues('tokenharbor', 10, glmPricing, null, 'glm-5.3-flash', NOW, 'command-code'),
+        ).toEqual({ request: 9615, baseRequest: 9615 });
+        expect(estimateRequests('tokenharbor', 10, glmPricing, null, 'glm-5.3-flash', NOW)).toBe(9615);
     });
 
     it('falls back to native est when pricing is all zero (Muse)', () => {

@@ -111,13 +111,8 @@ function fundingValue(funding: PlanFunding | undefined): string {
         funding.boostMultiple != null && funding.boostMultiple > 1
             ? ` (${displayNumber(funding.boostMultiple)}× deal)`
             : '';
-    // Show the effective quota (credit × multiple, e.g. $10 → $20 eff.) next to the funded amount.
-    const creditDisplay =
-        funding.boostMultiple != null && funding.boostMultiple > 1
-            ? `${credit} → ${fundingUsd(funding.credit * funding.boostMultiple)} eff.`
-            : credit;
-    if (funding.request == null) return `${creditDisplay} · ${FUNDING_DASH} req/mo${deal}`;
-    return `${creditDisplay} · ${funding.request.toLocaleString('en-US')} req/mo${deal}`;
+    if (funding.request == null) return `${credit} · ${FUNDING_DASH} req/mo${deal}`;
+    return `${credit} · ${funding.request.toLocaleString('en-US')} req/mo${deal}`;
 }
 
 export function fundingWithPlans(row: EnrichedModelRow, plans: PlanComparisonPlanMeta[]): PlanFundingField[] {

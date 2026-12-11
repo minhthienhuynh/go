@@ -81,6 +81,7 @@ export function estimateProfileValues(
     nativeEst: number | null,
     modelId: string,
     now: Date = new Date(),
+    providerId?: string,
 ): EstimateProfileValues {
     const fallback: EstimateProfileValues = { request: nativeEst, baseRequest: nativeEst };
     if (profile === 'native' || pricing == null) return fallback;
@@ -99,7 +100,9 @@ export function estimateProfileValues(
         const cost = (2000 * uncached + 8000 * pricing.cache_read + 1000 * pricing.output) / 1e6;
         if (!Number.isFinite(cost) || cost <= 0) return fallback;
         const base = Math.floor(budgetUsd / cost);
-        const multiple = activeDealMultiple(modelId, now);
+        // Deals are Token Harbor's own: only its plans get the boost applied.
+        // Other providers recompute with the TH shape but no deal uplift.
+        const multiple = providerId === 'tokenharbor' ? activeDealMultiple(modelId, now) : null;
         const rate = multiple != null ? TOKEN_HARBOR_BOOST_RATES[modelId.toLowerCase()] : undefined;
         if (rate != null && rate > 0 && rate < 1) {
             return { request: Math.floor(base / rate), baseRequest: base };
@@ -126,6 +129,7 @@ export function estimateRequests(
     nativeEst: number | null,
     modelId: string,
     now: Date = new Date(),
+    providerId?: string,
 ): number | null {
-    return estimateProfileValues(profile, budgetUsd, pricing, nativeEst, modelId, now).request;
+    return estimateProfileValues(profile, budgetUsd, pricing, nativeEst, modelId, now, providerId).request;
 }

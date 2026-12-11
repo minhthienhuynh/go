@@ -653,7 +653,7 @@ describe('modelInfoFields', () => {
 });
 
 describe('fundingWithPlans & negative est_per_month', () => {
-    it('shows the effective boosted quota ($20) alongside the funded credit for boosted rows', () => {
+    it('shows funded credit with the deal suffix for boosted rows (no effective-quota display)', () => {
         const db = sampleDatabase();
         const pm = db.plan_models.find((r) => r.plan_id === 'oc-go' && r.model_id === 'glm-5.2')!;
         pm.boost_multiple = 2;
@@ -665,9 +665,7 @@ describe('fundingWithPlans & negative est_per_month', () => {
             intelThreshold: DEFAULT_INTEL_THRESHOLD,
         });
         const boostedRow = normalized.creditRows.find((r) => r.model.id === 'glm-5.2')!;
-        expect(fundingWithPlans(boostedRow, normalized.selectedPlans)[0]?.value).toBe(
-            '$10 → $20 eff. · 600 req/mo (2× deal)',
-        );
+        expect(fundingWithPlans(boostedRow, normalized.selectedPlans)[0]?.value).toBe('$10 · 600 req/mo (2× deal)');
     });
 
     it('excludes negative est_per_month from dotRows and formats funding rows', () => {
@@ -1489,11 +1487,11 @@ describe('tokenharbor funding boost fields', () => {
         const normalized = normalizePlanComparisonDatabase(boostDb, boostFilters, undefined, 'tokenharbor');
         const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.3-flash')!;
         expect(row.funding['th-agent']).toMatchObject({ request: 19230, baseRequest: 9615 });
-        // oc-go budget $60 with opencode GLM pricing: TH-profile math boosts the total to 115384,
-        // but the segment is not shown because oc-go has no stored deal.
-        expect(row.funding['oc-go'].request).toBe(115384);
+        // oc-go has no deal of its own: TH profile must not apply the rate boost to it.
+        // $60 at GLM TH-shape cost .00104 -> 57692 unboosted (th-agent stays 19230 above).
+        expect(row.funding['oc-go'].request).toBe(57692);
         expect(row.funding['oc-go'].boostMultiple).toBeNull();
-        expect(row.funding['oc-go'].baseRequest).toBe(115384);
+        expect(row.funding['oc-go'].baseRequest).toBe(57692);
     });
 
     it('filter bar offers the Token Harbor estimate profile', () => {

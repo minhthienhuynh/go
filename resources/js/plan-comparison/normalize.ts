@@ -193,12 +193,13 @@ export function normalizePlanComparisonDatabase(
             providerStandard,
             nativeReq,
             modelId,
+            undefined,
+            meta.providerId,
         );
         // Only a real stored deal for this plan shows a boost segment: the
         // backend boost metadata written by that provider's own sync. The
-        // active-deal registry still drives tokenharbor-profile recomputation
-        // inside estimateProfileValues, but it never overlays a segment on
-        // plans that have no deal of their own.
+        // tokenharbor profile likewise applies its deal uplift only to
+        // Token Harbor's own plans (see estimateProfileValues).
         const backendMultiple = positiveFiniteOrNull(pm.boost_multiple);
         const boostMultiple = backendMultiple != null && backendMultiple > 1 ? backendMultiple : null;
 
