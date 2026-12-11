@@ -130,7 +130,8 @@ export function createCreditBarChartDefinition(
                     y: 'modelId',
                     color: 'planLabel',
                     layout: group({ scale: makeGroupScale() }),
-                    radius: 4,
+                    // Square corners at the boost junction keep stacked segments seamless.
+                    radius: (datum: CreditBarDatum) => (isBoostedDatum(datum) ? [4, 0, 0, 4] : 4),
                 }),
                 ...(bonusRows.length > 0
                     ? [
@@ -142,7 +143,7 @@ export function createCreditBarChartDefinition(
                               y: 'modelId',
                               color: 'planLabel',
                               layout: group({ scale: makeGroupScale() }),
-                              radius: 4,
+                              radius: [0, 4, 4, 0],
                               fillOpacity: 0.45,
                           }),
                       ]

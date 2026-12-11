@@ -1649,6 +1649,35 @@ describe('boost stacked segments & model-group background (Chart 1)', () => {
         expect(scene.points).toHaveLength(1);
     });
 
+    it('rounds only the outer corners at the boost junction so segments are seamless', () => {
+        const normalized = normalizePlanComparisonDatabase(boostChartDb(), boostFilters);
+        const runtime = createChartRuntime();
+        const scene = runtime.render(
+            createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans, 'credit'),
+            { width: 720, height: 320 },
+        );
+
+        type RectNode = Extract<SceneNode, { kind: 'rect' }>;
+        const radiiOf = (rect: RectNode): readonly number[] =>
+            rect.cornerRadii ?? [rect.radius ?? 0, rect.radius ?? 0, rect.radius ?? 0, rect.radius ?? 0];
+        const rectByKey = new Map<string, RectNode>();
+        const walk = (nodes: readonly SceneNode[]) => {
+            for (const node of nodes) {
+                if (node.kind === 'group') walk(node.children);
+                else if (node.kind === 'rect' && node.interaction?.point) {
+                    const key = (node.interaction.point.datum as { key?: string }).key;
+                    if (key) rectByKey.set(key, node);
+                }
+            }
+        };
+        walk(scene.nodes);
+
+        // [topLeft, topRight, bottomRight, bottomLeft]: junction corners square, outer corners rounded.
+        expect(radiiOf(rectByKey.get('glm-5.3-flash:oc-go')!)).toEqual([4, 0, 0, 4]);
+        expect(radiiOf(rectByKey.get('glm-5.3-flash:oc-go:boost')!)).toEqual([0, 4, 4, 0]);
+        expect(radiiOf(rectByKey.get('plain-model:oc-go')!)).toEqual([4, 4, 4, 4]);
+    });
+
     it('background mark emits one rect per model row before the bars', () => {
         const normalized = normalizePlanComparisonDatabase(boostChartDb(), boostFilters);
         const runtime = createChartRuntime();
