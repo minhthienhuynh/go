@@ -11,6 +11,8 @@ type PlanModelEstimate struct {
 	EstPer5h          *float64   `json:"est_per_5h,omitempty" db:"est_per_5h"`
 	EstPerWeek        *float64   `json:"est_per_week,omitempty"`
 	EstPerMonth       *float64   `json:"est_per_month,omitempty"`
+	BoostMultiple     *float64   `json:"boost_multiple,omitempty"`
+	BaseEstPerMonth   *float64   `json:"base_est_per_month,omitempty"`
 	SourceURL         *string    `json:"source_url,omitempty"`
 	FetchedAt         *time.Time `json:"fetched_at,omitempty"`
 	CreatedAt         *time.Time `json:"-"`

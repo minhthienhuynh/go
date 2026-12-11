@@ -5,6 +5,7 @@ import "time"
 // AIModel represents metadata and capabilities for an AI model persisted in the models table.
 type AIModel struct {
 	ID                string     `json:"id"`
+	Slug              string     `json:"slug,omitempty"`
 	Name              string     `json:"name"`
 	ContextWindow     *int64     `json:"context_window,omitempty"`
 	OutputLimit       *int64     `json:"output_limit,omitempty"`

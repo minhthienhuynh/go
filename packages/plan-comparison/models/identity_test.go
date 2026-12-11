@@ -34,3 +34,16 @@ func TestBareLowerIDAndBaseModelCandidates(t *testing.T) {
 		}
 	}
 }
+
+func TestSlugFromCanonicalID(t *testing.T) {
+	cases := map[string]string{
+		"deepseek-v4.1-flash-1017": "deepseek-v4-1-flash-1017",
+		"glm-5.3-flash":            "glm-5-3-flash",
+		"gpt-6-luna":               "gpt-6-luna",
+	}
+	for in, want := range cases {
+		if got := models.SlugFromCanonicalID(in); got != want {
+			t.Fatalf("SlugFromCanonicalID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -124,3 +124,8 @@ func Int64PtrFromFloatPtr(f *float64) *int64 {
 	v := int64(*f)
 	return &v
 }
+
+// SlugFromCanonicalID returns the hyphenated slug form of a canonical bare ID.
+func SlugFromCanonicalID(bareID string) string {
+	return strings.ReplaceAll(strings.ToLower(bareID), ".", "-")
+}

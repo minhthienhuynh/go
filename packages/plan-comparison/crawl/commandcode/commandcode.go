@@ -364,6 +364,7 @@ func filterAndBuildCommandCodeModels(items []ccModelItem, providerID string, now
 
 		m := models.AIModel{
 			ID:                modelID,
+			Slug:              models.SlugFromCanonicalID(modelID),
 			Name:              name,
 			ContextWindow:     models.Int64PtrFromFloatPtr(item.ContextWindow.Val),
 			SupportsText:      supportsText,

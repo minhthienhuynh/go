@@ -864,3 +864,66 @@ func TestRecordSnapshotCapturesFullDatabase(t *testing.T) {
 		t.Fatalf("unexpected latest snapshot: %+v", latestSnap)
 	}
 }
+
+func TestSaveProviderPayloadResolvesBySlug(t *testing.T) {
+	_, ctx := openTestDB(t)
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+
+	if err := (store.Store{}).EnsureSeeded(ctx, now); err != nil {
+		t.Fatalf("EnsureSeeded: %v", err)
+	}
+
+	ocPayload := models.DatabasePayload{
+		Providers: []models.Provider{models.DefaultProvider()},
+		Plans:     []models.Plan{models.DefaultPlan()},
+		Models: []models.AIModel{
+			{ID: "deepseek-v4.1-flash-1017", Slug: "deepseek-v4-1-flash-1017", Name: "DeepSeek V4.1 Flash 1017", SupportsText: true},
+		},
+		Pricing: []models.ModelPricing{
+			{ProviderID: "opencode", ModelID: "deepseek-v4.1-flash-1017", Tier: models.TierStandard, Input: 0.15, Output: 0.6, CacheRead: 0.003},
+		},
+		PlanModels: []models.PlanModelEstimate{
+			{PlanID: "oc-go", ModelID: "deepseek-v4.1-flash-1017", MonthlyCreditsUSD: 60, EstPerMonth: ptrFloat(20000)},
+		},
+	}
+	if err := (store.Store{}).SaveProviderPayload(ctx, ocPayload, true, now); err != nil {
+		t.Fatalf("SaveProviderPayload opencode: %v", err)
+	}
+
+	ccPayload := models.DatabasePayload{
+		Providers: []models.Provider{models.DefaultCommandCodeProvider()},
+		Plans:     []models.Plan{models.DefaultCommandCodeGoPlan()},
+		Models: []models.AIModel{
+			{ID: "deepseek-v4-1-flash-1017-cc", Slug: "deepseek-v4-1-flash-1017", Name: "DeepSeek V4.1 Flash CC", SupportsText: true},
+		},
+		Pricing: []models.ModelPricing{
+			{ProviderID: "command-code", ModelID: "deepseek-v4-1-flash-1017-cc", Tier: models.TierStandard, Input: 0.15, Output: 0.6, CacheRead: 0.003},
+		},
+		PlanModels: []models.PlanModelEstimate{
+			{PlanID: "cmd-go", ModelID: "deepseek-v4-1-flash-1017-cc", MonthlyCreditsUSD: 10, EstPerMonth: ptrFloat(25000)},
+		},
+	}
+	if err := (store.Store{}).SaveProviderPayload(ctx, ccPayload, false, now.Add(time.Second)); err != nil {
+		t.Fatalf("SaveProviderPayload command-code: %v", err)
+	}
+
+	loaded, _, err := (store.Store{}).LoadDatabase(ctx)
+	if err != nil {
+		t.Fatalf("LoadDatabase: %v", err)
+	}
+	if len(loaded.Models) != 1 {
+		t.Fatalf("expected slug resolution onto the existing row (1 model), got %d: %+v", len(loaded.Models), loaded.Models)
+	}
+	if loaded.Models[0].ID != "deepseek-v4.1-flash-1017" {
+		t.Fatalf("resolved model ID = %q, want deepseek-v4.1-flash-1017", loaded.Models[0].ID)
+	}
+	found := false
+	for _, pm := range loaded.PlanModels {
+		if pm.PlanID == "cmd-go" && pm.ModelID == "deepseek-v4.1-flash-1017" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected cmd-go estimate remapped by slug to deepseek-v4.1-flash-1017: %+v", loaded.PlanModels)
+	}
+}

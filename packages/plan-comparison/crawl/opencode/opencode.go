@@ -326,6 +326,7 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 
 		res.Models = append(res.Models, models.AIModel{
 			ID:                modelID,
+			Slug:              models.SlugFromCanonicalID(modelID),
 			Name:              name,
 			ContextWindow:     models.Int64PtrFromFloatPtr(rawContext),
 			OutputLimit:       models.Int64PtrFromFloatPtr(rawOutput),

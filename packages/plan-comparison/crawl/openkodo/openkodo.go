@@ -142,6 +142,7 @@ func buildProviderData(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time,
 
 		aiModel := models.AIModel{
 			ID:                bareID,
+			Slug:              models.SlugFromCanonicalID(bareID),
 			Name:              m.Name,
 			SupportsText:      true,
 			SupportsVision:    slices.Contains(m.Capabilities, "vision"),

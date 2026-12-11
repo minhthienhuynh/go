@@ -524,8 +524,8 @@ func TestPackageRegisterIsIdempotentAndRunsSyncCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("laravel.Migrations: %v", err)
 	}
-	if len(migs) != 6 {
-		t.Fatalf("len(Migrations) = %d, want 6", len(migs))
+	if len(migs) != 7 {
+		t.Fatalf("len(Migrations) = %d, want 7", len(migs))
 	}
 
 	t.Run("isolated config across shared package registrations", func(t *testing.T) {

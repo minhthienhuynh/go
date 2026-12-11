@@ -296,6 +296,20 @@ func resolveModelAgainstDB(incoming models.AIModel, dbModels []models.AIModel) (
 		}
 	}
 
+	if incoming.Slug != "" {
+		var found models.AIModel
+		matches := 0
+		for _, dbm := range dbModels {
+			if dbm.Slug != "" && strings.EqualFold(dbm.Slug, incoming.Slug) {
+				found = dbm
+				matches++
+			}
+		}
+		if matches == 1 {
+			return found, true
+		}
+	}
+
 	targetName := models.MatchName(incoming.Name)
 	if targetName != "" {
 		var found models.AIModel
@@ -328,6 +342,9 @@ func mergeModelMetadata(base, incoming models.AIModel, authoritative bool) model
 		if incoming.ReleaseDate != nil {
 			out.ReleaseDate = incoming.ReleaseDate
 		}
+		if incoming.Slug != "" {
+			out.Slug = incoming.Slug
+		}
 	} else {
 		if out.Name == "" {
 			out.Name = incoming.Name
@@ -340,6 +357,9 @@ func mergeModelMetadata(base, incoming models.AIModel, authoritative bool) model
 		}
 		if out.ReleaseDate == nil && incoming.ReleaseDate != nil {
 			out.ReleaseDate = incoming.ReleaseDate
+		}
+		if out.Slug == "" && incoming.Slug != "" {
+			out.Slug = incoming.Slug
 		}
 	}
 
