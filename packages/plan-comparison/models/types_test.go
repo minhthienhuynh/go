@@ -168,12 +168,12 @@ func TestDefaultOpenKodoSeedRows(t *testing.T) {
 	}
 
 	providers := models.DefaultProviders()
-	if len(providers) != 3 || providers[2].ID != "openkodo" {
-		t.Fatalf("expected openkodo appended to providers, got %+v", providers)
+	if len(providers) != 4 || providers[2].ID != "openkodo" || providers[3].ID != "tokenharbor" {
+		t.Fatalf("expected openkodo then tokenharbor appended to providers, got %+v", providers)
 	}
 	plans := models.DefaultPlans()
-	if len(plans) != 4 || plans[3].ID != "ok-lite" {
-		t.Fatalf("expected ok-lite appended to plans, got %+v", plans)
+	if len(plans) != 5 || plans[3].ID != "ok-lite" || plans[4].ID != "th-agent" {
+		t.Fatalf("expected ok-lite then th-agent appended to plans, got %+v", plans)
 	}
 }
 

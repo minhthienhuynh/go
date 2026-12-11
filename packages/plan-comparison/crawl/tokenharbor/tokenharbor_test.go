@@ -1,0 +1,204 @@
+package tokenharbor_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"testing"
+	"time"
+
+	"plancomparison/crawl"
+	"plancomparison/crawl/tokenharbor"
+	"plancomparison/internal/testutil"
+	"plancomparison/models"
+)
+
+func flightHTML(t *testing.T, chunk string) []byte {
+	t.Helper()
+	encoded, err := json.Marshal(chunk)
+	if err != nil {
+		t.Fatalf("marshal flight chunk: %v", err)
+	}
+	return []byte(`<html><head></head><body><script>self.__next_f.push([1,` + string(encoded) + `])</script></body></html>`)
+}
+
+func pricingFixture(t *testing.T) []byte {
+	t.Helper()
+	props := `{"costs":{
+		"glm-5.3-flash":0.00104,"deepseek-v4.1-flash-1017":0.001856,"deepseek-v4.1-flash":0.001856,
+		"gpt-6-luna":0.00083,"claude-haiku-5.5":0.00083,"qwen3.8-flash":0.000998,"qwen4-35b-a3b":0.000534,
+		"minimax-m3.1-flash":0.00102,"mimo-v2.6-flash":0.0005824,"muse-ember":0.000732,
+		"glm-5.4":0.00944
+	},"models":{
+		"glm-5.3-flash":{"tier":"agent","label":"GLM 5.3 Flash"},
+		"deepseek-v4.1-flash-1017":{"tier":"agent","label":"DeepSeek V4.1 Flash 1017"},
+		"deepseek-v4.1-flash":{"tier":"free","label":"DeepSeek V4.1 Flash"},
+		"gpt-6-luna":{"tier":"agent","label":"GPT-6 Luna"},
+		"claude-haiku-5.5":{"tier":"agent","label":"Claude Haiku 5.5"},
+		"qwen3.8-flash":{"tier":"agent","label":"Qwen3.8 Flash"},
+		"qwen4-35b-a3b":{"tier":"agent","label":"Qwen4 35b A3b"},
+		"minimax-m3.1-flash":{"tier":"agent","label":"Minimax M3.1 Flash"},
+		"mimo-v2.6-flash":{"tier":"free","label":"MiMo V2.6 Flash"},
+		"muse-ember":{"tier":"agent","label":"Muse Ember"},
+		"glm-5.4":{"tier":"office","label":"GLM-5.4"}
+	},"promos":{"deepseek-v4.1-flash-1017":{"cost":0.000924,"multiple":2}}}`
+	return flightHTML(t, "44:[\"$\",\"$L48\",null,"+props+"]\n")
+}
+
+func catalogFixture(t *testing.T) []byte {
+	t.Helper()
+	payload := `{"rows":[
+		{"surface":"glm-5.3-flash","label":"GLM 5.3 Flash","family":"z-ai","priceIn":0.15,"priceOut":0.5,"listIn":null,"listOut":null,"isFree":false,"inputModalities":["text","image"],"outputModalities":["text"],"cache":{"read":0.03,"write":0},"contextWindow":1000000,"maxOutput":128000},
+		{"surface":"deepseek-v4.1-flash-1017","label":"DeepSeek V4.1 Flash 1017","family":"deepseek","priceIn":0.15,"priceOut":0.6,"listIn":0.3,"listOut":1.2,"isFree":false,"inputModalities":["text","image"],"outputModalities":["text"],"cache":{"read":0.003,"write":null},"contextWindow":1048576,"maxOutput":128000},
+		{"surface":"gpt-6-luna","label":"GPT-6 Luna","family":"openai","priceIn":0.1,"priceOut":0.5,"listIn":null,"listOut":null,"isFree":false,"inputModalities":["text","image","file"],"outputModalities":["text"],"cache":{"read":0.01,"write":0.125},"contextWindow":1050000,"maxOutput":128000},
+		{"surface":"claude-haiku-5.5","label":"Claude Haiku 5.5","family":"anthropic","priceIn":0.1,"priceOut":0.5,"listIn":null,"listOut":null,"isFree":false,"inputModalities":["text","image","file"],"outputModalities":["text"],"cache":{"read":0.01,"write":0.125},"contextWindow":1000000,"maxOutput":128000},
+		{"surface":"qwen3.8-flash","label":"Qwen3.8 Flash","family":"qwen","priceIn":0.15,"priceOut":0.47,"listIn":null,"listOut":null,"isFree":false,"inputModalities":["text","image","video"],"outputModalities":["text"],"cache":{"read":0.016,"write":0.2},"contextWindow":1000000,"maxOutput":128000},
+		{"surface":"qwen4-35b-a3b","label":"Qwen4 35b A3b","family":"qwen","priceIn":0.06,"priceOut":0.36,"listIn":null,"listOut":null,"isFree":false,"inputModalities":["text","image","video"],"outputModalities":["text"],"cache":{"read":0.003,"write":0.075},"contextWindow":1000000,"maxOutput":128000},
+		{"surface":"minimax-m3.1-flash","label":"Minimax M3.1 Flash","family":"minimax","priceIn":0.15,"priceOut":0.6,"listIn":null,"listOut":null,"isFree":false,"inputModalities":["text","image"],"outputModalities":["text"],"cache":{"read":0.015,"write":null},"contextWindow":1000000,"maxOutput":128000},
+		{"surface":"mimo-v2.6-flash","label":"MiMo V2.6 Flash","family":"xiaomi","priceIn":0.14,"priceOut":0.28,"listIn":null,"listOut":null,"isFree":false,"inputModalities":["text","image"],"outputModalities":["text"],"cache":{"read":0.0028,"write":null},"contextWindow":1048576,"maxOutput":128000}
+	],"freeRows":[
+		{"surface":"deepseek-v4.1-flash:free","label":"DeepSeek V4.1 Flash","family":"deepseek","priceIn":0,"priceOut":0,"listIn":null,"listOut":null,"isFree":true,"inputModalities":["text","image"],"outputModalities":["text"],"cache":{"read":0,"write":null},"contextWindow":1048576,"maxOutput":128000},
+		{"surface":"mimo-v2.6-flash:free","label":"MiMo V2.6 Flash","family":"xiaomi","priceIn":0,"priceOut":0,"listIn":null,"listOut":null,"isFree":true,"inputModalities":["text","image"],"outputModalities":["text"],"cache":{"read":0,"write":null},"contextWindow":1048576,"maxOutput":128000}
+	],"otherRows":[
+		{"surface":"deepseek-v4.1-flash","label":"DeepSeek V4.1 Flash","family":"deepseek","priceIn":0.3,"priceOut":1.2,"listIn":null,"listOut":null,"isFree":false,"inputModalities":["text","image"],"outputModalities":"$29:props:freeRows:3:outputModalities","cache":{"read":0.0015,"write":null},"contextWindow":1048576,"maxOutput":128000},
+		{"surface":"muse-ember-1.1","label":"Muse Ember 1.1","family":"meta","priceIn":0,"priceOut":0,"listIn":null,"listOut":null,"isFree":true,"inputModalities":["text","image","file"],"outputModalities":"$29:props:freeRows:0:outputModalities","cache":null,"contextWindow":1048576,"maxOutput":128000}
+	]}`
+	return flightHTML(t, "29:[\"$\",\"div\",null,{\"rows\":null}]"+payload+"\n")
+}
+
+func approxEqual(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
+
+func ptrVal(p *float64) float64 {
+	if p == nil {
+		return math.NaN()
+	}
+	return *p
+}
+
+func TestTokenHarborBuildAgentPass(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	src := tokenharbor.New(testutil.FakeFetcher{Bodies: map[string][]byte{
+		crawl.TokenHarborPricingURL: pricingFixture(t),
+		crawl.TokenHarborModelsURL:  catalogFixture(t),
+	}})
+	if src.ID() != "tokenharbor" || src.Authoritative() {
+		t.Fatalf("contract ID=%q authoritative=%v, want tokenharbor/false", src.ID(), src.Authoritative())
+	}
+
+	data, err := src.Build(context.Background(), now)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if data.Provider.ID != "tokenharbor" {
+		t.Fatalf("provider ID = %q, want tokenharbor", data.Provider.ID)
+	}
+	if len(data.Plans) != 1 || data.Plans[0].ID != "th-agent" || !approxEqual(data.Plans[0].MonthlyCreditUSD, 10) || !approxEqual(data.Plans[0].MonthlyPriceUSD, 1.99) {
+		t.Fatalf("plans = %+v, want [th-agent $1.99/$10]", data.Plans)
+	}
+
+	wantModels := map[string]bool{
+		"glm-5.3-flash": true, "deepseek-v4.1-flash-1017": true, "deepseek-v4.1-flash": true,
+		"gpt-6-luna": true, "claude-haiku-5.5": true, "qwen3.8-flash": true,
+		"qwen4-35b-a3b": true, "minimax-m3.1-flash": true, "mimo-v2.6-flash": true,
+		"muse-ember-1.1": true,
+	}
+	if len(data.Models) != len(wantModels) {
+		t.Fatalf("models = %d, want %d: %+v", len(data.Models), len(wantModels), data.Models)
+	}
+	byID := map[string]models.AIModel{}
+	for _, m := range data.Models {
+		if !wantModels[m.ID] {
+			t.Fatalf("unexpected model %q (:free routes and non-agent tiers must be skipped)", m.ID)
+		}
+		byID[m.ID] = m
+	}
+	if got := byID["deepseek-v4.1-flash-1017"].Slug; got != "deepseek-v4-1-flash-1017" {
+		t.Fatalf("DS1017 slug = %q, want deepseek-v4-1-flash-1017", got)
+	}
+	if !byID["glm-5.3-flash"].SupportsVision {
+		t.Fatalf("glm vision should be detected from image modality: %+v", byID["glm-5.3-flash"])
+	}
+	if byID["muse-ember-1.1"].Name != "Muse Ember 1.1" {
+		t.Fatalf("muse joined name = %q, want Muse Ember 1.1 (estimator muse-ember alias)", byID["muse-ember-1.1"].Name)
+	}
+
+	if len(data.Pricing) != 10 {
+		t.Fatalf("pricing rows = %d, want 10 (9 standard + 1 DS1017 peak; Muse none): %+v", len(data.Pricing), data.Pricing)
+	}
+	pricingByKey := map[string]models.ModelPricing{}
+	for _, p := range data.Pricing {
+		pricingByKey[p.ModelID+":"+string(p.Tier)] = p
+	}
+	if ds := pricingByKey["deepseek-v4.1-flash:standard"]; !approxEqual(ds.Input, 0.3) || !approxEqual(ds.Output, 1.2) {
+		t.Fatalf("DS Flash standard pricing = %+v, want paid route 0.3/1.2 (not :free 0/0)", ds)
+	}
+	peak, ok := pricingByKey["deepseek-v4.1-flash-1017:peak"]
+	if !ok || !approxEqual(peak.Input, 0.3) || !approxEqual(peak.Output, 1.2) || !approxEqual(peak.CacheRead, 0.003) {
+		t.Fatalf("DS1017 peak pricing = %+v ok=%v, want list 0.3/1.2 cache 0.003", peak, ok)
+	}
+	if _, ok := pricingByKey["muse-ember-1.1:standard"]; ok {
+		t.Fatalf("muse must not have a pricing row (all-zero catalog prices)")
+	}
+	if haiku := pricingByKey["claude-haiku-5.5:standard"]; !approxEqual(ptrVal(haiku.CacheWrite), 0.125) {
+		t.Fatalf("haiku cache_write = %v, want 0.125: %+v", ptrVal(haiku.CacheWrite), haiku)
+	}
+
+	if len(data.PlanModels) != 10 {
+		t.Fatalf("estimates = %d, want 10", len(data.PlanModels))
+	}
+	est := map[string]models.PlanModelEstimate{}
+	for _, e := range data.PlanModels {
+		if e.PlanID != "th-agent" {
+			t.Fatalf("estimate plan = %q, want th-agent", e.PlanID)
+		}
+		est[e.ModelID] = e
+	}
+	wantMonth := map[string]float64{
+		"glm-5.3-flash": 19230, "deepseek-v4.1-flash-1017": 10822, "deepseek-v4.1-flash": 5387,
+		"gpt-6-luna": 12048, "claude-haiku-5.5": 12048, "qwen3.8-flash": 10020,
+		"qwen4-35b-a3b": 18726, "minimax-m3.1-flash": 9803, "mimo-v2.6-flash": 17170,
+		"muse-ember-1.1": 13661,
+	}
+	for id, want := range wantMonth {
+		e, ok := est[id]
+		if !ok {
+			t.Fatalf("missing estimate for %q", id)
+		}
+		if !approxEqual(ptrVal(e.EstPerMonth), want) {
+			t.Fatalf("%s EstPerMonth = %v, want %v", id, ptrVal(e.EstPerMonth), want)
+		}
+		if e.EstPer5h != nil {
+			t.Fatalf("%s EstPer5h = %v, want nil", id, *e.EstPer5h)
+		}
+	}
+	if e := est["glm-5.3-flash"]; !approxEqual(ptrVal(e.BoostMultiple), 2) || !approxEqual(ptrVal(e.BaseEstPerMonth), 9615) || !approxEqual(ptrVal(e.EstPerWeek), 4806) {
+		t.Fatalf("glm boost fields = mult %v base %v week %v, want 2/9615/4806", ptrVal(e.BoostMultiple), ptrVal(e.BaseEstPerMonth), ptrVal(e.EstPerWeek))
+	}
+	if e := est["deepseek-v4.1-flash-1017"]; !approxEqual(ptrVal(e.BoostMultiple), 2) || !approxEqual(ptrVal(e.BaseEstPerMonth), 5387) {
+		t.Fatalf("DS1017 boost fields = mult %v base %v, want 2/5387 (promo cost, no double rate)", ptrVal(e.BoostMultiple), ptrVal(e.BaseEstPerMonth))
+	}
+	for _, id := range []string{"deepseek-v4.1-flash", "qwen3.8-flash", "claude-haiku-5.5", "gpt-6-luna"} {
+		if e := est[id]; e.BoostMultiple != nil || e.BaseEstPerMonth != nil {
+			t.Fatalf("%s boost fields must be nil (no active deal), got mult=%v base=%v", id, ptrVal(e.BoostMultiple), ptrVal(e.BaseEstPerMonth))
+		}
+	}
+}
+
+func TestTokenHarborBuildEmptyAndErrors(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+
+	emptySrc := tokenharbor.New(testutil.FakeFetcher{Bodies: map[string][]byte{
+		crawl.TokenHarborPricingURL: flightHTML(t, "no estimator props here"),
+		crawl.TokenHarborModelsURL:  catalogFixture(t),
+	}})
+	if _, err := emptySrc.Build(context.Background(), now); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
+		t.Fatalf("empty pricing err = %v, want ErrEmptyCrawlResult", err)
+	}
+
+	boom := errors.New("upstream down")
+	errSrc := tokenharbor.New(testutil.FakeFetcher{Errs: map[string]error{crawl.TokenHarborPricingURL: boom}})
+	if _, err := errSrc.Build(context.Background(), now); !errors.Is(err, boom) {
+		t.Fatalf("fetch err = %v, want propagated %v", err, boom)
+	}
+}

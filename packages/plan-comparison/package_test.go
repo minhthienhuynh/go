@@ -135,13 +135,15 @@ func fixtureV1() map[string]stubResponse {
 		</tbody>
 	</table>`
 	return map[string]stubResponse{
-		crawl.OpenCodeAPIURL:     {status: http.StatusOK, body: apiBody},
-		crawl.OpenCodeConsoleURL: {status: http.StatusOK, body: consoleHTML},
-		crawl.CommandCodeGoURL:   {status: http.StatusOK, body: stubCommandCodeHTML(false)},
-		crawl.OpenKodoModelsURL:  {status: http.StatusOK, body: stubOpenKodoModelsBody()},
-		crawl.OpenKodoPlansURL:   {status: http.StatusOK, body: stubOpenKodoPlansBody()},
-		crawl.AALeaderboardURL:   {status: http.StatusOK, body: `{}`},
-		crawl.ModelsDevURL:       {status: http.StatusOK, body: `{}`},
+		crawl.OpenCodeAPIURL:        {status: http.StatusOK, body: apiBody},
+		crawl.OpenCodeConsoleURL:    {status: http.StatusOK, body: consoleHTML},
+		crawl.CommandCodeGoURL:      {status: http.StatusOK, body: stubCommandCodeHTML(false)},
+		crawl.OpenKodoModelsURL:     {status: http.StatusOK, body: stubOpenKodoModelsBody()},
+		crawl.OpenKodoPlansURL:      {status: http.StatusOK, body: stubOpenKodoPlansBody()},
+		crawl.TokenHarborPricingURL: {status: http.StatusOK, body: stubTokenHarborPricingBody()},
+		crawl.TokenHarborModelsURL:  {status: http.StatusOK, body: stubTokenHarborModelsBody()},
+		crawl.AALeaderboardURL:      {status: http.StatusOK, body: `{}`},
+		crawl.ModelsDevURL:          {status: http.StatusOK, body: `{}`},
 	}
 }
 
@@ -206,13 +208,15 @@ func fixtureV2() map[string]stubResponse {
 		</tbody>
 	</table>`
 	return map[string]stubResponse{
-		crawl.OpenCodeAPIURL:     {status: http.StatusOK, body: apiBody},
-		crawl.OpenCodeConsoleURL: {status: http.StatusOK, body: consoleHTML},
-		crawl.CommandCodeGoURL:   {status: http.StatusOK, body: stubCommandCodeHTML(true)},
-		crawl.OpenKodoModelsURL:  {status: http.StatusOK, body: stubOpenKodoModelsBody()},
-		crawl.OpenKodoPlansURL:   {status: http.StatusOK, body: stubOpenKodoPlansBody()},
-		crawl.AALeaderboardURL:   {status: http.StatusOK, body: `{}`},
-		crawl.ModelsDevURL:       {status: http.StatusOK, body: `{}`},
+		crawl.OpenCodeAPIURL:        {status: http.StatusOK, body: apiBody},
+		crawl.OpenCodeConsoleURL:    {status: http.StatusOK, body: consoleHTML},
+		crawl.CommandCodeGoURL:      {status: http.StatusOK, body: stubCommandCodeHTML(true)},
+		crawl.OpenKodoModelsURL:     {status: http.StatusOK, body: stubOpenKodoModelsBody()},
+		crawl.OpenKodoPlansURL:      {status: http.StatusOK, body: stubOpenKodoPlansBody()},
+		crawl.TokenHarborPricingURL: {status: http.StatusOK, body: stubTokenHarborPricingBody()},
+		crawl.TokenHarborModelsURL:  {status: http.StatusOK, body: stubTokenHarborModelsBody()},
+		crawl.AALeaderboardURL:      {status: http.StatusOK, body: `{}`},
+		crawl.ModelsDevURL:          {status: http.StatusOK, body: `{}`},
 	}
 }
 
@@ -224,15 +228,29 @@ func stubOpenKodoPlansBody() string {
 	return `{"plans":[{"code":"lite","price_cents":499,"included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000}],"model_allowances":{"lite":{"glm-5":25000000}}}`
 }
 
+func stubTokenHarborPricingBody() string {
+	flight := `44:["$","$L48",null,{"costs":{"glm-5":0.001},"models":{"glm-5":{"tier":"agent","label":"GLM-5"}},"promos":{}}]`
+	escaped := strings.ReplaceAll(strings.ReplaceAll(flight, `"`, `\"`), "\n", `\n`)
+	return `<html><script>self.__next_f.push([1,"` + escaped + `"])</script></html>`
+}
+
+func stubTokenHarborModelsBody() string {
+	flight := `29:["$","div",null,{"rows":[{"surface":"glm-5","label":"GLM-5","family":"z-ai","priceIn":1.0,"priceOut":3.2,"listIn":null,"listOut":null,"isFree":false,"inputModalities":["text"],"outputModalities":["text"],"cache":{"read":0.2,"write":null},"contextWindow":204800,"maxOutput":131072}],"freeRows":[],"otherRows":[]}]`
+	escaped := strings.ReplaceAll(strings.ReplaceAll(flight, `"`, `\"`), "\n", `\n`)
+	return `<html><script>self.__next_f.push([1,"` + escaped + `"])</script></html>`
+}
+
 func failingFixture() map[string]stubResponse {
 	return map[string]stubResponse{
-		crawl.OpenCodeAPIURL:     {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.OpenCodeConsoleURL: {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.CommandCodeGoURL:   {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.OpenKodoModelsURL:  {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.OpenKodoPlansURL:   {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.AALeaderboardURL:   {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.ModelsDevURL:       {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenCodeAPIURL:        {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenCodeConsoleURL:    {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.CommandCodeGoURL:      {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenKodoModelsURL:     {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenKodoPlansURL:      {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.TokenHarborPricingURL: {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.TokenHarborModelsURL:  {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.AALeaderboardURL:      {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.ModelsDevURL:          {status: http.StatusBadGateway, body: "bad gateway"},
 	}
 }
 
@@ -312,10 +330,10 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	if len(props.Database.Models) != 1 || props.Database.Models[0].ID != "glm-5" {
 		t.Fatalf("unexpected models in props: %+v", props.Database.Models)
 	}
-	if len(props.Database.Pricing) != 3 {
+	if len(props.Database.Pricing) != 4 {
 		t.Fatalf("unexpected pricing in props: %+v", props.Database.Pricing)
 	}
-	if len(props.Database.PlanModels) != 4 || props.Database.PlanModels[0].ModelID != "glm-5" {
+	if len(props.Database.PlanModels) != 5 || props.Database.PlanModels[0].ModelID != "glm-5" {
 		t.Fatalf("unexpected plan_models in props: %+v", props.Database.PlanModels)
 	}
 	cmdPM := props.Database.PlanModels[0]
@@ -349,7 +367,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if res.SyncError != nil {
 		t.Fatalf("unexpected SyncError: %q", *res.SyncError)
 	}
-	if len(res.Database.Models) != 1 || len(res.Database.PlanModels) != 4 {
+	if len(res.Database.Models) != 1 || len(res.Database.PlanModels) != 5 {
 		t.Fatalf("unexpected sync result: models=%d planModels=%d", len(res.Database.Models), len(res.Database.PlanModels))
 	}
 
@@ -357,7 +375,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Package.LoadPageData via From: %v", err)
 	}
-	if len(loaded.Database.Models) != 1 || len(loaded.Database.PlanModels) != 4 {
+	if len(loaded.Database.Models) != 1 || len(loaded.Database.PlanModels) != 5 {
 		t.Fatalf("unexpected loaded result: models=%d planModels=%d", len(loaded.Database.Models), len(loaded.Database.PlanModels))
 	}
 }

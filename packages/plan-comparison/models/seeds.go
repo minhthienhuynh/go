@@ -24,12 +24,21 @@ func DefaultOpenKodoProvider() Provider {
 	}
 }
 
+// DefaultTokenHarborProvider returns the canonical Token Harbor provider row.
+func DefaultTokenHarborProvider() Provider {
+	return Provider{
+		ID:   "tokenharbor",
+		Name: "Token Harbor",
+	}
+}
+
 // DefaultProviders returns all default providers tracked by the package.
 func DefaultProviders() []Provider {
 	return []Provider{
 		DefaultProvider(),
 		DefaultCommandCodeProvider(),
 		DefaultOpenKodoProvider(),
+		DefaultTokenHarborProvider(),
 	}
 }
 
@@ -91,6 +100,26 @@ func DefaultOpenKodoLitePlan() Plan {
 	}
 }
 
+// DefaultTokenHarborAgentPlan returns the canonical Token Harbor Agent Pass plan row.
+func DefaultTokenHarborAgentPlan() Plan {
+	limitWeekly := 2.5
+	pWeekly := 25.0
+	pMonthly := 100.0
+
+	return Plan{
+		ID:                  "th-agent",
+		ProviderID:          "tokenharbor",
+		Name:                "Agent Pass",
+		MonthlyPriceUSD:     1.99,
+		MonthlyCreditUSD:    10,
+		HasAPIAccess:        true,
+		LimitWeeklyUSD:      &limitWeekly,
+		LimitMonthlyUSD:     10,
+		LimitWeeklyPercent:  &pWeekly,
+		LimitMonthlyPercent: &pMonthly,
+	}
+}
+
 // DefaultPlans returns all subscription plans tracked by the package.
 func DefaultPlans() []Plan {
 	return []Plan{
@@ -98,6 +127,7 @@ func DefaultPlans() []Plan {
 		DefaultGoPlusPlan(),
 		DefaultCommandCodeGoPlan(),
 		DefaultOpenKodoLitePlan(),
+		DefaultTokenHarborAgentPlan(),
 	}
 }
 

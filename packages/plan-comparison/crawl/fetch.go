@@ -12,15 +12,17 @@ import (
 
 // Upstream URLs and crawler User-Agent header.
 const (
-	CrawlerUserAgent   = "Mozilla/5.0 (plan-comparison-crawler)"
-	OpenCodeAPIURL     = "https://opencode.ai/inference/go/v1/models"
-	OpenCodeConsoleURL = "https://opencode.ai/console/go"
-	CommandCodeGoURL   = "https://commandcode.ai/docs/plans/go"
-	OpenKodoModelsURL  = "https://openkodo.ai/api/public/models"
-	OpenKodoPlansURL   = "https://openkodo.ai/api/public/plans"
-	OpenKodoPricingURL = "https://openkodo.ai/pricing"
-	AALeaderboardURL   = "https://artificialanalysis.ai/leaderboards/models"
-	ModelsDevURL       = "https://models.dev/api.json"
+	CrawlerUserAgent      = "Mozilla/5.0 (plan-comparison-crawler)"
+	OpenCodeAPIURL        = "https://opencode.ai/inference/go/v1/models"
+	OpenCodeConsoleURL    = "https://opencode.ai/console/go"
+	CommandCodeGoURL      = "https://commandcode.ai/docs/plans/go"
+	OpenKodoModelsURL     = "https://openkodo.ai/api/public/models"
+	OpenKodoPlansURL      = "https://openkodo.ai/api/public/plans"
+	OpenKodoPricingURL    = "https://openkodo.ai/pricing"
+	TokenHarborPricingURL = "https://tokenharbor.ai/pricing"
+	TokenHarborModelsURL  = "https://tokenharbor.ai/models"
+	AALeaderboardURL      = "https://artificialanalysis.ai/leaderboards/models"
+	ModelsDevURL          = "https://models.dev/api.json"
 )
 
 // ErrEmptyCrawlResult indicates that a crawl yielded zero valid paid models or plan rows.
