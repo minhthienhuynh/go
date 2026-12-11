@@ -1,3 +1,5 @@
+import { estimateRequests } from './estimate-profile';
+import type { EstimateProfile } from './estimate-profile';
 import { PLAN_COMPARISON_PLANS, resolvePlanMeta } from './plan-colors';
 import type { PlanComparisonPlanMeta } from './plan-colors';
 import { rankModels } from './search';
@@ -63,7 +65,9 @@ export function defaultPlanSelection(plans?: Plan[]): PlanSelection {
 
 const PREFERRED_PRICING_PROVIDERS = ['opencode', 'command-code'] as const;
 
-function buildPricingByModel(pricing: ModelPricing[]): Map<string, ModelPricingPair> {
+function groupPricingByModelAndProvider(
+    pricing: ModelPricing[],
+): Map<string, Map<string, ModelPricingPair>> {
     const byModelAndProvider = new Map<string, Map<string, ModelPricingPair>>();
     for (const entry of pricing) {
         let byProvider = byModelAndProvider.get(entry.model_id);
@@ -82,7 +86,12 @@ function buildPricingByModel(pricing: ModelPricing[]): Map<string, ModelPricingP
             pair.peak = entry;
         }
     }
+    return byModelAndProvider;
+}
 
+function buildPricingByModel(
+    byModelAndProvider: Map<string, Map<string, ModelPricingPair>>,
+): Map<string, ModelPricingPair> {
     const index = new Map<string, ModelPricingPair>();
     for (const [modelId, byProvider] of byModelAndProvider.entries()) {
         let chosen: ModelPricingPair | undefined;
@@ -159,6 +168,7 @@ export function normalizePlanComparisonDatabase(
     db: DatabasePayload,
     filters: PlanComparisonFilters,
     selection?: PlanSelection,
+    estimateProfile: EstimateProfile = 'native',
 ): NormalizedPlanComparisonData {
     const planModelIndex = new Map<string, PlanModelEstimate>();
     for (const row of db.plan_models) {
@@ -171,20 +181,23 @@ export function normalizePlanComparisonDatabase(
 
     const selectedPlans = availablePlans.filter((plan) => resolvedSelection[plan.planId] !== false);
 
-    const getFunding = (planId: string, modelId: string): PlanFunding => {
-        const pm = planModelIndex.get(`${planId}:${modelId}`);
+    const getFunding = (meta: PlanComparisonPlanMeta, modelId: string): PlanFunding => {
+        const pm = planModelIndex.get(`${meta.planId}:${modelId}`);
         if (!pm) return { credit: null, request: null };
+        // Enforce > 0 so d3.scaleLog() never receives <= 0.
+        const nativeReq = positiveFiniteOrNull(pm.est_per_month);
+        const providerStandard =
+            pricingByModelAndProvider.get(modelId)?.get(meta.providerId)?.standard ?? null;
         return {
             credit: pm.monthly_credits_usd,
-            // Enforce > 0 so d3.scaleLog() never receives <= 0.
-            request: positiveFiniteOrNull(pm.est_per_month),
+            request: estimateRequests(estimateProfile, pm.monthly_credits_usd, providerStandard, nativeReq, modelId),
         };
     };
 
     const fundingOf = (modelId: string): Record<string, PlanFunding> => {
         const out: Record<string, PlanFunding> = {};
         for (const plan of availablePlans) {
-            out[plan.planId] = getFunding(plan.planId, modelId);
+            out[plan.planId] = getFunding(plan, modelId);
         }
         return out;
     };
@@ -199,7 +212,8 @@ export function normalizePlanComparisonDatabase(
             return req != null && req > 0;
         });
 
-    const pricingByModel = buildPricingByModel(db.pricing);
+    const pricingByModelAndProvider = groupPricingByModelAndProvider(db.pricing);
+    const pricingByModel = buildPricingByModel(pricingByModelAndProvider);
 
     const visibleModels = db.models.filter((model) => {
         if (filters.hideOldModels && isOld(model, filters.oldBefore)) return false;

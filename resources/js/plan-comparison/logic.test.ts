@@ -381,6 +381,120 @@ describe('normalizePlanComparisonDatabase', () => {
     });
 });
 
+describe('estimate profile recompute', () => {
+    const profileDb: DatabasePayload = {
+        providers: [
+            { id: 'opencode', name: 'OpenCode Go' },
+            { id: 'command-code', name: 'Command Code' },
+            { id: 'openkodo', name: 'OpenKodo' },
+        ],
+        plans: [
+            {
+                id: 'oc-go',
+                provider_id: 'opencode',
+                name: 'OpenCode Go',
+                monthly_price_usd: 10,
+                monthly_credit_usd: 60,
+                has_api_access: true,
+                limit_monthly_usd: 60,
+            },
+            {
+                id: 'cmd-go',
+                provider_id: 'command-code',
+                name: 'Go Plan',
+                monthly_price_usd: 1,
+                monthly_credit_usd: 10,
+                has_api_access: false,
+                limit_monthly_usd: 10,
+            },
+            {
+                id: 'ok-lite',
+                provider_id: 'openkodo',
+                name: 'Lite',
+                monthly_price_usd: 4.99,
+                monthly_credit_usd: 40,
+                has_api_access: true,
+                limit_monthly_usd: 40,
+            },
+        ],
+        models: [
+            {
+                id: 'qwen3.7-plus',
+                name: 'Qwen3.7 Plus',
+                context_window: 1_000_000,
+                supports_text: true,
+                supports_vision: false,
+                supports_reasoning: true,
+                intelligence_index: 30,
+                release_date: '2026-10-01',
+            },
+            {
+                id: 'deepseek-v4.1-flash',
+                name: 'DeepSeek V4.1 Flash 1017',
+                context_window: 1_000_000,
+                supports_text: true,
+                supports_vision: true,
+                supports_reasoning: true,
+                intelligence_index: 32,
+                release_date: '2026-10-01',
+            },
+        ],
+        pricing: [
+            { provider_id: 'opencode', model_id: 'qwen3.7-plus', tier: 'standard', input: 0.1, output: 0.3, cache_read: 0.04 },
+            { provider_id: 'command-code', model_id: 'qwen3.7-plus', tier: 'standard', input: 0.1, output: 0.3, cache_read: 0.08 },
+            { provider_id: 'opencode', model_id: 'deepseek-v4.1-flash', tier: 'standard', input: 0.15, output: 0.6, cache_read: 0.006 },
+            { provider_id: 'openkodo', model_id: 'deepseek-v4.1-flash', tier: 'standard', input: 0.15, output: 0.6, cache_read: 0.003 },
+        ],
+        plan_models: [
+            { plan_id: 'oc-go', model_id: 'qwen3.7-plus', monthly_credits_usd: 10, est_per_month: 1111 },
+            { plan_id: 'cmd-go', model_id: 'qwen3.7-plus', monthly_credits_usd: 10, est_per_month: 2222 },
+            { plan_id: 'ok-lite', model_id: 'qwen3.7-plus', monthly_credits_usd: 10, est_per_month: 9999 },
+            { plan_id: 'oc-go', model_id: 'deepseek-v4.1-flash', monthly_credits_usd: 40, est_per_month: 5555 },
+            { plan_id: 'ok-lite', model_id: 'deepseek-v4.1-flash', monthly_credits_usd: 40, est_per_month: 19000 },
+        ],
+    };
+    const profileFilters = {
+        hideOldModels: true,
+        oldBefore: DEFAULT_OLD_BEFORE,
+        hideLowIntel: false,
+        intelThreshold: DEFAULT_INTEL_THRESHOLD,
+    };
+    const fundingOf = (db: DatabasePayload, profile?: 'native' | 'commandcode' | 'openkodo') => {
+        const normalized = normalizePlanComparisonDatabase(db, profileFilters, undefined, profile);
+        const row = (modelId: string) => normalized.creditRows.find((r) => r.model.id === modelId)!;
+        return { qwen: row('qwen3.7-plus'), deepseek: row('deepseek-v4.1-flash') };
+    };
+
+    it('defaults to native stored estimates without a profile argument', () => {
+        const { qwen, deepseek } = fundingOf(profileDb);
+        expect(qwen.funding['oc-go'].request).toBe(1111);
+        expect(qwen.funding['cmd-go'].request).toBe(2222);
+        expect(deepseek.funding['ok-lite'].request).toBe(19000);
+    });
+
+    it('recomputes per-plan requests under commandcode using each plan provider pricing', () => {
+        const { qwen } = fundingOf(profileDb, 'commandcode');
+        expect(qwen.funding['oc-go'].request).toBe(4670);
+        expect(qwen.funding['cmd-go'].request).toBe(2420);
+        expect(qwen.funding['oc-go'].credit).toBe(10);
+        expect(qwen.funding['cmd-go'].credit).toBe(10);
+    });
+
+    it('recomputes under openkodo with the script micros pipeline per provider pricing', () => {
+        const { deepseek } = fundingOf(profileDb, 'openkodo');
+        expect(deepseek.funding['ok-lite'].request).toBe(19000);
+        expect(deepseek.funding['oc-go'].request).toBe(17000);
+        expect(deepseek.funding['ok-lite'].credit).toBe(40);
+    });
+
+    it('falls back to native est when the plan provider has no pricing for the model', () => {
+        const { qwen } = fundingOf(profileDb, 'commandcode');
+        expect(qwen.funding['ok-lite'].request).toBe(9999);
+        const openkodoProfile = fundingOf(profileDb, 'openkodo');
+        expect(openkodoProfile.qwen.funding['ok-lite'].request).toBe(9999);
+    });
+});
+
 describe('sortRows', () => {
     it('exposes the 8 spec sort options without speed-desc', () => {
         expect(Object.keys(SORT_OPTIONS)).toEqual([
@@ -1044,6 +1158,7 @@ describe('createRequestDotChartDefinition', () => {
 
         expect(resolvePlanMeta(plusPlan)).toEqual({
             planId: 'oc-go-plus',
+            providerId: 'opencode',
             label: 'OpenCode Go Plus',
             color: 'var(--pc-plan-oc-go-plus)',
         });

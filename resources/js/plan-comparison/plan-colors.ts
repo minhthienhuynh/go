@@ -2,11 +2,12 @@ import type { Plan } from './types';
 
 export interface PlanComparisonPlanMeta {
     planId: string;
+    providerId: string;
     label: string;
     color: string;
 }
 
-export const PLAN_COMPARISON_PLANS: PlanComparisonPlanMeta[] = [
+export const PLAN_COMPARISON_PLANS: Omit<PlanComparisonPlanMeta, 'providerId'>[] = [
     {
         planId: 'cmd-go',
         label: 'Command Code Go',
@@ -55,9 +56,10 @@ const PLAN_BY_ID = new Map(PLAN_COMPARISON_PLANS.map((plan) => [plan.planId, pla
 
 export function resolvePlanMeta(plan: Plan, fallbackIndex = 0): PlanComparisonPlanMeta {
     const known = PLAN_BY_ID.get(plan.id);
-    if (known) return known;
+    if (known) return { ...known, providerId: plan.provider_id };
     return {
         planId: plan.id,
+        providerId: plan.provider_id,
         label: plan.name,
         color: FALLBACK_COLORS[fallbackIndex % FALLBACK_COLORS.length]!,
     };
