@@ -12,11 +12,9 @@ import (
 type fakeFetcher struct {
 	bodies map[string][]byte
 	err    error
-	calls  []string
 }
 
 func (f *fakeFetcher) Get(_ context.Context, url string) ([]byte, error) {
-	f.calls = append(f.calls, url)
 	if f.err != nil {
 		return nil, f.err
 	}
