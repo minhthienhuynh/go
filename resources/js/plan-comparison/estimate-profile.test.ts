@@ -144,7 +144,14 @@ describe('tokenharbor profile', () => {
 
     it('falls back to native est when pricing is all zero (Muse)', () => {
         expect(
-            estimateRequests('tokenharbor', 10, { input: 0, output: 0, cache_read: 0, cache_write: null }, 13661, 'muse-ember-1.1', NOW),
+            estimateRequests(
+                'tokenharbor',
+                10,
+                { input: 0, output: 0, cache_read: 0, cache_write: null },
+                13661,
+                'muse-ember-1.1',
+                NOW,
+            ),
         ).toBe(13661);
     });
 });

@@ -728,7 +728,12 @@ describe('chart-shared helpers', () => {
             intelThreshold: DEFAULT_INTEL_THRESHOLD,
         });
         const rows = [...normalized.creditRows];
-        rows[1]!.funding['oc-go'] = { credit: 200, request: Number.POSITIVE_INFINITY, boostMultiple: null, baseRequest: null };
+        rows[1]!.funding['oc-go'] = {
+            credit: 200,
+            request: Number.POSITIVE_INFINITY,
+            boostMultiple: null,
+            baseRequest: null,
+        };
 
         const dots = buildRequestDotData(rows, normalized.selectedPlans);
         expect(dots.map((d) => d.key)).toEqual(['glm-5.2:oc-go']);
@@ -1389,7 +1394,14 @@ describe('tokenharbor funding boost fields', () => {
             },
         ],
         pricing: [
-            { provider_id: 'opencode', model_id: 'glm-5.3-flash', tier: 'standard', input: 0.15, output: 0.5, cache_read: 0.03 },
+            {
+                provider_id: 'opencode',
+                model_id: 'glm-5.3-flash',
+                tier: 'standard',
+                input: 0.15,
+                output: 0.5,
+                cache_read: 0.03,
+            },
             {
                 provider_id: 'tokenharbor',
                 model_id: 'glm-5.3-flash',

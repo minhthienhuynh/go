@@ -197,7 +197,9 @@ export function PlanComparisonCreditBarChart({
     const height = useMemo(() => computeBarChartHeight(rows.length, plans.length), [rows.length, plans.length]);
 
     const footerParts: string[] = [];
-    const hasBoosted = rows.some((row) => plans.some((plan) => isBoostedDatum(row.funding[plan.planId] ?? { boostMultiple: null })));
+    const hasBoosted = rows.some((row) =>
+        plans.some((plan) => isBoostedDatum(row.funding[plan.planId] ?? { boostMultiple: null })),
+    );
     if (hasBoosted) footerParts.push('Stacked segment = active model deal.');
     if (skipped.length > 0) footerParts.push(`No plan funds: ${skipped.join(', ')}.`);
     if (metric === 'requests' && noRequest.length > 0) {

@@ -108,7 +108,9 @@ function fundingValue(funding: PlanFunding | undefined): string {
     if (!funding || funding.credit == null) return FUNDING_DASH;
     const credit = fundingUsd(funding.credit);
     const deal =
-        funding.boostMultiple != null && funding.boostMultiple > 1 ? ` (${displayNumber(funding.boostMultiple)}× deal)` : '';
+        funding.boostMultiple != null && funding.boostMultiple > 1
+            ? ` (${displayNumber(funding.boostMultiple)}× deal)`
+            : '';
     if (funding.request == null) return `${credit} · ${FUNDING_DASH} req/mo${deal}`;
     return `${credit} · ${funding.request.toLocaleString('en-US')} req/mo${deal}`;
 }

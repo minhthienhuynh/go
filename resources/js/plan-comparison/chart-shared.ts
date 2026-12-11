@@ -104,7 +104,12 @@ export function buildCreditBarData(
 ): CreditBarDatum[] {
     return collectPlanData(rows, plans, (base, funding) =>
         isPositiveFinite(funding?.credit)
-            ? { ...base, credit: funding.credit, boostMultiple: funding.boostMultiple ?? null, baseValue: funding.credit }
+            ? {
+                  ...base,
+                  credit: funding.credit,
+                  boostMultiple: funding.boostMultiple ?? null,
+                  baseValue: funding.credit,
+              }
             : null,
     );
 }
