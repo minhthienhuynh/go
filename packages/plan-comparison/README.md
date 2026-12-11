@@ -1,11 +1,11 @@
 # `plancomparison` — Independent Plan Comparison Package
 
-`plancomparison` is a [Laravel for Go](https://go.laravel.com) package (`packages/plan-comparison`) that compares OpenCode Go and Command Code Go subscription plans against model API pricing, token estimates, and intelligence benchmarks via an Inertia v3 + React + TypeScript + TanStack Charts UI (`resources/js/pages/PlanComparison/Index.tsx`).
+`plancomparison` is a [Laravel for Go](https://go.laravel.com) package (`packages/plan-comparison`) that compares OpenCode Go, Command Code Go, and OpenKodo Lite subscription plans against model API pricing, token estimates, and intelligence benchmarks via an Inertia v3 + React + TypeScript + TanStack Charts UI (`resources/js/pages/PlanComparison/Index.tsx`).
 
 ## Features
 
 - **Framework-free core:** `crawl/` and `store/` separate upstream scraping/enrichment and persistence cleanly.
-- **Upstream sync & enrichment:** Syncs each provider independently and sequentially — required model/pricing data from OpenCode Go (`https://opencode.ai/inference/go/v1/models`), OpenCode Console, and Command Code Go (`https://commandcode.ai/docs/plans/go`) — enriching with Artificial Analysis and `models.dev`. A provider whose estimate count collapses versus the database (a degraded upstream parse) is rejected so the stored catalog is preserved.
+- **Upstream sync & enrichment:** Syncs each provider independently and sequentially — required model/pricing data from OpenCode Go (`https://opencode.ai/inference/go/v1/models`), OpenCode Console, Command Code Go (`https://commandcode.ai/docs/plans/go`), and OpenKodo's public JSON APIs (`https://openkodo.ai/api/public/models`, `/api/public/plans`) — enriching with Artificial Analysis and `models.dev`. A provider whose estimate count collapses versus the database (a degraded upstream parse) is rejected so the stored catalog is preserved.
 - **Portable schema & snapshot safety:** Ships 6 SQLite/PostgreSQL-compatible migrations (`providers`, `plans`, `models`, `model_pricing`, `plan_model_estimates`, `plan_snapshots`), idempotent seeders (`plancomparison:plans`), and 3-snapshot retention. The latest snapshot is restored only when a sync fails entirely *and* the database holds no estimates yet; partial failures keep the other provider's data. **The `models` table has no `slug` column** — databases created by earlier iterations (which had a `slug` column and unprefixed table names) must be rebuilt destructively with `migrate:fresh` before serving.
 - **Scheduled & CLI sync:** Registers `plancomparison:sync` and a daily schedule (`Daily()`), plus `GET /plan-comparison` (Inertia `PlanComparison/Index`) and throttled `POST /plan-comparison/refresh`.
 
@@ -37,6 +37,33 @@ func Options() laravel.Options {
 	}
 }
 ```
+
+## API & Structure
+
+**Layout** (dependencies point inward; `package.go` is the composition root):
+
+| Path | Holds |
+| --- | --- |
+| `package.go` | `Package`/`Config`/`New`/`From`/`Register` — wires adapters, routes, throttle, schedule |
+| `handlers.go` / `commands.go` | Thin HTTP (`show`/`refresh`) and CLI (`plancomparison:sync`) over the `pageService` port |
+| `crawl/` | Provider adapters behind a `Fetcher` port (`opencode/`, `commandcode/`, `openkodo/` subpackages) plus enrichment (AA + models.dev) |
+| `service/` | Application core: consumer-defined ports (`ProviderSource`, `PayloadStore`, `SnapshotManager`, `DatabaseLoader`, `Enricher`, `Locker`) and sync/load orchestration |
+| `store/` | Persistence adapter (stateless `Store`): provider-payload resolution/merge, loading, snapshots, seeding; owns its transactions |
+| `models/` | Row types (one file per type, prefixed `TableName()`s), reference-data seeds, identity normalization, sync payload types |
+| `migrations/` / `seeders/` | Shipped migrations (`migrations.All`) and the `plancomparison:plans` seeder |
+
+**Public API:** `New(configure...)`, `From(ctx)`, `Config()`, `Register()`, plus the delegating service accessors below. Jobs and host handlers reach the service through the registered package value, per the Laravel package guide:
+
+```go
+func (SyncJob) Handle(ctx context.Context) error {
+	_, err := plancomparison.From(ctx).Sync(ctx)
+	return err
+}
+```
+
+`Sync(ctx)` runs a full locked provider sync (same path as the refresh endpoint; lock contention returns cached data with a warning). `LoadPageData(ctx, autoSyncOnEmpty)` loads the persisted dataset, syncing once when empty if requested. Note a request-scoped `Sync` call performs the full crawl — prefer a queued job for scheduled work.
+
+**Module path:** this package is a *local* module (`module plancomparison` + host `replace => ./packages/plan-comparison`) because it is a fork-app feature, not a published library. Revisit (public module path, versioning, embedded frontend assets per the package guide) only if upstream publication is actually decided.
 
 ## Configuration
 
