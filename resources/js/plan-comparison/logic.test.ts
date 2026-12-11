@@ -1437,11 +1437,11 @@ describe('tokenharbor funding boost fields', () => {
         expect(row.funding['th-agent']).toMatchObject({ request: 19230, boostMultiple: 2, baseRequest: 9615 });
     });
 
-    it('derives the deal for other providers from the registry (native profile)', () => {
+    it('does not overlay TH deals on other providers (native profile)', () => {
         const normalized = normalizePlanComparisonDatabase(boostDb, boostFilters);
         const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.3-flash')!;
-        expect(row.funding['oc-go'].boostMultiple).toBe(2);
-        expect(row.funding['oc-go'].baseRequest).toBe(57690);
+        expect(row.funding['oc-go'].boostMultiple).toBeNull();
+        expect(row.funding['oc-go'].baseRequest).toBe(115380);
         expect(row.funding['oc-go'].request).toBe(115380);
     });
 
@@ -1449,9 +1449,11 @@ describe('tokenharbor funding boost fields', () => {
         const normalized = normalizePlanComparisonDatabase(boostDb, boostFilters, undefined, 'tokenharbor');
         const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.3-flash')!;
         expect(row.funding['th-agent']).toMatchObject({ request: 19230, baseRequest: 9615 });
-        // oc-go budget $60 with opencode GLM pricing: base floor(60/.00104)=57692, boosted 115384
+        // oc-go budget $60 with opencode GLM pricing: TH-profile math boosts the total to 115384,
+        // but the segment is not shown because oc-go has no stored deal.
         expect(row.funding['oc-go'].request).toBe(115384);
-        expect(row.funding['oc-go'].baseRequest).toBe(57692);
+        expect(row.funding['oc-go'].boostMultiple).toBeNull();
+        expect(row.funding['oc-go'].baseRequest).toBe(115384);
     });
 
     it('filter bar offers the Token Harbor estimate profile', () => {
@@ -1519,7 +1521,14 @@ describe('boost stacked segments & model-group background (Chart 1)', () => {
         ],
         pricing: [],
         plan_models: [
-            { plan_id: 'oc-go', model_id: 'glm-5.3-flash', monthly_credits_usd: 10, est_per_month: 19230 },
+            {
+                plan_id: 'oc-go',
+                model_id: 'glm-5.3-flash',
+                monthly_credits_usd: 10,
+                est_per_month: 19230,
+                boost_multiple: 2,
+                base_est_per_month: 9615,
+            },
             { plan_id: 'oc-go', model_id: 'plain-model', monthly_credits_usd: 5, est_per_month: 5000 },
         ],
     });

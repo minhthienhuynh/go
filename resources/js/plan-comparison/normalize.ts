@@ -1,4 +1,4 @@
-import { activeDealMultiple, estimateProfileValues } from './estimate-profile';
+import { estimateProfileValues } from './estimate-profile';
 import type { EstimateProfile } from './estimate-profile';
 import { PLAN_COMPARISON_PLANS, resolvePlanMeta } from './plan-colors';
 import type { PlanComparisonPlanMeta } from './plan-colors';
@@ -194,16 +194,20 @@ export function normalizePlanComparisonDatabase(
             nativeReq,
             modelId,
         );
-        // Boost applies per model regardless of provider/plan: backend boost
-        // metadata first, then the active-deal registry.
+        // Only a real stored deal for this plan shows a boost segment: the
+        // backend boost metadata written by that provider's own sync. The
+        // active-deal registry still drives tokenharbor-profile recomputation
+        // inside estimateProfileValues, but it never overlays a segment on
+        // plans that have no deal of their own.
         const backendMultiple = positiveFiniteOrNull(pm.boost_multiple);
-        const dealMultiple = backendMultiple ?? activeDealMultiple(modelId);
-        const boostMultiple = dealMultiple != null && dealMultiple > 1 ? dealMultiple : null;
+        const boostMultiple = backendMultiple != null && backendMultiple > 1 ? backendMultiple : null;
 
         let baseRequest: number | null;
         const backendBase = positiveFiniteOrNull(pm.base_est_per_month);
-        if (estimateProfile === 'tokenharbor') {
-            baseRequest = values.baseRequest;
+        if (boostMultiple == null) {
+            baseRequest = values.request;
+        } else if (estimateProfile === 'tokenharbor') {
+            baseRequest = values.baseRequest ?? backendBase;
         } else if (estimateProfile === 'native' && backendBase != null) {
             baseRequest = backendBase;
         } else if (boostMultiple != null && values.request != null) {
