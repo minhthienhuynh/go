@@ -195,6 +195,7 @@ export function normalizePlanComparisonDatabase(
             modelId,
             undefined,
             meta.providerId,
+            positiveFiniteOrNull(pm.base_est_per_month),
         );
         // Only a real stored deal for this plan shows a boost segment: the
         // backend boost metadata written by that provider's own sync. The

@@ -165,4 +165,44 @@ describe('tokenharbor profile', () => {
             ),
         ).toBe(13661);
     });
+
+    it('anchors Token Harbor own plans on the backend native estimate (server costs)', () => {
+        // deepseek-v4.1-flash: catalog-derived cost (2000*.3+8000*.0015+1000*1.2)/1e6=.001812
+        // would give 5518, but the script's server cost is .001856 -> 5387, which is
+        // what the backend stored. The TH profile must not recompute it from prices.
+        expect(
+            estimateProfileValues(
+                'tokenharbor',
+                10,
+                { input: 0.3, output: 1.2, cache_read: 0.0015, cache_write: null },
+                5387,
+                'deepseek-v4.1-flash',
+                NOW,
+                'tokenharbor',
+            ),
+        ).toEqual({ request: 5387, baseRequest: 5387 });
+        // GLM: stored backend base splits the boosted native total even when
+        // stored pricing is unusable.
+        expect(
+            estimateProfileValues(
+                'tokenharbor',
+                10,
+                { input: 0, output: 0, cache_read: 0, cache_write: null },
+                19230,
+                'glm-5.3-flash',
+                NOW,
+                'tokenharbor',
+                9615,
+            ),
+        ).toEqual({ request: 19230, baseRequest: 9615 });
+    });
+
+    it('evaluates windowed deals at the script instants [from, until)', () => {
+        expect(activeDealMultiple('qwen3.8-flash', new Date('2026-09-20T12:59:59Z'))).toBeNull();
+        expect(activeDealMultiple('qwen3.8-flash', new Date('2026-09-20T13:00:00Z'))).toBe(2);
+        expect(activeDealMultiple('qwen3.8-flash', new Date('2026-10-04T13:00:00Z'))).toBeNull();
+        expect(activeDealMultiple('deepseek-v4.1-flash', new Date('2026-09-23T23:59:59Z'))).toBe(2);
+        expect(activeDealMultiple('deepseek-v4.1-flash', new Date('2026-09-24T00:00:00Z'))).toBeNull();
+        expect(activeDealMultiple('claude-haiku-5.5', new Date('2026-10-15T13:00:00Z'))).toBeNull();
+    });
 });

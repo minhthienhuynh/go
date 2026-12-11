@@ -185,6 +185,43 @@ func TestTokenHarborBuildAgentPass(t *testing.T) {
 	}
 }
 
+func TestTokenHarborBoostWindowsAreInstantExact(t *testing.T) {
+	buildAt := func(at time.Time) map[string]models.PlanModelEstimate {
+		src := tokenharbor.New(testutil.FakeFetcher{Bodies: map[string][]byte{
+			crawl.TokenHarborPricingURL: pricingFixture(t),
+			crawl.TokenHarborModelsURL:  catalogFixture(t),
+		}})
+		data, err := src.Build(context.Background(), at)
+		if err != nil {
+			t.Fatalf("Build at %s: %v", at.Format(time.RFC3339), err)
+		}
+		est := make(map[string]models.PlanModelEstimate, len(data.PlanModels))
+		for _, e := range data.PlanModels {
+			est[e.ModelID] = e
+		}
+		return est
+	}
+
+	// qwen3.8-flash window is [2026-09-20T13:00Z, 2026-10-04T13:00Z) in script module 512376.
+	if e := buildAt(time.Date(2026, 9, 20, 12, 59, 0, 0, time.UTC))["qwen3.8-flash"]; ptrVal(e.EstPerMonth) != 10020 || e.BoostMultiple != nil {
+		t.Fatalf("qwen3.8 before window = %+v, want 10020 unboosted", e)
+	}
+	if e := buildAt(time.Date(2026, 9, 20, 13, 0, 0, 0, time.UTC))["qwen3.8-flash"]; ptrVal(e.EstPerMonth) != 20040 || ptrVal(e.BoostMultiple) != 2 || ptrVal(e.BaseEstPerMonth) != 10020 {
+		t.Fatalf("qwen3.8 at window start = %+v, want 20040 boosted (base 10020)", e)
+	}
+	if e := buildAt(time.Date(2026, 10, 4, 13, 0, 0, 0, time.UTC))["qwen3.8-flash"]; ptrVal(e.EstPerMonth) != 10020 || e.BoostMultiple != nil {
+		t.Fatalf("qwen3.8 at window end = %+v, want 10020 unboosted", e)
+	}
+
+	// deepseek-v4.1-flash window ends 2026-09-24T00:00Z exclusive in the script.
+	if e := buildAt(time.Date(2026, 9, 23, 23, 59, 0, 0, time.UTC))["deepseek-v4.1-flash"]; ptrVal(e.EstPerMonth) != 10774 || ptrVal(e.BoostMultiple) != 2 || ptrVal(e.BaseEstPerMonth) != 5387 {
+		t.Fatalf("deepseek-v4.1-flash before window end = %+v, want 10774 boosted (base 5387)", e)
+	}
+	if e := buildAt(time.Date(2026, 9, 24, 0, 0, 0, 0, time.UTC))["deepseek-v4.1-flash"]; ptrVal(e.EstPerMonth) != 5387 || e.BoostMultiple != nil {
+		t.Fatalf("deepseek-v4.1-flash at window end = %+v, want 5387 unboosted", e)
+	}
+}
+
 func TestTokenHarborBuildEmptyAndErrors(t *testing.T) {
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 

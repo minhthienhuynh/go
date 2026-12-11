@@ -99,13 +99,14 @@ type boostWindow struct {
 
 // boostRates mirrors the client script's agent boost-rate constants
 // (module 512376) evaluated at crawl time: GLM is always active, the rest are
-// windowed. Promo-priced models are handled via the promos map instead and
-// never take a rate on top.
+// windowed with the script's exact instants ([from, until) semantics).
+// Promo-priced models are handled via the promos map instead and never take
+// a rate on top (no promo model appears in this map).
 var boostRates = map[string]boostWindow{
 	"glm-5.3-flash":       {rate: 0.5},
-	"deepseek-v4.1-flash": {rate: 0.5, from: time.Date(2026, 9, 10, 0, 0, 0, 0, time.UTC), untilExclusive: time.Date(2026, 9, 25, 0, 0, 0, 0, time.UTC)},
-	"qwen3.8-flash":       {rate: 0.5, from: time.Date(2026, 9, 20, 0, 0, 0, 0, time.UTC), untilExclusive: time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC)},
-	"claude-haiku-5.5":    {rate: 0.5, from: time.Date(2026, 10, 8, 0, 0, 0, 0, time.UTC), untilExclusive: time.Date(2026, 10, 16, 0, 0, 0, 0, time.UTC)},
+	"deepseek-v4.1-flash": {rate: 0.5, from: time.Date(2026, 9, 10, 0, 0, 0, 0, time.UTC), untilExclusive: time.Date(2026, 9, 24, 0, 0, 0, 0, time.UTC)},
+	"qwen3.8-flash":       {rate: 0.5, from: time.Date(2026, 9, 20, 13, 0, 0, 0, time.UTC), untilExclusive: time.Date(2026, 10, 4, 13, 0, 0, 0, time.UTC)},
+	"claude-haiku-5.5":    {rate: 0.5, from: time.Date(2026, 10, 8, 0, 0, 0, 0, time.UTC), untilExclusive: time.Date(2026, 10, 15, 13, 0, 0, 0, time.UTC)},
 }
 
 func activeBoostRate(alias string, now time.Time) float64 {
