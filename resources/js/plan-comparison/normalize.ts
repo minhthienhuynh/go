@@ -26,6 +26,7 @@ export interface EnrichedModelRow extends SortableModelRow {
     label: string;
     pricing: ModelPricing | null;
     peakPricing: ModelPricing | null;
+    pricingByProvider: Record<string, ModelPricingPair>;
     funding: Record<string, PlanFunding>;
 }
 
@@ -283,6 +284,7 @@ export function normalizePlanComparisonDatabase(
             inputPrice: standard ? standard.input : null,
             pricing: standard,
             peakPricing: peak,
+            pricingByProvider: Object.fromEntries(pricingByModelAndProvider.get(model.id) ?? []),
             funding: fundingOf(model.id),
         };
     });

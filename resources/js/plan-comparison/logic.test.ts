@@ -403,6 +403,19 @@ describe('normalizePlanComparisonDatabase', () => {
         expect(glm510.pricing?.input).toBe(0.2);
         expect(glm510.peakPricing).toBeNull();
     });
+
+    it('exposes per-provider pricing pairs on each row', () => {
+        const normalized = normalizePlanComparisonDatabase(sampleDatabase(), {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.2')!;
+        expect(row.pricingByProvider['opencode']?.standard?.input).toBe(1);
+        expect(row.pricingByProvider['opencode']?.peak?.input).toBe(2);
+        expect(row.pricingByProvider['command-code']).toBeUndefined();
+    });
 });
 
 describe('estimate profile recompute', () => {
@@ -858,16 +871,14 @@ describe('chart-shared helpers', () => {
         expect(labels).toContain('Output');
         expect(labels).toContain('Caps');
         expect(labels).toContain('Released');
-        for (const hiddenPriceLabel of [
-            'Input price',
-            'Output price',
-            'Cache read',
-            'Cache write',
-            'Peak rate',
-            'Peak hours (UTC)',
-        ]) {
-            expect(labels).not.toContain(hiddenPriceLabel);
-        }
+        // Prices come from the active plan's provider (opencode fixture rows).
+        const byLabel = new Map(content.rows.map((r) => [r.label, r.value]));
+        expect(byLabel.get('Input price')).toBe('$1/1M tokens');
+        expect(byLabel.get('Output price')).toBe('$3/1M tokens');
+        expect(byLabel.get('Cache read')).toBe('$0.003/1M tokens');
+        expect(byLabel.get('Cache write')).toBe('$0.5/1M tokens');
+        expect(byLabel.get('Peak rate')).toBe('$2 / $6 per 1M tokens');
+        expect(byLabel.get('Peak hours (UTC)')).toBe('Mon-Fri 01:00-04:00 UTC');
 
         const markup = renderToStaticMarkup(
             renderModelTooltipBody({
@@ -886,6 +897,176 @@ describe('chart-shared helpers', () => {
         expect(markup).toContain('data-cap="reasoning"');
         expect(markup).toContain('<svg');
         expect(markup).not.toContain('Text, Vision, Reasoning');
+    });
+
+    it('shows no price fields when the active provider has no pricing row', () => {
+        const db = sampleDatabase();
+        db.plans.push({
+            id: 'cmd-go',
+            provider_id: 'command-code',
+            name: 'Command Code Go',
+            monthly_price_usd: 20,
+            monthly_credit_usd: 50,
+            has_api_access: false,
+            limit_monthly_usd: 50,
+        });
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.2')!;
+        const datum = {
+            key: 'glm-5.2:cmd-go',
+            modelId: row.model.id,
+            modelName: row.label,
+            planId: 'cmd-go',
+            planLabel: 'Command Code Go',
+            credit: 10,
+            row,
+        };
+        const primaryPoint = {
+            datum,
+            x: 0,
+            y: 0,
+            xValue: 10,
+            yValue: 'glm-5.2',
+            key: datum.key,
+            group: 'Command Code Go',
+            groupLabel: 'Command Code Go',
+            color: '',
+            markId: 'credit-bars',
+            datumIndex: 0,
+        } as unknown as ChartPoint<typeof datum>;
+        const content = buildModelTooltipContent(
+            [primaryPoint],
+            {
+                primaryPoint,
+                pinned: false,
+                xLabel: '',
+                yLabel: '',
+                formatX: String,
+                formatY: String,
+            },
+            normalized.selectedPlans,
+        );
+        const labels = content.rows.map((r) => r.label);
+        // command-code has no pricing rows in the fixture: show no prices at all
+        // instead of silently substituting opencode's.
+        for (const priceLabel of ['Input price', 'Output price', 'Cache read', 'Cache write', 'Peak rate']) {
+            expect(labels).not.toContain(priceLabel);
+        }
+        expect(labels).toContain('Intelligence');
+    });
+
+    it('shows the active provider prices when providers price the same model differently', () => {
+        const db: DatabasePayload = {
+            providers: [
+                { id: 'opencode', name: 'OpenCode Go' },
+                { id: 'tokenharbor', name: 'Token Harbor' },
+            ],
+            plans: [
+                {
+                    id: 'oc-go',
+                    provider_id: 'opencode',
+                    name: 'OpenCode Go',
+                    monthly_price_usd: 10,
+                    monthly_credit_usd: 60,
+                    has_api_access: true,
+                    limit_monthly_usd: 60,
+                },
+                {
+                    id: 'th-agent',
+                    provider_id: 'tokenharbor',
+                    name: 'Agent Pass',
+                    monthly_price_usd: 1.99,
+                    monthly_credit_usd: 10,
+                    has_api_access: true,
+                    limit_monthly_usd: 10,
+                },
+            ],
+            models: [
+                {
+                    id: 'glm-5.3-flash',
+                    name: 'GLM 5.3 Flash',
+                    supports_text: true,
+                    supports_vision: false,
+                    supports_reasoning: false,
+                    intelligence_index: 28,
+                    release_date: '2026-10-01',
+                },
+            ],
+            pricing: [
+                {
+                    provider_id: 'opencode',
+                    model_id: 'glm-5.3-flash',
+                    tier: 'standard',
+                    input: 0.15,
+                    output: 0.5,
+                    cache_read: 0.03,
+                },
+                {
+                    provider_id: 'tokenharbor',
+                    model_id: 'glm-5.3-flash',
+                    tier: 'standard',
+                    input: 0.2,
+                    output: 0.7,
+                    cache_read: 0.04,
+                },
+            ],
+            plan_models: [
+                { plan_id: 'oc-go', model_id: 'glm-5.3-flash', monthly_credits_usd: 60, est_per_month: 1000 },
+                { plan_id: 'th-agent', model_id: 'glm-5.3-flash', monthly_credits_usd: 10, est_per_month: 2000 },
+            ],
+        };
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const row = normalized.creditRows.find((r) => r.model.id === 'glm-5.3-flash')!;
+        const contentFor = (planId: string, planLabel: string) => {
+            const datum = {
+                key: `glm-5.3-flash:${planId}`,
+                modelId: row.model.id,
+                modelName: row.label,
+                planId,
+                planLabel,
+                credit: 10,
+                row,
+            };
+            const point = {
+                datum,
+                x: 0,
+                y: 0,
+                xValue: 10,
+                yValue: 'glm-5.3-flash',
+                key: datum.key,
+                group: planLabel,
+                groupLabel: planLabel,
+                color: '',
+                markId: 'credit-bars',
+                datumIndex: 0,
+            } as unknown as ChartPoint<typeof datum>;
+            return buildModelTooltipContent(
+                [point],
+                {
+                    primaryPoint: point,
+                    pinned: false,
+                    xLabel: '',
+                    yLabel: '',
+                    formatX: String,
+                    formatY: String,
+                },
+                normalized.selectedPlans,
+            );
+        };
+        const inputPriceOf = (planId: string, planLabel: string) =>
+            contentFor(planId, planLabel).rows.find((r) => r.label === 'Input price')?.value;
+        expect(inputPriceOf('th-agent', 'Token Harbor Agent')).toBe('$0.2/1M tokens');
+        expect(inputPriceOf('oc-go', 'OpenCode Go')).toBe('$0.15/1M tokens');
     });
 
     it('builds label maps and monotonic chart heights with a 220px floor', () => {

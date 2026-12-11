@@ -399,7 +399,15 @@ export function buildModelTooltipContent<TDatum extends { planId: string; row: E
         active: activePlanId === field.plan.planId,
     }));
 
-    const specRows: ChartTooltipRow[] = modelInfoFields(row.model, null, null).map((field) => ({
+    // Prices belong to the active plan's provider; without an active plan fall
+    // back to the row's preferred pricing. A provider with no pricing row for
+    // this model shows no prices rather than another provider's.
+    const activePlan = activePlanId ? plans.find((plan) => plan.planId === activePlanId) : undefined;
+    const activePair = activePlan ? row.pricingByProvider[activePlan.providerId] : undefined;
+    const pricing = activePlan ? (activePair?.standard ?? null) : row.pricing;
+    const peakPricing = activePlan ? (activePair?.peak ?? null) : row.peakPricing;
+
+    const specRows: ChartTooltipRow[] = modelInfoFields(row.model, pricing, peakPricing).map((field) => ({
         label: field.label,
         value: field.value,
         active: false,
