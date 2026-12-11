@@ -138,6 +138,8 @@ func fixtureV1() map[string]stubResponse {
 		crawl.OpenCodeAPIURL:     {status: http.StatusOK, body: apiBody},
 		crawl.OpenCodeConsoleURL: {status: http.StatusOK, body: consoleHTML},
 		crawl.CommandCodeGoURL:   {status: http.StatusOK, body: stubCommandCodeHTML(false)},
+		crawl.OpenKodoModelsURL:  {status: http.StatusOK, body: stubOpenKodoModelsBody()},
+		crawl.OpenKodoPlansURL:   {status: http.StatusOK, body: stubOpenKodoPlansBody()},
 		crawl.AALeaderboardURL:   {status: http.StatusOK, body: `{}`},
 		crawl.ModelsDevURL:       {status: http.StatusOK, body: `{}`},
 	}
@@ -207,9 +209,19 @@ func fixtureV2() map[string]stubResponse {
 		crawl.OpenCodeAPIURL:     {status: http.StatusOK, body: apiBody},
 		crawl.OpenCodeConsoleURL: {status: http.StatusOK, body: consoleHTML},
 		crawl.CommandCodeGoURL:   {status: http.StatusOK, body: stubCommandCodeHTML(true)},
+		crawl.OpenKodoModelsURL:  {status: http.StatusOK, body: stubOpenKodoModelsBody()},
+		crawl.OpenKodoPlansURL:   {status: http.StatusOK, body: stubOpenKodoPlansBody()},
 		crawl.AALeaderboardURL:   {status: http.StatusOK, body: `{}`},
 		crawl.ModelsDevURL:       {status: http.StatusOK, body: `{}`},
 	}
+}
+
+func stubOpenKodoModelsBody() string {
+	return `{"models":[{"code":"glm-5","name":"GLM-5","kind":"chat","is_active":true,"provider":"glm","context_window":204800,"max_output":131072,"capabilities":["text","reasoning"],"input_price_micros_per_mtok":1000000,"output_price_micros_per_mtok":3200000,"cached_input_price_micros_per_mtok":200000}]}`
+}
+
+func stubOpenKodoPlansBody() string {
+	return `{"plans":[{"code":"lite","price_cents":499,"included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000}],"model_allowances":{"lite":{"glm-5":25000000}}}`
 }
 
 func failingFixture() map[string]stubResponse {
@@ -217,6 +229,8 @@ func failingFixture() map[string]stubResponse {
 		crawl.OpenCodeAPIURL:     {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.OpenCodeConsoleURL: {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.CommandCodeGoURL:   {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenKodoModelsURL:  {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenKodoPlansURL:   {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.AALeaderboardURL:   {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.ModelsDevURL:       {status: http.StatusBadGateway, body: "bad gateway"},
 	}
@@ -298,10 +312,10 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	if len(props.Database.Models) != 1 || props.Database.Models[0].ID != "glm-5" {
 		t.Fatalf("unexpected models in props: %+v", props.Database.Models)
 	}
-	if len(props.Database.Pricing) != 2 {
+	if len(props.Database.Pricing) != 3 {
 		t.Fatalf("unexpected pricing in props: %+v", props.Database.Pricing)
 	}
-	if len(props.Database.PlanModels) != 3 || props.Database.PlanModels[0].ModelID != "glm-5" {
+	if len(props.Database.PlanModels) != 4 || props.Database.PlanModels[0].ModelID != "glm-5" {
 		t.Fatalf("unexpected plan_models in props: %+v", props.Database.PlanModels)
 	}
 	cmdPM := props.Database.PlanModels[0]

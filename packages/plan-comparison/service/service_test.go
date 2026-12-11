@@ -142,10 +142,14 @@ func validMockHandlers() map[string]mockResponse {
 			</tr>
 		</tbody>
 	</table>`
+	openKodoModelsBody := `{"models":[{"code":"glm-5","name":"GLM-5","kind":"chat","is_active":true,"provider":"glm","context_window":204800,"max_output":131072,"capabilities":["text","reasoning"],"input_price_micros_per_mtok":1000000,"output_price_micros_per_mtok":3200000,"cached_input_price_micros_per_mtok":200000}]}`
+	openKodoPlansBody := `{"plans":[{"code":"lite","price_cents":499,"included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000}],"model_allowances":{"lite":{"glm-5":25000000}}}`
 	return map[string]mockResponse{
 		crawl.OpenCodeAPIURL:     {status: http.StatusOK, body: apiBody},
 		crawl.OpenCodeConsoleURL: {status: http.StatusOK, body: consoleHTML},
 		crawl.CommandCodeGoURL:   {status: http.StatusOK, body: validCommandCodeHTML("zhipuai/glm-5", "GLM-5")},
+		crawl.OpenKodoModelsURL:  {status: http.StatusOK, body: openKodoModelsBody},
+		crawl.OpenKodoPlansURL:   {status: http.StatusOK, body: openKodoPlansBody},
 		crawl.AALeaderboardURL:   {status: http.StatusOK, body: `{}`},
 		crawl.ModelsDevURL:       {status: http.StatusOK, body: `{}`},
 	}
@@ -167,6 +171,8 @@ func failingAPIHandlers() map[string]mockResponse {
 		crawl.OpenCodeAPIURL:     {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.OpenCodeConsoleURL: {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.CommandCodeGoURL:   {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenKodoModelsURL:  {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenKodoPlansURL:   {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.AALeaderboardURL:   {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.ModelsDevURL:       {status: http.StatusBadGateway, body: "bad gateway"},
 	}
@@ -187,8 +193,8 @@ func TestLoadPageDataAutoSyncsWhenEmptyAndSkipsWhenPopulated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first LoadPageData: %v", err)
 	}
-	if fetcher.TotalCalls() != 5 {
-		t.Fatalf("expected 5 HTTP calls on initial sync, got %d", fetcher.TotalCalls())
+	if fetcher.TotalCalls() != 7 {
+		t.Fatalf("expected 7 HTTP calls on initial sync, got %d", fetcher.TotalCalls())
 	}
 	if len(first.Database.Models) != 1 || first.Database.Models[0].ID != "glm-5" {
 		t.Fatalf("unexpected models after sync: %+v", first.Database.Models)
@@ -196,10 +202,10 @@ func TestLoadPageDataAutoSyncsWhenEmptyAndSkipsWhenPopulated(t *testing.T) {
 	if !first.Database.Models[0].SupportsReasoning {
 		t.Fatalf("unexpected model metadata/capabilities: %+v", first.Database.Models[0])
 	}
-	if len(first.Database.Pricing) != 2 {
+	if len(first.Database.Pricing) != 3 {
 		t.Fatalf("unexpected pricing after sync: %+v", first.Database.Pricing)
 	}
-	if len(first.Database.PlanModels) != 3 {
+	if len(first.Database.PlanModels) != 4 {
 		t.Fatalf("unexpected plan_models after sync: %+v", first.Database.PlanModels)
 	}
 	cmdPM := first.Database.PlanModels[0]
@@ -319,7 +325,7 @@ func TestSyncPreservesExistingDataOnCrawlFailure(t *testing.T) {
 	if fetcher.TotalCalls() != callsAfterFail {
 		t.Fatalf("expected LoadPageData not to trigger HTTP when DB still populated")
 	}
-	if len(loaded.Database.Models) != 1 || len(loaded.Database.PlanModels) != 3 {
+	if len(loaded.Database.Models) != 1 || len(loaded.Database.PlanModels) != 4 {
 		t.Fatalf("expected intact DB rows via LoadPageData, got %+v", loaded.Database)
 	}
 }
@@ -370,7 +376,7 @@ func TestSyncRollsBackToLatestSnapshotWhenEmptyAndCrawlFails(t *testing.T) {
 	if len(res.Database.Models) != 1 || res.Database.Models[0].ID != "glm-5" {
 		t.Fatalf("expected restored model glm-5, got %+v", res.Database.Models)
 	}
-	if len(res.Database.PlanModels) != 3 || res.Database.PlanModels[1].ModelID != "glm-5" {
+	if len(res.Database.PlanModels) != 4 || res.Database.PlanModels[1].ModelID != "glm-5" {
 		t.Fatalf("expected restored plan_model_estimates, got %+v", res.Database.PlanModels)
 	}
 
@@ -378,8 +384,8 @@ func TestSyncRollsBackToLatestSnapshotWhenEmptyAndCrawlFails(t *testing.T) {
 	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_plan_model_estimates").Scan(&estCount); err != nil {
 		t.Fatalf("count estimates: %v", err)
 	}
-	if estCount != 3 {
-		t.Fatalf("expected 3 estimates restored in database, got %d", estCount)
+	if estCount != 4 {
+		t.Fatalf("expected 4 estimates restored in database, got %d", estCount)
 	}
 }
 
@@ -433,6 +439,7 @@ func TestSyncHandlesBuildFailureWhenEmptyAndSnapshotExists(t *testing.T) {
 	handlers := validMockHandlers()
 	handlers[crawl.OpenCodeAPIURL] = mockResponse{status: http.StatusOK, body: `{"object":"list","data":[]}`}
 	handlers[crawl.CommandCodeGoURL] = mockResponse{status: http.StatusOK, body: `<html><body>empty</body></html>`}
+	handlers[crawl.OpenKodoPlansURL] = mockResponse{status: http.StatusOK, body: `{"plans":[],"model_allowances":{"lite":{}}}`}
 	fetcher.SetHandlers(handlers)
 
 	res, err := svc.Sync(ctx)
@@ -442,7 +449,7 @@ func TestSyncHandlesBuildFailureWhenEmptyAndSnapshotExists(t *testing.T) {
 	if !res.RolledBack {
 		t.Fatalf("expected RolledBack = true")
 	}
-	if len(res.Database.Models) != 1 || len(res.Database.PlanModels) != 3 {
+	if len(res.Database.Models) != 1 || len(res.Database.PlanModels) != 4 {
 		t.Fatalf("expected restored models and estimates, got %+v", res.Database)
 	}
 }
@@ -492,7 +499,7 @@ func TestLoadPageDataConcurrentColdStartSingleSync(t *testing.T) {
 		if len(results[i].Database.Models) != 1 || results[i].Database.Models[0].ID != "glm-5" {
 			t.Fatalf("worker %d unexpected models: %+v", i, results[i].Database.Models)
 		}
-		if len(results[i].Database.PlanModels) != 3 ||
+		if len(results[i].Database.PlanModels) != 4 ||
 			results[i].Database.PlanModels[1].EstPerMonth == nil ||
 			*results[i].Database.PlanModels[1].EstPerMonth != 9000 ||
 			results[i].Database.PlanModels[2].EstPerMonth == nil ||
@@ -504,8 +511,8 @@ func TestLoadPageDataConcurrentColdStartSingleSync(t *testing.T) {
 	if len(locker.calls) != workers {
 		t.Fatalf("expected all %d workers to enter WithLock after outer check, got %d calls", workers, len(locker.calls))
 	}
-	if fetcher.TotalCalls() != 5 {
-		t.Fatalf("expected exactly 1 upstream fetch batch (5 HTTP calls), got %d", fetcher.TotalCalls())
+	if fetcher.TotalCalls() != 7 {
+		t.Fatalf("expected exactly 1 upstream fetch batch (7 HTTP calls), got %d", fetcher.TotalCalls())
 	}
 
 	var snapCount int
@@ -576,6 +583,73 @@ func TestSyncRunsProvidersSequentiallyAndHandlesPartialFailure(t *testing.T) {
 	}
 }
 
+func TestSyncOpenKodoStepResolvesExistingModelAndPartialFailure(t *testing.T) {
+	_, ctx, fetcher := openServiceTestDB(t)
+	locker := &mockLocker{}
+	fetcher.SetHandlers(validMockHandlers())
+	t1 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	current := t1
+
+	svc := service.New(service.Dependencies{
+		Locker: locker,
+		Clock:  func(context.Context) time.Time { return current },
+	})
+
+	res, err := svc.Sync(ctx)
+	if err != nil {
+		t.Fatalf("initial Sync: %v", err)
+	}
+	if res.SyncError != nil {
+		t.Fatalf("expected SyncError nil on full success, got %q", *res.SyncError)
+	}
+	if len(res.Database.Models) != 1 {
+		t.Fatalf("expected ok-lite to resolve into the existing glm-5 model only, got %+v", res.Database.Models)
+	}
+	var okPM *models.PlanModelEstimate
+	for i := range res.Database.PlanModels {
+		if res.Database.PlanModels[i].PlanID == "ok-lite" {
+			okPM = &res.Database.PlanModels[i]
+		}
+	}
+	if okPM == nil || okPM.ModelID != "glm-5" {
+		t.Fatalf("expected ok-lite estimate for glm-5, got %+v", res.Database.PlanModels)
+	}
+	if okPM.EstPerMonth == nil || *okPM.EstPerMonth != 840 {
+		t.Fatalf("ok-lite EstPerMonth = %v, want 840", okPM.EstPerMonth)
+	}
+	if okPM.EstPer5h == nil || *okPM.EstPer5h != 330 {
+		t.Fatalf("ok-lite EstPer5h = %v, want 330", okPM.EstPer5h)
+	}
+	if okPM.MonthlyCreditsUSD != 25 {
+		t.Fatalf("ok-lite MonthlyCreditsUSD = %v, want 25", okPM.MonthlyCreditsUSD)
+	}
+
+	partialHandlers := validMockHandlers()
+	partialHandlers[crawl.OpenKodoPlansURL] = mockResponse{status: http.StatusInternalServerError, body: "upstream down"}
+	fetcher.SetHandlers(partialHandlers)
+	current = t1.Add(time.Hour)
+
+	res, err = svc.Sync(ctx)
+	if err != nil {
+		t.Fatalf("expected err == nil on openkodo partial failure, got %v", err)
+	}
+	if res.SyncError == nil || !strings.Contains(*res.SyncError, "openkodo") {
+		t.Fatalf("expected SyncError mentioning openkodo, got %v", res.SyncError)
+	}
+	if *res.SyncError == "" || res.RolledBack {
+		t.Fatalf("expected non-rolled-back partial success, got %+v", res)
+	}
+	found := false
+	for _, pm := range res.Database.PlanModels {
+		if pm.PlanID == "ok-lite" && pm.EstPerMonth != nil && *pm.EstPerMonth == 840 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected existing ok-lite estimate preserved, got %+v", res.Database.PlanModels)
+	}
+}
+
 func TestLoadPageDataAutoSyncUsesHasAnyDefaultPlanEstimates(t *testing.T) {
 	conn, ctx, fetcher := openServiceTestDB(t)
 	locker := &mockLocker{}
@@ -602,8 +676,8 @@ func TestLoadPageDataAutoSyncUsesHasAnyDefaultPlanEstimates(t *testing.T) {
 	if fetcher.TotalCalls() != callsBefore {
 		t.Fatalf("expected 0 HTTP calls when oc-go/oc-go-plus estimates still exist, got %d new calls", fetcher.TotalCalls()-callsBefore)
 	}
-	if len(res.Database.PlanModels) != 2 {
-		t.Fatalf("expected 2 remaining estimates, got %d", len(res.Database.PlanModels))
+	if len(res.Database.PlanModels) != 3 {
+		t.Fatalf("expected 3 remaining estimates, got %d", len(res.Database.PlanModels))
 	}
 }
 

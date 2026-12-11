@@ -142,6 +142,11 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 				authoritative: false,
 				build:         s.fetchAndBuildCommandCode,
 			},
+			{
+				id:            models.DefaultOpenKodoProvider().ID,
+				authoritative: false,
+				build:         s.fetchAndBuildOpenKodo,
+			},
 		}
 
 		var (
@@ -271,6 +276,19 @@ func (s *Service) fetchAndBuildCommandCode(ctx context.Context, now time.Time) (
 		CommandCodeGoHTML: htmlStr,
 		FetchedAt:         now,
 		SourceURL:         crawl.CommandCodeGoURL,
+	})
+}
+
+func (s *Service) fetchAndBuildOpenKodo(ctx context.Context, now time.Time) (crawl.ProviderSyncData, error) {
+	modelsJSON, plansJSON, err := crawl.FetchOpenKodo(ctx)
+	if err != nil {
+		return crawl.ProviderSyncData{}, err
+	}
+	return crawl.BuildOpenKodoProviderData(crawl.OpenKodoBuildInput{
+		ModelsJSON: modelsJSON,
+		PlansJSON:  plansJSON,
+		FetchedAt:  now,
+		SourceURL:  crawl.OpenKodoPricingURL,
 	})
 }
 
