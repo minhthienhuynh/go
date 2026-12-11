@@ -62,13 +62,13 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 	}
 
 	wantModels := map[string]bool{
-		"deepseek-v4.1-flash": true,
-		"deepseek-v4-pro":     true,
-		"glm-5.3":             true,
-		"glm-5.3-flash":       true,
-		"hy4":                 true,
-		"hy4-flash":           true,
-		"subq-savant-1.4":     true,
+		"deepseek-v4.1-flash-1017": true,
+		"deepseek-v4-pro":          true,
+		"glm-5.3":                  true,
+		"glm-5.3-flash":            true,
+		"hy4":                      true,
+		"hy4-flash":                true,
+		"subq-savant-1.4":          true,
 	}
 	if len(data.Models) != len(wantModels) {
 		t.Fatalf("models = %d, want %d: %+v", len(data.Models), len(wantModels), data.Models)
@@ -80,8 +80,8 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 		}
 		byID[m.ID] = m
 	}
-	if !byID["deepseek-v4.1-flash"].SupportsVision || !byID["deepseek-v4.1-flash"].SupportsReasoning {
-		t.Fatalf("deepseek-v4.1-flash capabilities not detected: %+v", byID["deepseek-v4.1-flash"])
+	if !byID["deepseek-v4.1-flash-1017"].SupportsVision || !byID["deepseek-v4.1-flash-1017"].SupportsReasoning {
+		t.Fatalf("deepseek-v4.1-flash capabilities not detected: %+v", byID["deepseek-v4.1-flash-1017"])
 	}
 
 	if len(data.Pricing) != 9 {
@@ -91,11 +91,11 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 	for _, p := range data.Pricing {
 		pricingByKey[p.ModelID+":"+string(p.Tier)] = p
 	}
-	dsStd := pricingByKey["deepseek-v4.1-flash:standard"]
+	dsStd := pricingByKey["deepseek-v4.1-flash-1017:standard"]
 	if !approxEqual(dsStd.Input, 0.15) || !approxEqual(dsStd.Output, 0.6) || !approxEqual(dsStd.CacheRead, 0.003) {
 		t.Fatalf("deepseek flash standard pricing = %+v, want offpeak 0.15/0.6/0.003", dsStd)
 	}
-	dsPeak, ok := pricingByKey["deepseek-v4.1-flash:peak"]
+	dsPeak, ok := pricingByKey["deepseek-v4.1-flash-1017:peak"]
 	if !ok {
 		t.Fatalf("missing deepseek-v4.1-flash peak pricing row")
 	}
@@ -114,13 +114,13 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 	}
 
 	wantEst := map[string][3]float64{ // month, 5h, week
-		"deepseek-v4.1-flash": {19000, 4800, 9600},
-		"deepseek-v4-pro":     {2600, 1000, 2000},
-		"glm-5.3":             {630, 250, 500},
-		"glm-5.3-flash":       {5600, 2200, 4400},
-		"hy4":                 {1800, 740, 1400},
-		"hy4-flash":           {36000, 9000, 18000},
-		"subq-savant-1.4":     {18000, 4600, 9300},
+		"deepseek-v4.1-flash-1017": {19000, 4800, 9600},
+		"deepseek-v4-pro":          {2600, 1000, 2000},
+		"glm-5.3":                  {630, 250, 500},
+		"glm-5.3-flash":            {5600, 2200, 4400},
+		"hy4":                      {1800, 740, 1400},
+		"hy4-flash":                {36000, 9000, 18000},
+		"subq-savant-1.4":          {18000, 4600, 9300},
 	}
 	if len(data.PlanModels) != len(wantEst) {
 		t.Fatalf("estimates = %d, want %d", len(data.PlanModels), len(wantEst))
@@ -143,7 +143,7 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 			t.Fatalf("%s EstPerWeek = %v, want %v", pm.ModelID, pm.EstPerWeek, want[2])
 		}
 		wantCredit := 25.0
-		if pm.ModelID == "deepseek-v4.1-flash" || pm.ModelID == "hy4-flash" || pm.ModelID == "subq-savant-1.4" {
+		if pm.ModelID == "deepseek-v4.1-flash-1017" || pm.ModelID == "hy4-flash" || pm.ModelID == "subq-savant-1.4" {
 			wantCredit = 40
 		}
 		if !approxEqual(pm.MonthlyCreditsUSD, wantCredit) {

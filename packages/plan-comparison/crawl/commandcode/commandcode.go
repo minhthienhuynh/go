@@ -292,6 +292,11 @@ func filterAndBuildCommandCodeModels(items []ccModelItem, providerID string, now
 		}
 
 		modelID := models.BareLowerID(item.ID)
+		// Command Code's "(latest)" V4.1 Flash item is the 1017 release
+		// (its rates match the 1017 charged prices; no separate 1017 item exists).
+		if modelID == "deepseek-v4.1-flash" {
+			modelID = "deepseek-v4.1-flash-1017"
+		}
 		if modelID == "" || seen[modelID] {
 			continue
 		}

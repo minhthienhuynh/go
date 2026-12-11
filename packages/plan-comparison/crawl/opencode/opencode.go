@@ -173,6 +173,13 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 		MonthlyLimits: make(map[string]map[string]float64),
 	}
 
+	type ocCandidate struct {
+		item       openCodeAPIItem
+		modelID    string
+		idBare     string
+		planLimits map[string]float64
+	}
+	var candidates []ocCandidate
 	for _, item := range env.Data {
 		if item.Type != "chat" || item.Go == nil || item.Go.MonthlyUsage == nil {
 			continue
@@ -187,11 +194,40 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 			continue
 		}
 
-		apiID := strings.TrimSpace(item.ID)
-		modelID := models.BareLowerID(apiID)
+		idBare := models.BareLowerID(item.ID)
+		modelID := idBare
+		if item.CanonicalID != nil {
+			if cb := models.BareLowerID(*item.CanonicalID); cb != "" {
+				modelID = cb
+			}
+		}
 		if modelID == "" {
 			continue
 		}
+		candidates = append(candidates, ocCandidate{item: item, modelID: modelID, idBare: idBare, planLimits: planLimits})
+	}
+
+	// Dedupe by canonical ID, preferring the item whose bare(id) already equals it (the base item).
+	winnerAt := make(map[string]int, len(candidates))
+	for i, cand := range candidates {
+		prev, ok := winnerAt[cand.modelID]
+		if !ok {
+			winnerAt[cand.modelID] = i
+			continue
+		}
+		if candidates[prev].idBare != cand.modelID && cand.idBare == cand.modelID {
+			winnerAt[cand.modelID] = i
+		}
+	}
+
+	for i, cand := range candidates {
+		if winnerAt[cand.modelID] != i {
+			continue
+		}
+		item := cand.item
+		planLimits := cand.planLimits
+		modelID := cand.modelID
+		apiID := strings.TrimSpace(item.ID)
 		name := strings.TrimSpace(item.Name)
 		if name == "" {
 			name = apiID

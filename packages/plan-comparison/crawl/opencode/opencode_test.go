@@ -518,3 +518,39 @@ func TestParseOpenCodeAPICacheWriteObjectMap(t *testing.T) {
 		t.Fatalf("custom-ttl cache_write = %v, want 1.4", got["custom-ttl"])
 	}
 }
+
+func TestParseOpenCodeAPICanonicalIdentity(t *testing.T) {
+	payload := []byte(`{"object":"list","data":[
+		{"id":"gpt-6-luna-decision","canonical_id":"openai/gpt-6-luna","type":"chat","name":"GPT-6 Luna Decision","go":{"monthly_usage":{"go":111}}},
+		{"id":"deepseek-v4.1-flash","canonical_id":"deepseek/deepseek-v4.1-flash-1017","type":"chat","name":"DeepSeek V4.1 Flash 1017","go":{"monthly_usage":{"go":100,"go-plus":200}}},
+		{"id":"gpt-6-luna","canonical_id":"openai/gpt-6-luna","type":"chat","name":"GPT-6 Luna","go":{"monthly_usage":{"go":222}}},
+		{"id":"jev-1.14","canonical_id":"typesafe/jev-1.14.0","type":"chat","name":"Jev 1.14","go":{"monthly_usage":{"go":50}}},
+		{"id":"plain-model","type":"chat","name":"Plain Model","go":{"monthly_usage":{"go":10}}}
+	]}`)
+
+	res, err := opencode.ParseOpenCodeAPI(payload)
+	if err != nil {
+		t.Fatalf("ParseOpenCodeAPI: %v", err)
+	}
+
+	ids := map[string]bool{}
+	for _, m := range res.Models {
+		ids[m.ID] = true
+	}
+	for _, want := range []string{"deepseek-v4.1-flash-1017", "gpt-6-luna", "jev-1.14.0", "plain-model"} {
+		if !ids[want] {
+			t.Fatalf("missing model %q in %v", want, ids)
+		}
+	}
+	for _, notWant := range []string{"deepseek-v4.1-flash", "gpt-6-luna-decision", "jev-1.14"} {
+		if ids[notWant] {
+			t.Fatalf("unexpected model %q present (canonical identity not applied)", notWant)
+		}
+	}
+	if got := res.MonthlyLimits["gpt-6-luna"]["oc-go"]; got != 222 {
+		t.Fatalf("gpt-6-luna oc-go limit = %v, want 222 (exact-id base item wins over decision variant)", got)
+	}
+	if got := res.MonthlyLimits["deepseek-v4.1-flash-1017"]["oc-go"]; got != 100 {
+		t.Fatalf("deepseek-v4.1-flash-1017 oc-go limit = %v, want 100", got)
+	}
+}
