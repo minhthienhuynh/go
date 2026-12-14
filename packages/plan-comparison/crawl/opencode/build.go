@@ -1,0 +1,132 @@
+package opencode
+
+import (
+	"math"
+	"strings"
+	"time"
+
+	"plancomparison/crawl"
+	"plancomparison/models"
+)
+
+// buildProviderData parses and joins OpenCode API and Console HTML into a models.ProviderSyncData.
+func buildProviderData(apiJSON []byte, consoleHTML string, fetchedAt time.Time, sourceURL string) (models.ProviderSyncData, error) {
+	apiRes, err := ParseOpenCodeAPI(apiJSON)
+	if err != nil {
+		return models.ProviderSyncData{}, err
+	}
+	if len(apiRes.Models) == 0 {
+		return models.ProviderSyncData{}, crawl.ErrEmptyCrawlResult
+	}
+
+	sourceURL = strings.TrimSpace(sourceURL)
+	if sourceURL == "" {
+		sourceURL = crawl.OpenCodeConsoleURL
+	}
+	if fetchedAt.IsZero() {
+		fetchedAt = time.Now().UTC()
+	}
+	tsCopy := fetchedAt.UTC()
+
+	consoleRows := ParseOpenCodeConsoleHTML(consoleHTML)
+	consoleByName := make(map[string]OpenCodeEstimateRow, len(consoleRows))
+	for _, row := range consoleRows {
+		key := models.MatchName(row.Name)
+		if key == "" {
+			continue
+		}
+		if _, exists := consoleByName[key]; !exists {
+			consoleByName[key] = row
+		}
+	}
+
+	plans := []models.Plan{models.DefaultPlan(), models.DefaultGoPlusPlan()}
+	modelsRows := make([]models.AIModel, 0, len(apiRes.Models))
+	seenModels := make(map[string]bool, len(apiRes.Models))
+	planModels := make([]models.PlanModelEstimate, 0, len(apiRes.Models)*len(plans))
+
+	for _, model := range apiRes.Models {
+		if seenModels[model.ID] {
+			continue
+		}
+		consoleRow, ok := consoleByName[models.MatchName(model.Name)]
+		if !ok {
+			continue
+		}
+
+		modelLimits := apiRes.MonthlyLimits[model.ID]
+		var appendedModel bool
+		for _, plan := range plans {
+			budget, hasLimit := modelLimits[plan.ID]
+			est, hasConsole := consoleRow.ByPlan[plan.ID]
+			if !hasLimit && !hasConsole {
+				continue
+			}
+			if !hasLimit || !(budget > 0) {
+				budget = plan.MonthlyCreditUSD
+			}
+
+			est5h, estWeek, estMonth := est.Per5h, est.PerWeek, est.PerMonth
+			if !validEstimateSet(est5h, estWeek, estMonth) {
+				est5h, estWeek, estMonth = nil, nil, nil
+			}
+
+			srcCopy := sourceURL
+			planModels = append(planModels, models.PlanModelEstimate{
+				PlanID:            plan.ID,
+				ModelID:           model.ID,
+				MonthlyCreditsUSD: budget,
+				EstPer5h:          est5h,
+				EstPerWeek:        estWeek,
+				EstPerMonth:       estMonth,
+				SourceURL:         &srcCopy,
+				FetchedAt:         &tsCopy,
+			})
+			appendedModel = true
+		}
+		if !appendedModel {
+			continue
+		}
+		seenModels[model.ID] = true
+		modelsRows = append(modelsRows, model)
+	}
+
+	if len(modelsRows) == 0 || len(planModels) == 0 {
+		return models.ProviderSyncData{}, crawl.ErrEmptyCrawlResult
+	}
+
+	pricing := dedupePricing(apiRes.Pricing, seenModels)
+
+	return models.ProviderSyncData{
+		Provider:   models.DefaultProvider(),
+		Plans:      plans,
+		Models:     modelsRows,
+		Pricing:    pricing,
+		PlanModels: planModels,
+	}, nil
+}
+
+func validEstimateSet(per5h, perWeek, perMonth *float64) bool {
+	return isPositiveFinite(per5h) && isPositiveFinite(perWeek) && isPositiveFinite(perMonth)
+}
+
+func isPositiveFinite(v *float64) bool {
+	return v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v > 0
+}
+
+func dedupePricing(rows []models.ModelPricing, validModels map[string]bool) []models.ModelPricing {
+	out := make([]models.ModelPricing, 0, len(rows))
+	seen := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		if !validModels[r.ModelID] {
+			continue
+		}
+		key := r.ProviderID + ":" + r.ModelID + ":" + string(r.Tier)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, r)
+	}
+	return out
+}
