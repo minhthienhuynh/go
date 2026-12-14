@@ -15,7 +15,7 @@ import (
 // ApplyBaseModelFallbacks copies missing IntelligenceIndex and ReleaseDate values
 // onto variant models from sibling base models in the DB using BaseModelCandidates.
 func (s Store) ApplyBaseModelFallbacks(ctx context.Context, now time.Time) error {
-	now = normalizeNow(now)
+	now = normalizeNow(ctx, now)
 
 	dbModels, err := s.LoadModels(ctx)
 	if err != nil {
@@ -66,7 +66,7 @@ func (s Store) RecordSnapshot(
 	fetchedAt time.Time,
 	rolledBack bool,
 ) (models.PlanSnapshot, error) {
-	fetchedAt = normalizeNow(fetchedAt)
+	fetchedAt = normalizeNow(ctx, fetchedAt)
 
 	payload, err := s.loadPayload(ctx)
 	if err != nil {
@@ -152,7 +152,7 @@ func (s Store) restoreLatestSnapshot(
 	ctx context.Context,
 	now time.Time,
 ) (models.DatabasePayload, *models.PlanSnapshot, error) {
-	now = normalizeNow(now)
+	now = normalizeNow(ctx, now)
 
 	snap, err := loadLatestSnapshot(ctx)
 	if err != nil {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"go.laravel.com/date"
+
 	"plancomparison/models"
 )
 
@@ -42,7 +44,7 @@ type Service struct {
 func New(deps Dependencies) *Service {
 	clock := deps.Clock
 	if clock == nil {
-		clock = func(context.Context) time.Time { return time.Now().UTC() }
+		clock = func(ctx context.Context) time.Time { return date.Now(ctx) }
 	}
 	s := &Service{
 		locker:      deps.Locker,
@@ -68,7 +70,7 @@ func New(deps Dependencies) *Service {
 func (s *Service) now(ctx context.Context) time.Time {
 	t := s.clock(ctx)
 	if t.IsZero() {
-		return time.Now().UTC()
+		return date.Now(ctx).UTC()
 	}
 	return t.UTC()
 }

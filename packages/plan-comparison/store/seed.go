@@ -12,7 +12,7 @@ import (
 
 // EnsureSeeded idempotently inserts or updates the default providers and plans.
 func (s Store) EnsureSeeded(ctx context.Context, now time.Time) error {
-	now = normalizeNow(now)
+	now = normalizeNow(ctx, now)
 
 	return ensureRequiredSeedRows(ctx, models.DatabasePayload{
 		Providers: models.DefaultProviders(),

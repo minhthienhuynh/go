@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
@@ -40,7 +41,7 @@ func (s Store) saveProviderPayload(
 	authoritativeMetadata bool,
 	now time.Time,
 ) error {
-	now = normalizeNow(now)
+	now = normalizeNow(ctx, now)
 
 	if err := ensureRequiredSeedRows(ctx, payload, now); err != nil {
 		return err
@@ -54,9 +55,9 @@ func (s Store) saveProviderPayload(
 	resolved := resolveProviderPayload(payload, dbModels, authoritativeMetadata)
 	return applySyncedEntities(ctx, resolved, now)
 }
-func normalizeNow(t time.Time) time.Time {
+func normalizeNow(ctx context.Context, t time.Time) time.Time {
 	if t.IsZero() {
-		return time.Now().UTC()
+		return date.Now(ctx).UTC()
 	}
 	return t.UTC()
 }
