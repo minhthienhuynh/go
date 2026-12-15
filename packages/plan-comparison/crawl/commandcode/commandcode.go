@@ -413,6 +413,7 @@ func filterAndBuildCommandCodeModels(items []ccModelItem, providerID string, now
 		stdTriple := tripleFromCCRates(tier0)
 		var peakTriple *costTriple
 		var peakSchedule *string
+		var peakWindows []models.PricingWindow
 		if tod := item.TimeOfDay.Val; tod != nil {
 			if tod.OffPeak.Val != nil && isTimeOfDayEffective(tod.Effective.Val, now) {
 				stdTriple = tripleFromCCRates(tod.OffPeak.Val)
@@ -421,6 +422,9 @@ func filterAndBuildCommandCodeModels(items []ccModelItem, providerID string, now
 				pt := tripleFromCCRates(tod.Peak.Val)
 				peakTriple = &pt
 				peakSchedule = truncateRunesPtr(tod.Windows.Val, ccMaxPeakScheduleRunes)
+				if tod.Windows.Val != nil {
+					peakWindows = crawl.ParseScheduleWindows(*tod.Windows.Val)
+				}
 			}
 		}
 
@@ -455,6 +459,7 @@ func filterAndBuildCommandCodeModels(items []ccModelItem, providerID string, now
 				ModelID:      modelID,
 				Tier:         models.TierPeak,
 				PeakSchedule: peakSchedule,
+				PeakWindows:  models.NewPeakWindows(peakWindows),
 				Input:        peakTriple.input,
 				Output:       peakTriple.output,
 				CacheRead:    peakTriple.cacheRead,

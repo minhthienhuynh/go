@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"plancomparison/crawl"
 	"plancomparison/crawl/commandcode"
 	"plancomparison/internal/testutil"
+	"plancomparison/models"
 )
 
 func TestOutputTokensForVendor(t *testing.T) {
@@ -37,12 +39,12 @@ func TestOutputTokensForVendor(t *testing.T) {
 
 func TestParseCommandCodeGo(t *testing.T) {
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
-	longWindows := strings.Repeat("01-04 UTC Mon-Fri; ", 10) // > 128 runes
+	windows := "01–04 & 06–10 UTC, Mon–Fri"
 
 	// Use raw Flight chunk format inside self.__next_f.push([1,"..."]) alongside unescaped props.
 	flightPayload := `5:["$","$L10",null,{"models":[` +
-		// 1. Go model with timeOfDay (effective <= now -> offPeak) and peak tier >128-rune windows, plus AA numeric score (must be ignored)
-		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4-1-flash","name":"DeepSeek V4.1 Flash","vendor":"DeepSeek","minPlanName":"Go","contextWindow":128000,"vision":false,"reasoning":true,"caps":{"text":true,"vision":false,"reasoning":true},"releaseDate":"$undefined","intelligenceIndex":39.5,"codingIndex":38.0,"deal":"$undefined","tiers":[{"rates":{"input":0.20,"output":0.80,"cacheRead":0.02,"cacheWrite":0.05}}],"timeOfDay":{"effective":"2026-10-01T00:00:00Z","offPeak":{"input":0.15,"output":0.60,"cacheRead":0.003,"cacheWrite":0.01},"peak":{"input":0.30,"output":1.20,"cacheRead":0.006,"cacheWrite":0.02},"windows":"` + longWindows + `"}},` +
+		// 1. Go model with timeOfDay (effective <= now -> offPeak) and peak tier windows, plus AA numeric score (must be ignored)
+		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4-1-flash","name":"DeepSeek V4.1 Flash","vendor":"DeepSeek","minPlanName":"Go","contextWindow":128000,"vision":false,"reasoning":true,"caps":{"text":true,"vision":false,"reasoning":true},"releaseDate":"$undefined","intelligenceIndex":39.5,"codingIndex":38.0,"deal":"$undefined","tiers":[{"rates":{"input":0.20,"output":0.80,"cacheRead":0.02,"cacheWrite":0.05}}],"timeOfDay":{"effective":"2026-10-01T00:00:00Z","offPeak":{"input":0.15,"output":0.60,"cacheRead":0.003,"cacheWrite":0.01},"peak":{"input":0.30,"output":1.20,"cacheRead":0.006,"cacheWrite":0.02},"windows":"` + windows + `"}},` +
 		// 2. Model with expired free deal (expires < now -> KEEP!)
 		`{"id":"ZhipuAI/GLM-5.3-FlashX","slug":"glm-5.3-flashx","name":"GLM-5.3-FlashX","vendor":"Z.AI","minPlanName":"","contextWindow":"$undefined","caps":{"text":true,"vision":false,"reasoning":true},"releaseDate":"2026-08-15T00:00:00Z","intelligenceIndex":27.7,"codingIndex":26.1,"deal":{"free":true,"expires":"2026-09-24T23:59:59Z"},"tiers":[{"rates":{"input":0.10,"output":0.40,"cacheRead":0.01,"cacheWrite":"$undefined"}}],"timeOfDay":"$undefined"},` +
 		// 3. Model covered by #older-models (first tier only for Qwen 3.7 Flash)
@@ -146,8 +148,12 @@ func TestParseCommandCodeGo(t *testing.T) {
 			if pr.Input != 0.30 || pr.Output != 1.20 || pr.CacheRead != 0.006 {
 				t.Fatalf("unexpected ds peak pricing: %+v", pr)
 			}
-			if pr.PeakSchedule == nil || len([]rune(*pr.PeakSchedule)) > 128 {
-				t.Fatalf("peak schedule not truncated to <=128 runes: %v", pr.PeakSchedule)
+			if pr.PeakWindows == nil ||
+				!reflect.DeepEqual(pr.PeakWindows.V, []models.PricingWindow{
+					{Days: []int{1, 2, 3, 4, 5}, StartMinuteUTC: 60, EndMinuteUTC: 240},
+					{Days: []int{1, 2, 3, 4, 5}, StartMinuteUTC: 360, EndMinuteUTC: 600},
+				}) {
+				t.Fatalf("deepseek peak windows = %+v", pr.PeakWindows)
 			}
 		}
 	}
@@ -242,6 +248,38 @@ func goatTestGoatHTML(t *testing.T) []byte {
 		`{"name":"Qwen 3.7 Flash (≤ 32K)","rates":{"input":0.20,"output":1.00,"cacheRead":0.02},"credits":"$$20"}` +
 		`]}]}`
 	return []byte(`<html><script>self.__next_f.push([1,` + mustJSONQuote(t, flight) + `])</script></html>`)
+}
+
+func TestCommandCodePeakScheduleTruncated(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	longWindows := strings.Repeat("x", 200)
+
+	flightPayload := `5:["$","$L10",null,{"models":[` +
+		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4-1-flash","name":"DeepSeek V4.1 Flash","vendor":"DeepSeek","minPlanName":"Go","contextWindow":128000,"caps":{"text":true},"tiers":[{"rates":{"input":0.20,"output":0.80,"cacheRead":0.02}}],"timeOfDay":{"effective":"2026-10-01T00:00:00Z","offPeak":{"input":0.15,"output":0.60,"cacheRead":0.003},"peak":{"input":0.30,"output":1.20,"cacheRead":0.006},"windows":"` + longWindows + `"}}` +
+		`]}]
+`
+	html := `<html><script>self.__next_f.push([1,` + mustJSONQuote(t, flightPayload) + `])</script></html>`
+
+	res, err := commandcode.ParseCommandCodeGo(html, now, crawl.CommandCodeGoURL)
+	if err != nil {
+		t.Fatalf("ParseCommandCodeGo unexpected error: %v", err)
+	}
+
+	var peak *models.ModelPricing
+	for i := range res.Pricing {
+		if res.Pricing[i].Tier == models.TierPeak {
+			peak = &res.Pricing[i]
+		}
+	}
+	if peak == nil {
+		t.Fatal("missing peak pricing row")
+	}
+	if peak.PeakWindows != nil {
+		t.Fatalf("malformed windows must leave PeakWindows nil, got %+v", peak.PeakWindows)
+	}
+	if peak.PeakSchedule == nil || len([]rune(*peak.PeakSchedule)) != 128 {
+		t.Fatalf("peak schedule = %v, want exactly 128 runes", peak.PeakSchedule)
+	}
 }
 
 func TestBuildProviderDataWithGoatPage(t *testing.T) {
