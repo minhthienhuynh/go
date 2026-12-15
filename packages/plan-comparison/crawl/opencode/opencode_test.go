@@ -1,6 +1,7 @@
 package opencode_test
 
 import (
+	"reflect"
 	"testing"
 
 	"plancomparison/crawl/opencode"
@@ -176,6 +177,16 @@ func TestParseOpenCodeAPIPaidOnlyAndMultipliers(t *testing.T) {
 	}
 	if dsPeak.PeakSchedule == nil || *dsPeak.PeakSchedule != "Mon-Fri 01:00-04:00, 06:00-10:00 UTC" {
 		t.Fatalf("dsPeak.PeakSchedule = %v, want %q", dsPeak.PeakSchedule, "Mon-Fri 01:00-04:00, 06:00-10:00 UTC")
+	}
+	if dsPeak.PeakWindows == nil ||
+		!reflect.DeepEqual(dsPeak.PeakWindows.V, []models.PricingWindow{
+			{Days: []int{1, 2, 3, 4, 5}, StartMinuteUTC: 60, EndMinuteUTC: 240},
+			{Days: []int{1, 2, 3, 4, 5}, StartMinuteUTC: 360, EndMinuteUTC: 600},
+		}) {
+		t.Fatalf("deepseek peak windows = %+v", dsPeak.PeakWindows)
+	}
+	if dsStandard.PeakWindows != nil {
+		t.Fatal("standard (off-peak) row must not carry peak windows")
 	}
 
 	if glmStandard == nil || glmStandard.CacheWrite == nil || *glmStandard.CacheWrite != 0.1 {

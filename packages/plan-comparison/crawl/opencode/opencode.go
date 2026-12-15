@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 
 	"plancomparison/models"
@@ -296,7 +297,7 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 					scaledCacheWrite = &v
 				}
 				schedCopy := schedule
-				res.Pricing = append(res.Pricing, models.ModelPricing{
+				priceRow := models.ModelPricing{
 					ProviderID:   "opencode",
 					ModelID:      modelID,
 					Tier:         tier,
@@ -305,7 +306,11 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 					Output:       roundScaledRate(outputRate * mult.Factor),
 					CacheRead:    roundScaledRate(cacheReadRate * mult.Factor),
 					CacheWrite:   scaledCacheWrite,
-				})
+				}
+				if tier == models.TierPeak {
+					priceRow.PeakWindows = models.NewPeakWindows(multiplierWindows(mult.When))
+				}
+				res.Pricing = append(res.Pricing, priceRow)
 			}
 		}
 
@@ -354,6 +359,108 @@ var dayOrder = map[string]int{
 }
 
 var dayLabels = [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+
+func multiplierWindows(when *openCodeWhenClause) []models.PricingWindow {
+	if when == nil {
+		return nil
+	}
+	days := isoDays(when.UTCDays)
+	if len(days) == 0 {
+		days = []int{1, 2, 3, 4, 5, 6, 7}
+	}
+	var windows []models.PricingWindow
+	for _, clause := range when.Any {
+		windows = append(windows, hourWindows(clause, days)...)
+	}
+	if len(windows) == 0 {
+		windows = hourWindows(*when, days)
+	}
+	return windows
+}
+
+func isoDays(raw *openCodeUTCDays) []int {
+	if raw == nil {
+		return nil
+	}
+	seen := [8]bool{}
+	var days []int
+	for _, value := range raw.In {
+		idx, ok := dayOrder[strings.ToLower(strings.TrimSpace(value))]
+		if !ok {
+			continue
+		}
+		iso := idx + 1
+		if !seen[iso] {
+			seen[iso] = true
+			days = append(days, iso)
+		}
+	}
+	sort.Ints(days)
+	return days
+}
+
+func hourWindows(clause openCodeWhenClause, days []int) []models.PricingWindow {
+	start, end := clauseHours(clause)
+	if start == "" || end == "" {
+		return nil
+	}
+	startMinute, startOK := parseHourMinute(start)
+	endMinute, endOK := parseHourMinute(end)
+	if !startOK || !endOK || endMinute <= startMinute {
+		return nil
+	}
+	return []models.PricingWindow{{
+		Days:           append([]int(nil), days...),
+		StartMinuteUTC: startMinute,
+		EndMinuteUTC:   endMinute,
+	}}
+}
+
+func clauseHours(clause openCodeWhenClause) (string, string) {
+	if clause.UTCHours != nil {
+		start := firstNonEmpty(clause.UTCHours.Gte, clause.UTCHours.Gt)
+		end := firstNonEmpty(clause.UTCHours.Lt, clause.UTCHours.Lte)
+		if start != "" || end != "" {
+			return start, end
+		}
+	}
+	var start, end string
+	for _, sub := range clause.All {
+		if sub.UTCHours == nil {
+			continue
+		}
+		if start == "" {
+			start = firstNonEmpty(sub.UTCHours.Gte, sub.UTCHours.Gt)
+		}
+		if end == "" {
+			end = firstNonEmpty(sub.UTCHours.Lt, sub.UTCHours.Lte)
+		}
+	}
+	return start, end
+}
+
+func parseHourMinute(value string) (int, bool) {
+	parts := strings.Split(strings.TrimSpace(value), ":")
+	if len(parts) < 1 || len(parts) > 2 {
+		return 0, false
+	}
+	hour, err := strconv.Atoi(parts[0])
+	if err != nil || hour < 0 || hour > 24 {
+		return 0, false
+	}
+	minute := 0
+	if len(parts) == 2 {
+		minute, err = strconv.Atoi(parts[1])
+		if err != nil || minute < 0 || minute > 59 {
+			return 0, false
+		}
+	}
+	total := hour*60 + minute
+	if total > 1440 {
+		return 0, false
+	}
+	return total, true
+}
 
 func formatMultiplierSchedule(when *openCodeWhenClause) string {
 	if when == nil {
