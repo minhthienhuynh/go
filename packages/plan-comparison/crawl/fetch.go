@@ -14,7 +14,6 @@ import (
 const (
 	CrawlerUserAgent      = "Mozilla/5.0 (plan-comparison-crawler)"
 	OpenCodeAPIURL        = "https://opencode.ai/inference/go/v1/models"
-	OpenCodeConsoleURL    = "https://opencode.ai/console/go"
 	CommandCodeGoURL      = "https://commandcode.ai/docs/plans/go"
 	CommandCodeGoatURL    = "https://commandcode.ai/docs/plans/goat"
 	OpenKodoModelsURL     = "https://openkodo.ai/api/public/models"

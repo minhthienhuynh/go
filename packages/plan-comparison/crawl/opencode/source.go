@@ -2,7 +2,6 @@ package opencode
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"plancomparison/crawl"
@@ -25,27 +24,11 @@ func New(f crawl.Fetcher) *Source {
 func (*Source) ID() string          { return models.DefaultProvider().ID }
 func (*Source) Authoritative() bool { return true }
 
-// Build fetches the inference API (required) and Console estimates (optional)
-// concurrently, then joins them into provider sync data.
+// Build fetches the inference models API and builds provider sync data.
 func (s *Source) Build(ctx context.Context, now time.Time) (models.ProviderSyncData, error) {
-	var apiJSON []byte
-	var consoleHTML string
-	var apiErr error
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		apiJSON, apiErr = s.Fetch.Get(ctx, crawl.OpenCodeAPIURL)
-	}()
-	go func() {
-		defer wg.Done()
-		if body, err := s.Fetch.Get(ctx, crawl.OpenCodeConsoleURL); err == nil {
-			consoleHTML = string(body)
-		}
-	}()
-	wg.Wait()
-	if apiErr != nil {
-		return models.ProviderSyncData{}, apiErr
+	apiJSON, err := s.Fetch.Get(ctx, crawl.OpenCodeAPIURL)
+	if err != nil {
+		return models.ProviderSyncData{}, err
 	}
-	return buildProviderData(apiJSON, consoleHTML, now, crawl.OpenCodeConsoleURL)
+	return buildProviderData(apiJSON, now, crawl.OpenCodeAPIURL)
 }

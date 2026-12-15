@@ -122,21 +122,8 @@ func fixtureV1() map[string]stubResponse {
 			}
 		]
 	}`
-	consoleHTML := `<table>
-		<thead><tr><th>Model</th><th>Est. requests / 5 hr</th></tr></thead>
-		<tbody>
-			<tr>
-				<th scope="row"><span>GLM-5</span></th>
-				<td data-allowance-type="requests">
-					<span data-plan="go"><span data-layer="current-value">1,800</span></span>
-					<span data-plan="go-plus"><span data-layer="current-value">7,200</span></span>
-				</td>
-			</tr>
-		</tbody>
-	</table>`
 	return map[string]stubResponse{
 		crawl.OpenCodeAPIURL:        {status: http.StatusOK, body: apiBody},
-		crawl.OpenCodeConsoleURL:    {status: http.StatusOK, body: consoleHTML},
 		crawl.CommandCodeGoURL:      {status: http.StatusOK, body: stubCommandCodeHTML(false)},
 		crawl.OpenKodoModelsURL:     {status: http.StatusOK, body: stubOpenKodoModelsBody()},
 		crawl.OpenKodoPlansURL:      {status: http.StatusOK, body: stubOpenKodoPlansBody()},
@@ -178,8 +165,8 @@ func fixtureV2() map[string]stubResponse {
 			{
 				"id": "deepseek-v4.1-flash",
 				"type": "chat",
-				"name": "DeepSeek V4.1 Flash",
-				"canonical_id": "deepseek/deepseek-v4.1-flash",
+				"name": "DeepSeek V4.1 Flash 1214",
+				"canonical_id": "deepseek/deepseek-v4.1-flash-1214",
 				"cost": {"text": {"input": {"price": 0.15, "cache": {"read": 0.003}}, "output": {"price": 0.6}}},
 				"limit": {"context": 128000, "output": 16384},
 				"modalities": {"input": ["text"], "output": ["text"]},
@@ -188,28 +175,8 @@ func fixtureV2() map[string]stubResponse {
 			}
 		]
 	}`
-	consoleHTML := `<table>
-		<thead><tr><th>Model</th><th>Est. requests / 5 hr</th></tr></thead>
-		<tbody>
-			<tr>
-				<th scope="row"><span>GLM-5</span></th>
-				<td data-allowance-type="requests">
-					<span data-plan="go"><span data-layer="current-value">1,800</span></span>
-					<span data-plan="go-plus"><span data-layer="current-value">7,200</span></span>
-				</td>
-			</tr>
-			<tr>
-				<th scope="row"><span>DeepSeek V4.1 Flash</span></th>
-				<td data-allowance-type="requests">
-					<span data-plan="go"><span data-layer="current-value">5,000</span></span>
-					<span data-plan="go-plus"><span data-layer="current-value">10,000</span></span>
-				</td>
-			</tr>
-		</tbody>
-	</table>`
 	return map[string]stubResponse{
 		crawl.OpenCodeAPIURL:        {status: http.StatusOK, body: apiBody},
-		crawl.OpenCodeConsoleURL:    {status: http.StatusOK, body: consoleHTML},
 		crawl.CommandCodeGoURL:      {status: http.StatusOK, body: stubCommandCodeHTML(true)},
 		crawl.OpenKodoModelsURL:     {status: http.StatusOK, body: stubOpenKodoModelsBody()},
 		crawl.OpenKodoPlansURL:      {status: http.StatusOK, body: stubOpenKodoPlansBody()},
@@ -243,7 +210,6 @@ func stubTokenHarborModelsBody() string {
 func failingFixture() map[string]stubResponse {
 	return map[string]stubResponse{
 		crawl.OpenCodeAPIURL:        {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.OpenCodeConsoleURL:    {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.CommandCodeGoURL:      {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.OpenKodoModelsURL:     {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.OpenKodoPlansURL:      {status: http.StatusBadGateway, body: "bad gateway"},
@@ -341,16 +307,16 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 		t.Fatalf("unexpected cmd-go estimate: %+v", cmdPM)
 	}
 	pm := props.Database.PlanModels[1]
-	if pm.PlanID != "oc-go" || pm.EstPer5h == nil || *pm.EstPer5h != 1800 ||
-		pm.EstPerWeek == nil || *pm.EstPerWeek != 4500 ||
-		pm.EstPerMonth == nil || *pm.EstPerMonth != 9000 {
-		t.Fatalf("expected oc-go console-derived estimates (1800, 4500, 9000), got %+v", pm)
+	if pm.PlanID != "oc-go" || pm.EstPer5h == nil || *pm.EstPer5h != 822 ||
+		pm.EstPerWeek == nil || *pm.EstPerWeek != 2060 ||
+		pm.EstPerMonth == nil || *pm.EstPerMonth != 4110 {
+		t.Fatalf("expected oc-go API-derived estimates (822, 2060, 4110), got %+v", pm)
 	}
 	plusPM := props.Database.PlanModels[2]
-	if plusPM.PlanID != "oc-go-plus" || plusPM.EstPer5h == nil || *plusPM.EstPer5h != 7200 ||
-		plusPM.EstPerWeek == nil || *plusPM.EstPerWeek != 18000 ||
-		plusPM.EstPerMonth == nil || *plusPM.EstPerMonth != 36000 {
-		t.Fatalf("expected oc-go-plus console-derived estimates (7200, 18000, 36000), got %+v", plusPM)
+	if plusPM.PlanID != "oc-go-plus" || plusPM.EstPer5h == nil || *plusPM.EstPer5h != 3290 ||
+		plusPM.EstPerWeek == nil || *plusPM.EstPerWeek != 8220 ||
+		plusPM.EstPerMonth == nil || *plusPM.EstPerMonth != 16400 {
+		t.Fatalf("expected oc-go-plus API-derived estimates (3290, 8220, 16400), got %+v", plusPM)
 	}
 }
 
@@ -425,31 +391,31 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 	for _, p := range refreshed.Database.Pricing {
 		pricingByKey[p.ProviderID+":"+p.ModelID] = p
 	}
-	if dsPricing, ok := pricingByKey["opencode:deepseek-v4.1-flash"]; !ok ||
+	if dsPricing, ok := pricingByKey["opencode:deepseek-v4.1-flash-1214"]; !ok ||
 		dsPricing.Input != 0.15 || dsPricing.Output != 0.6 || dsPricing.CacheRead != 0.003 {
-		t.Fatalf("unexpected opencode deepseek-v4.1-flash pricing: %+v", dsPricing)
+		t.Fatalf("unexpected opencode deepseek-v4.1-flash-1214 pricing: %+v", dsPricing)
 	}
-	if ccDSPricing, ok := pricingByKey["command-code:deepseek-v4.1-flash"]; !ok || ccDSPricing.Input != 0.15 {
-		t.Fatalf("unexpected command-code deepseek-v4.1-flash pricing: %+v", ccDSPricing)
+	if ccDSPricing, ok := pricingByKey["command-code:deepseek-v4.1-flash-1214"]; !ok || ccDSPricing.Input != 0.15 {
+		t.Fatalf("unexpected command-code deepseek-v4.1-flash-1214 pricing: %+v", ccDSPricing)
 	}
 	estByKey := make(map[string]models.PlanModelEstimate, len(refreshed.Database.PlanModels))
 	for _, e := range refreshed.Database.PlanModels {
 		estByKey[e.PlanID+":"+e.ModelID] = e
 	}
-	if dsEst, ok := estByKey["oc-go:deepseek-v4.1-flash"]; !ok ||
-		dsEst.EstPer5h == nil || *dsEst.EstPer5h != 5000 ||
-		dsEst.EstPerWeek == nil || *dsEst.EstPerWeek != 12500 ||
-		dsEst.EstPerMonth == nil || *dsEst.EstPerMonth != 25000 {
-		t.Fatalf("expected deepseek oc-go console-derived estimates (5000, 12500, 25000), got %+v", dsEst)
+	if dsEst, ok := estByKey["oc-go:deepseek-v4.1-flash-1214"]; !ok ||
+		dsEst.EstPer5h == nil || *dsEst.EstPer5h != 43300 ||
+		dsEst.EstPerWeek == nil || *dsEst.EstPerWeek != 108000 ||
+		dsEst.EstPerMonth == nil || *dsEst.EstPerMonth != 216000 {
+		t.Fatalf("expected deepseek oc-go API-derived estimates (43300, 108000, 216000), got %+v", dsEst)
 	}
-	if dsPlusEst, ok := estByKey["oc-go-plus:deepseek-v4.1-flash"]; !ok ||
+	if dsPlusEst, ok := estByKey["oc-go-plus:deepseek-v4.1-flash-1214"]; !ok ||
 		dsPlusEst.MonthlyCreditsUSD != 200 ||
-		dsPlusEst.EstPer5h == nil || *dsPlusEst.EstPer5h != 10000 ||
-		dsPlusEst.EstPerWeek == nil || *dsPlusEst.EstPerWeek != 25000 ||
-		dsPlusEst.EstPerMonth == nil || *dsPlusEst.EstPerMonth != 50000 {
-		t.Fatalf("expected deepseek oc-go-plus console-derived estimates (10000, 25000, 50000), got %+v", dsPlusEst)
+		dsPlusEst.EstPer5h == nil || *dsPlusEst.EstPer5h != 86700 ||
+		dsPlusEst.EstPerWeek == nil || *dsPlusEst.EstPerWeek != 217000 ||
+		dsPlusEst.EstPerMonth == nil || *dsPlusEst.EstPerMonth != 434000 {
+		t.Fatalf("expected deepseek oc-go-plus API-derived estimates (86700, 217000, 434000), got %+v", dsPlusEst)
 	}
-	if cmdDSEst, ok := estByKey["cmd-go:deepseek-v4.1-flash"]; !ok || cmdDSEst.EstPerMonth == nil || *cmdDSEst.EstPerMonth != 25600 {
+	if cmdDSEst, ok := estByKey["cmd-go:deepseek-v4.1-flash-1214"]; !ok || cmdDSEst.EstPerMonth == nil || *cmdDSEst.EstPerMonth != 25600 {
 		t.Fatalf("expected deepseek cmd-go estimates, got %+v", cmdDSEst)
 	}
 

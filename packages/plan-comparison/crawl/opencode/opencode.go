@@ -4,27 +4,20 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
-	"regexp"
 	"sort"
-	"strconv"
 	"strings"
-
-	"golang.org/x/net/html"
 
 	"plancomparison/models"
 )
 
-// WindowEstimates holds parsed per-window request allowances for a plan.
-type WindowEstimates struct {
-	Per5h    *float64
-	PerWeek  *float64
-	PerMonth *float64
-}
-
-// OpenCodeEstimateRow represents a parsed model row from the OpenCode Console HTML table.
-type OpenCodeEstimateRow struct {
-	Name   string
-	ByPlan map[string]WindowEstimates
+// OpenCodeBaseRates holds a model's standard API list rates for estimate
+// computation. CacheRead stays nil when the API omits cache.read so estimates
+// fall back to the input rate like the Console script.
+type OpenCodeBaseRates struct {
+	APIID     string
+	Input     float64
+	Output    float64
+	CacheRead *float64
 }
 
 // OpenCodeAPIResult holds parsed paid models, pricing tiers, and Go plan monthly limits from the OpenCode API.
@@ -32,17 +25,14 @@ type OpenCodeAPIResult struct {
 	Models        []models.AIModel
 	Pricing       []models.ModelPricing
 	MonthlyLimits map[string]map[string]float64
+	BaseRates     map[string]OpenCodeBaseRates
+	GoRequests    map[string]float64
 }
 
 var openCodePlanKeyToID = map[string]string{
 	"go":      "oc-go",
 	"go-plus": "oc-go-plus",
 }
-
-var (
-	badgeSuffixRe = regexp.MustCompile(`(?:\s+(?i:new)|(?-i:New|NEW)|\s+(?i:limited).*|(?-i:Limited).*)$`)
-	numberCleanRe = regexp.MustCompile(`[\$,\s]+`)
-)
 
 type openCodeAPIEnvelope struct {
 	Data []openCodeAPIItem `json:"data"`
@@ -158,6 +148,7 @@ type openCodeWhenClause struct {
 
 type openCodeGoConfig struct {
 	MonthlyUsage map[string]*float64 `json:"monthly_usage"`
+	Requests     *float64            `json:"requests"`
 }
 
 // ParseOpenCodeAPI parses the OpenCode Go inference models JSON payload, keeping
@@ -171,6 +162,8 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 
 	res := OpenCodeAPIResult{
 		MonthlyLimits: make(map[string]map[string]float64),
+		BaseRates:     make(map[string]OpenCodeBaseRates),
+		GoRequests:    make(map[string]float64),
 	}
 
 	type ocCandidate struct {
@@ -234,6 +227,7 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 		}
 
 		var inputRate, outputRate, cacheReadRate float64
+		var cacheReadPtr *float64
 		var cacheWriteRate *float64
 		if item.Cost != nil && item.Cost.Text != nil {
 			if item.Cost.Text.Input != nil {
@@ -243,6 +237,8 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 				if item.Cost.Text.Input.Cache != nil {
 					if item.Cost.Text.Input.Cache.Read != nil {
 						cacheReadRate = *item.Cost.Text.Input.Cache.Read
+						readCopy := cacheReadRate
+						cacheReadPtr = &readCopy
 					}
 					if item.Cost.Text.Input.Cache.Write != nil && item.Cost.Text.Input.Cache.Write.Value != nil {
 						cw := *item.Cost.Text.Input.Cache.Write.Value
@@ -256,6 +252,15 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 		}
 
 		res.MonthlyLimits[modelID] = planLimits
+		res.BaseRates[modelID] = OpenCodeBaseRates{
+			APIID:     cand.idBare,
+			Input:     inputRate,
+			Output:    outputRate,
+			CacheRead: cacheReadPtr,
+		}
+		if item.Go != nil && item.Go.Requests != nil {
+			res.GoRequests[modelID] = *item.Go.Requests
+		}
 		res.Pricing = append(res.Pricing, models.ModelPricing{
 			ProviderID: "opencode",
 			ModelID:    modelID,
@@ -466,180 +471,4 @@ func firstNonEmpty(a, b string) string {
 		return a
 	}
 	return b
-}
-
-// ParseOpenCodeConsoleHTML parses per-model request estimates from OpenCode Go
-// Console HTML (td[data-allowance-type="requests"] layout).
-func ParseOpenCodeConsoleHTML(htmlStr string) []OpenCodeEstimateRow {
-	if strings.TrimSpace(htmlStr) == "" {
-		return nil
-	}
-	doc, err := html.Parse(strings.NewReader(htmlStr))
-	if err != nil {
-		return nil
-	}
-
-	return parseModernConsoleTable(doc)
-}
-
-func parseModernConsoleTable(doc *html.Node) []OpenCodeEstimateRow {
-	tables := findElementsByTag(doc, "table")
-	for _, table := range tables {
-		if findFirstElement(table, func(n *html.Node) bool {
-			return attrVal(n, "data-allowance-type") == "requests"
-		}) == nil {
-			continue
-		}
-
-		trs := findElementsByTag(table, "tr")
-		if len(trs) <= 1 {
-			continue
-		}
-		var rows []OpenCodeEstimateRow
-		for _, tr := range trs[1:] {
-			th := findFirstByTag(tr, "th")
-			reqTD := findFirstElement(tr, func(n *html.Node) bool {
-				return n.Type == html.ElementNode && n.Data == "td" && attrVal(n, "data-allowance-type") == "requests"
-			})
-			if th == nil || reqTD == nil {
-				continue
-			}
-
-			rawName := nodeText(th)
-			if sp := findFirstByTag(th, "span"); sp != nil {
-				rawName = nodeText(sp)
-			}
-			name := strings.TrimSpace(badgeSuffixRe.ReplaceAllString(rawName, ""))
-			if name == "" {
-				continue
-			}
-
-			byPlan := make(map[string]WindowEstimates, len(openCodePlanKeyToID))
-			for rawKey, planID := range openCodePlanKeyToID {
-				if est, ok := extractPlanWindowEstimates(reqTD, rawKey); ok {
-					byPlan[planID] = est
-				}
-			}
-			if len(byPlan) == 0 {
-				continue
-			}
-			rows = append(rows, OpenCodeEstimateRow{
-				Name:   name,
-				ByPlan: byPlan,
-			})
-		}
-		if len(rows) > 0 {
-			return rows
-		}
-	}
-	return nil
-}
-
-func extractPlanWindowEstimates(reqTD *html.Node, dataPlan string) (WindowEstimates, bool) {
-	planEl := findFirstElement(reqTD, func(n *html.Node) bool {
-		return attrVal(n, "data-plan") == dataPlan
-	})
-	if planEl == nil {
-		return WindowEstimates{}, false
-	}
-	reqText := nodeText(planEl)
-	if cur := findFirstElement(planEl, func(n *html.Node) bool {
-		return attrVal(n, "data-layer") == "current-value"
-	}); cur != nil {
-		reqText = nodeText(cur)
-	}
-
-	per5h := toNumber(reqText)
-	if per5h == nil {
-		return WindowEstimates{}, false
-	}
-	perWeek := round3(*per5h * 2.5)
-	perMonth := round3(*per5h * 5.0)
-	return WindowEstimates{
-		Per5h:    per5h,
-		PerWeek:  &perWeek,
-		PerMonth: &perMonth,
-	}, true
-}
-
-func toNumber(raw string) *float64 {
-	cleaned := numberCleanRe.ReplaceAllString(raw, "")
-	if cleaned == "" || cleaned == "-" || cleaned == "—" || cleaned == "$undefined" || cleaned == "undefined" {
-		return nil
-	}
-	v, err := strconv.ParseFloat(cleaned, 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
-		return nil
-	}
-	return &v
-}
-
-func findElementsByTag(root *html.Node, tag string) []*html.Node {
-	return findElements(root, func(n *html.Node) bool {
-		return n.Type == html.ElementNode && n.Data == tag
-	})
-}
-
-func findFirstByTag(root *html.Node, tag string) *html.Node {
-	return findFirstElement(root, func(n *html.Node) bool {
-		return n.Type == html.ElementNode && n.Data == tag
-	})
-}
-
-func findElements(root *html.Node, pred func(*html.Node) bool) []*html.Node {
-	var out []*html.Node
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
-		if n != root && pred(n) {
-			out = append(out, n)
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
-		}
-	}
-	walk(root)
-	return out
-}
-
-func findFirstElement(root *html.Node, pred func(*html.Node) bool) *html.Node {
-	var walk func(*html.Node) *html.Node
-	walk = func(n *html.Node) *html.Node {
-		if n != root && pred(n) {
-			return n
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if found := walk(c); found != nil {
-				return found
-			}
-		}
-		return nil
-	}
-	return walk(root)
-}
-
-func attrVal(n *html.Node, key string) string {
-	if n.Type != html.ElementNode {
-		return ""
-	}
-	for _, a := range n.Attr {
-		if a.Key == key {
-			return a.Val
-		}
-	}
-	return ""
-}
-
-func nodeText(n *html.Node) string {
-	var b strings.Builder
-	var walk func(*html.Node)
-	walk = func(cur *html.Node) {
-		if cur.Type == html.TextNode {
-			b.WriteString(cur.Data)
-		}
-		for c := cur.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
-		}
-	}
-	walk(n)
-	return b.String()
 }

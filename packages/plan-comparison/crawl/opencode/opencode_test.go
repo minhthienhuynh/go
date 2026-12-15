@@ -341,118 +341,6 @@ func TestParseOpenCodeAPINormalizesReleaseDate(t *testing.T) {
 	}
 }
 
-func TestParseOpenCodeConsoleHTML(t *testing.T) {
-	t.Run("modern console table with badges and scaling", func(t *testing.T) {
-		modernHTML := `
-			<table>
-				<thead>
-					<tr><th>Model</th><th>Bars</th><th>Est. requests / 5 hr</th><th>Monthly limit</th></tr>
-				</thead>
-				<tbody>
-					<tr>
-						<th scope="row"><span>Kimi K3</span></th>
-						<td></td>
-						<td data-allowance-type="requests">
-							<span data-plan="go"><span data-layer="current-value">98</span></span>
-							<span data-plan="go-plus"><span data-layer="current-value">392</span></span>
-						</td>
-						<td data-allowance-type="usage">
-							<span data-plan="go"><span data-layer="current-value">$15</span></span>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><span>Qwen4 MaxNew</span></th>
-						<td></td>
-						<td data-allowance-type="requests">
-							<span data-plan="go"><span data-layer="current-value">463</span></span>
-						</td>
-						<td data-allowance-type="usage"></td>
-					</tr>
-					<tr>
-						<th scope="row"><span>GLM-5.3 Limited access</span></th>
-						<td></td>
-						<td data-allowance-type="requests">
-							<span data-plan="go">1,200</span>
-						</td>
-						<td data-allowance-type="usage"></td>
-					</tr>
-				</tbody>
-			</table>
-		`
-		rows := opencode.ParseOpenCodeConsoleHTML(modernHTML)
-		if len(rows) != 3 {
-			t.Fatalf("len(rows) = %d, want 3: %+v", len(rows), rows)
-		}
-
-		r0Go := rows[0].ByPlan["oc-go"]
-		r0Plus := rows[0].ByPlan["oc-go-plus"]
-		if rows[0].Name != "Kimi K3" ||
-			*r0Go.Per5h != 98 || *r0Go.PerWeek != 245 || *r0Go.PerMonth != 490 ||
-			*r0Plus.Per5h != 392 || *r0Plus.PerWeek != 980 || *r0Plus.PerMonth != 1960 {
-			t.Fatalf("unexpected row[0]: %+v", rows[0])
-		}
-		r1Go := rows[1].ByPlan["oc-go"]
-		if rows[1].Name != "Qwen4 Max" || *r1Go.Per5h != 463 || *r1Go.PerWeek != 1160 || *r1Go.PerMonth != 2320 {
-			t.Fatalf("unexpected row[1]: %+v", rows[1])
-		}
-		r2Go := rows[2].ByPlan["oc-go"]
-		if rows[2].Name != "GLM-5.3" || *r2Go.Per5h != 1200 || *r2Go.PerWeek != 3000 || *r2Go.PerMonth != 6000 {
-			t.Fatalf("unexpected row[2]: %+v", rows[2])
-		}
-	})
-
-	t.Run("preserves new in start or middle while stripping trailing badges", func(t *testing.T) {
-		html := `
-			<table>
-				<thead>
-					<tr><th>Model</th><th>Est. requests / 5 hr</th></tr>
-				</thead>
-				<tbody>
-					<tr>
-						<th scope="row"><span>New Horizon</span></th>
-						<td data-allowance-type="requests"><span data-plan="go">100</span></td>
-					</tr>
-					<tr>
-						<th scope="row"><span>Qwen3 Renew</span></th>
-						<td data-allowance-type="requests"><span data-plan="go">200</span></td>
-					</tr>
-					<tr>
-						<th scope="row"><span>Qwen3 Renew New</span></th>
-						<td data-allowance-type="requests"><span data-plan="go">300</span></td>
-					</tr>
-					<tr>
-						<th scope="row"><span>Qwen3 Unlimited</span></th>
-						<td data-allowance-type="requests"><span data-plan="go">400</span></td>
-					</tr>
-					<tr>
-						<th scope="row"><span>Alpha Limited preview</span></th>
-						<td data-allowance-type="requests"><span data-plan="go">500</span></td>
-					</tr>
-				</tbody>
-			</table>
-		`
-		rows := opencode.ParseOpenCodeConsoleHTML(html)
-		wantNames := []string{"New Horizon", "Qwen3 Renew", "Qwen3 Renew", "Qwen3 Unlimited", "Alpha"}
-		if len(rows) != len(wantNames) {
-			t.Fatalf("len(rows) = %d, want %d: %+v", len(rows), len(wantNames), rows)
-		}
-		for i, want := range wantNames {
-			if rows[i].Name != want {
-				t.Fatalf("rows[%d].Name = %q, want %q", i, rows[i].Name, want)
-			}
-		}
-	})
-
-	t.Run("empty and malformed HTML returns empty slice", func(t *testing.T) {
-		if rows := opencode.ParseOpenCodeConsoleHTML(""); len(rows) != 0 {
-			t.Fatalf("expected empty slice for empty HTML, got %+v", rows)
-		}
-		if rows := opencode.ParseOpenCodeConsoleHTML("<div><table><tr><td>broken"); len(rows) != 0 {
-			t.Fatalf("expected empty slice for malformed HTML, got %+v", rows)
-		}
-	})
-}
-
 func TestParseOpenCodeAPICacheWriteObjectMap(t *testing.T) {
 	payload := []byte(`{
 		"data": [
@@ -552,5 +440,70 @@ func TestParseOpenCodeAPICanonicalIdentity(t *testing.T) {
 	}
 	if got := res.MonthlyLimits["deepseek-v4.1-flash-1017"]["oc-go"]; got != 100 {
 		t.Fatalf("deepseek-v4.1-flash-1017 oc-go limit = %v, want 100", got)
+	}
+}
+
+func TestParseOpenCodeAPIBaseRatesAndGoRequests(t *testing.T) {
+	payload := []byte(`{
+		"object": "list",
+		"data": [
+			{
+				"id": "deepseek-v4.1-flash",
+				"type": "chat",
+				"name": "DeepSeek V4.1 Flash 1214",
+				"canonical_id": "deepseek/deepseek-v4.1-flash-1214",
+				"cost": {
+					"text": {
+						"input": { "price": 0.15, "cache": { "read": 0.003 } },
+						"output": { "price": 0.6 }
+					}
+				},
+				"go": { "monthly_usage": { "go": 100, "go-plus": 200 }, "requests": 5000 }
+			},
+			{
+				"id": "plain-model",
+				"type": "chat",
+				"name": "Plain Model",
+				"cost": {
+					"text": {
+						"input": { "price": 1 },
+						"output": { "price": 2 }
+					}
+				},
+				"go": { "monthly_usage": { "go": 10 } }
+			}
+		]
+	}`)
+	res, err := opencode.ParseOpenCodeAPI(payload)
+	if err != nil {
+		t.Fatalf("ParseOpenCodeAPI err: %v", err)
+	}
+	if len(res.Models) != 2 {
+		t.Fatalf("len(Models) = %d, want 2: %+v", len(res.Models), res.Models)
+	}
+	ds := res.BaseRates["deepseek-v4.1-flash-1214"]
+	if ds.APIID != "deepseek-v4.1-flash" || ds.Input != 0.15 || ds.Output != 0.6 {
+		t.Fatalf("deepseek base rates = %+v, want APIID deepseek-v4.1-flash with 0.15/0.6", ds)
+	}
+	if ds.CacheRead == nil || *ds.CacheRead != 0.003 {
+		t.Fatalf("deepseek CacheRead = %v, want 0.003", ds.CacheRead)
+	}
+	if got := res.GoRequests["deepseek-v4.1-flash-1214"]; got != 5000 {
+		t.Fatalf("deepseek GoRequests = %v, want 5000", got)
+	}
+	plain := res.BaseRates["plain-model"]
+	if plain.APIID != "plain-model" || plain.Input != 1 || plain.Output != 2 {
+		t.Fatalf("plain base rates = %+v, want APIID plain-model with 1/2", plain)
+	}
+	if plain.CacheRead != nil {
+		t.Fatalf("plain CacheRead = %v, want nil (API omits cache.read)", *plain.CacheRead)
+	}
+	if _, ok := res.GoRequests["plain-model"]; ok {
+		t.Fatalf("plain-model should have no GoRequests entry")
+	}
+	for _, pr := range res.Pricing {
+		if pr.ModelID == "plain-model" && pr.Tier == models.TierStandard && pr.CacheRead != 0 {
+			t.Fatalf("plain standard pricing CacheRead = %v, want 0", pr.CacheRead)
+		}
 	}
 }

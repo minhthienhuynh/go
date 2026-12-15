@@ -144,8 +144,8 @@ func (s *upstreamStub) answer() httpclienttest.Answer {
 	})
 }
 
-func validMockHandlers() map[string]mockResponse {
-	apiBody := `{
+func openCodeAPIBody(goUsage, plusUsage float64) string {
+	return fmt.Sprintf(`{
 		"object": "list",
 		"data": [
 			{
@@ -157,32 +157,23 @@ func validMockHandlers() map[string]mockResponse {
 				"limit": {"context": 204800, "output": 131072},
 				"modalities": {"input": ["text"], "output": ["text"]},
 				"capabilities": {"reasoning": {"supported": true}},
-				"go": {"monthly_usage": {"go": 60, "go-plus": 240}}
+				"go": {"monthly_usage": {"go": %v, "go-plus": %v}}
 			}
 		]
-	}`
-	consoleHTML := `<table>
-		<thead><tr><th>Model</th><th>Est. requests / 5 hr</th></tr></thead>
-		<tbody>
-			<tr>
-				<th scope="row"><span>GLM-5</span></th>
-				<td data-allowance-type="requests">
-					<span data-plan="go"><span data-layer="current-value">1,800</span></span>
-					<span data-plan="go-plus"><span data-layer="current-value">7,200</span></span>
-				</td>
-			</tr>
-		</tbody>
-	</table>`
+	}`, goUsage, plusUsage)
+}
+
+func validMockHandlers() map[string]mockResponse {
+	apiBody := openCodeAPIBody(60, 240)
 	openKodoModelsBody := `{"models":[{"code":"glm-5","name":"GLM-5","kind":"chat","is_active":true,"provider":"glm","context_window":204800,"max_output":131072,"capabilities":["text","reasoning"],"input_price_micros_per_mtok":1000000,"output_price_micros_per_mtok":3200000,"cached_input_price_micros_per_mtok":200000}]}`
 	openKodoPlansBody := `{"plans":[{"code":"lite","price_cents":499,"included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000}],"model_allowances":{"lite":{"glm-5":25000000}}}`
 	return map[string]mockResponse{
-		crawl.OpenCodeAPIURL:     {status: http.StatusOK, body: apiBody},
-		crawl.OpenCodeConsoleURL: {status: http.StatusOK, body: consoleHTML},
-		crawl.CommandCodeGoURL:   {status: http.StatusOK, body: validCommandCodeHTML("zhipuai/glm-5", "GLM-5")},
-		crawl.OpenKodoModelsURL:  {status: http.StatusOK, body: openKodoModelsBody},
-		crawl.OpenKodoPlansURL:   {status: http.StatusOK, body: openKodoPlansBody},
-		crawl.AALeaderboardURL:   {status: http.StatusOK, body: `{}`},
-		crawl.ModelsDevURL:       {status: http.StatusOK, body: `{}`},
+		crawl.OpenCodeAPIURL:    {status: http.StatusOK, body: apiBody},
+		crawl.CommandCodeGoURL:  {status: http.StatusOK, body: validCommandCodeHTML("zhipuai/glm-5", "GLM-5")},
+		crawl.OpenKodoModelsURL: {status: http.StatusOK, body: openKodoModelsBody},
+		crawl.OpenKodoPlansURL:  {status: http.StatusOK, body: openKodoPlansBody},
+		crawl.AALeaderboardURL:  {status: http.StatusOK, body: `{}`},
+		crawl.ModelsDevURL:      {status: http.StatusOK, body: `{}`},
 	}
 }
 
@@ -199,13 +190,12 @@ func validCommandCodeHTML(id, name string) string {
 
 func failingAPIHandlers() map[string]mockResponse {
 	return map[string]mockResponse{
-		crawl.OpenCodeAPIURL:     {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.OpenCodeConsoleURL: {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.CommandCodeGoURL:   {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.OpenKodoModelsURL:  {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.OpenKodoPlansURL:   {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.AALeaderboardURL:   {status: http.StatusBadGateway, body: "bad gateway"},
-		crawl.ModelsDevURL:       {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenCodeAPIURL:    {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.CommandCodeGoURL:  {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenKodoModelsURL: {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenKodoPlansURL:  {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.AALeaderboardURL:  {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.ModelsDevURL:      {status: http.StatusBadGateway, body: "bad gateway"},
 	}
 }
 
@@ -224,8 +214,8 @@ func TestLoadPageDataAutoSyncsWhenEmptyAndSkipsWhenPopulated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first LoadPageData: %v", err)
 	}
-	if fetcher.TotalCalls() != 9 {
-		t.Fatalf("expected 9 HTTP calls on initial sync, got %d", fetcher.TotalCalls())
+	if fetcher.TotalCalls() != 8 {
+		t.Fatalf("expected 8 HTTP calls on initial sync, got %d", fetcher.TotalCalls())
 	}
 	if len(first.Database.Models) != 1 || first.Database.Models[0].ID != "glm-5" {
 		t.Fatalf("unexpected models after sync: %+v", first.Database.Models)
@@ -245,18 +235,18 @@ func TestLoadPageDataAutoSyncsWhenEmptyAndSkipsWhenPopulated(t *testing.T) {
 	}
 	pm := first.Database.PlanModels[1]
 	if pm.PlanID != "oc-go" || pm.ModelID != "glm-5" ||
-		pm.EstPer5h == nil || *pm.EstPer5h != 1800 ||
-		pm.EstPerWeek == nil || *pm.EstPerWeek != 4500 ||
-		pm.EstPerMonth == nil || *pm.EstPerMonth != 9000 {
-		t.Fatalf("expected oc-go console-derived estimates (1800, 4500, 9000), got %+v", pm)
+		pm.EstPer5h == nil || *pm.EstPer5h != 822 ||
+		pm.EstPerWeek == nil || *pm.EstPerWeek != 2060 ||
+		pm.EstPerMonth == nil || *pm.EstPerMonth != 4110 {
+		t.Fatalf("expected oc-go API-derived estimates (822, 2060, 4110), got %+v", pm)
 	}
 	plusPM := first.Database.PlanModels[2]
 	if plusPM.PlanID != "oc-go-plus" || plusPM.ModelID != "glm-5" ||
 		plusPM.MonthlyCreditsUSD != 240 ||
-		plusPM.EstPer5h == nil || *plusPM.EstPer5h != 7200 ||
-		plusPM.EstPerWeek == nil || *plusPM.EstPerWeek != 18000 ||
-		plusPM.EstPerMonth == nil || *plusPM.EstPerMonth != 36000 {
-		t.Fatalf("expected oc-go-plus console-derived estimates (7200, 18000, 36000), got %+v", plusPM)
+		plusPM.EstPer5h == nil || *plusPM.EstPer5h != 3290 ||
+		plusPM.EstPerWeek == nil || *plusPM.EstPerWeek != 8220 ||
+		plusPM.EstPerMonth == nil || *plusPM.EstPerMonth != 16400 {
+		t.Fatalf("expected oc-go-plus API-derived estimates (3290, 8220, 16400), got %+v", plusPM)
 	}
 	if first.FetchedAt != "2026-12-04T12:00:00Z" {
 		t.Fatalf("FetchedAt = %q, want 2026-12-04T12:00:00Z", first.FetchedAt)
@@ -532,9 +522,9 @@ func TestLoadPageDataConcurrentColdStartSingleSync(t *testing.T) {
 		}
 		if len(results[i].Database.PlanModels) != 4 ||
 			results[i].Database.PlanModels[1].EstPerMonth == nil ||
-			*results[i].Database.PlanModels[1].EstPerMonth != 9000 ||
+			*results[i].Database.PlanModels[1].EstPerMonth != 4110 ||
 			results[i].Database.PlanModels[2].EstPerMonth == nil ||
-			*results[i].Database.PlanModels[2].EstPerMonth != 36000 {
+			*results[i].Database.PlanModels[2].EstPerMonth != 16400 {
 			t.Fatalf("worker %d unexpected plan_models: %+v", i, results[i].Database.PlanModels)
 		}
 	}
@@ -542,8 +532,8 @@ func TestLoadPageDataConcurrentColdStartSingleSync(t *testing.T) {
 	if len(locker.calls) != workers {
 		t.Fatalf("expected all %d workers to enter WithLock after outer check, got %d calls", workers, len(locker.calls))
 	}
-	if fetcher.TotalCalls() != 9 {
-		t.Fatalf("expected exactly 1 upstream fetch batch (9 HTTP calls), got %d", fetcher.TotalCalls())
+	if fetcher.TotalCalls() != 8 {
+		t.Fatalf("expected exactly 1 upstream fetch batch (8 HTTP calls), got %d", fetcher.TotalCalls())
 	}
 
 	var snapCount int
@@ -573,9 +563,9 @@ func TestSyncRunsProvidersSequentiallyAndHandlesPartialFailure(t *testing.T) {
 
 	// Second sync: opencode succeeds with updated estimates; command-code returns 500.
 	partialHandlers := validMockHandlers()
-	partialHandlers[crawl.OpenCodeConsoleURL] = mockResponse{
+	partialHandlers[crawl.OpenCodeAPIURL] = mockResponse{
 		status: http.StatusOK,
-		body:   `<table><thead><tr><th>Model</th><th>Est</th></tr></thead><tbody><tr><th><span>GLM-5</span></th><td data-allowance-type="requests"><span data-plan="go">2,000</span><span data-plan="go-plus">8,000</span></td></tr></tbody></table>`,
+		body:   openCodeAPIBody(120, 480),
 	}
 	partialHandlers[crawl.CommandCodeGoURL] = mockResponse{status: http.StatusInternalServerError, body: "upstream down"}
 	fetcher.SetHandlers(partialHandlers)
@@ -598,7 +588,7 @@ func TestSyncRunsProvidersSequentiallyAndHandlesPartialFailure(t *testing.T) {
 			byPlan[pm.PlanID] = *pm.EstPerMonth
 		}
 	}
-	if byPlan["oc-go"] != 10000 || byPlan["oc-go-plus"] != 40000 {
+	if byPlan["oc-go"] != 8200 || byPlan["oc-go-plus"] != 32900 {
 		t.Fatalf("expected updated opencode estimates, got %+v", byPlan)
 	}
 	if byPlan["cmd-go"] != 887 {
@@ -755,22 +745,11 @@ func multiModelHandlers(ids []string) map[string]mockResponse {
 	}
 	api.WriteString(`]}`)
 
-	var console strings.Builder
-	console.WriteString(`<table><thead><tr><th>Model</th><th>Est. requests / 5 hr</th></tr></thead><tbody>`)
-	for _, id := range ids {
-		name := "Model " + strings.ToUpper(id[len(id)-1:])
-		console.WriteString(`<tr><th scope="row"><span>` + name + `</span></th>` +
-			`<td data-allowance-type="requests"><span data-plan="go"><span data-layer="current-value">1,800</span></span>` +
-			`<span data-plan="go-plus"><span data-layer="current-value">7,200</span></span></td></tr>`)
-	}
-	console.WriteString(`</tbody></table>`)
-
 	return map[string]mockResponse{
-		crawl.OpenCodeAPIURL:     {status: http.StatusOK, body: api.String()},
-		crawl.OpenCodeConsoleURL: {status: http.StatusOK, body: console.String()},
-		crawl.CommandCodeGoURL:   {status: http.StatusOK, body: validCommandCodeHTML("m-a", "Model A")},
-		crawl.AALeaderboardURL:   {status: http.StatusOK, body: `{}`},
-		crawl.ModelsDevURL:       {status: http.StatusOK, body: `{}`},
+		crawl.OpenCodeAPIURL:   {status: http.StatusOK, body: api.String()},
+		crawl.CommandCodeGoURL: {status: http.StatusOK, body: validCommandCodeHTML("m-a", "Model A")},
+		crawl.AALeaderboardURL: {status: http.StatusOK, body: `{}`},
+		crawl.ModelsDevURL:     {status: http.StatusOK, body: `{}`},
 	}
 }
 

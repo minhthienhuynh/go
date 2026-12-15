@@ -42,7 +42,7 @@ func TestParseCommandCodeGo(t *testing.T) {
 	// Use raw Flight chunk format inside self.__next_f.push([1,"..."]) alongside unescaped props.
 	flightPayload := `5:["$","$L10",null,{"models":[` +
 		// 1. Go model with timeOfDay (effective <= now -> offPeak) and peak tier >128-rune windows, plus AA numeric score (must be ignored)
-		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4.1-flash-1017","name":"DeepSeek V4.1 Flash","vendor":"DeepSeek","minPlanName":"Go","contextWindow":128000,"vision":false,"reasoning":true,"caps":{"text":true,"vision":false,"reasoning":true},"releaseDate":"$undefined","intelligenceIndex":39.5,"codingIndex":38.0,"deal":"$undefined","tiers":[{"rates":{"input":0.20,"output":0.80,"cacheRead":0.02,"cacheWrite":0.05}}],"timeOfDay":{"effective":"2026-10-01T00:00:00Z","offPeak":{"input":0.15,"output":0.60,"cacheRead":0.003,"cacheWrite":0.01},"peak":{"input":0.30,"output":1.20,"cacheRead":0.006,"cacheWrite":0.02},"windows":"` + longWindows + `"}},` +
+		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4-1-flash","name":"DeepSeek V4.1 Flash","vendor":"DeepSeek","minPlanName":"Go","contextWindow":128000,"vision":false,"reasoning":true,"caps":{"text":true,"vision":false,"reasoning":true},"releaseDate":"$undefined","intelligenceIndex":39.5,"codingIndex":38.0,"deal":"$undefined","tiers":[{"rates":{"input":0.20,"output":0.80,"cacheRead":0.02,"cacheWrite":0.05}}],"timeOfDay":{"effective":"2026-10-01T00:00:00Z","offPeak":{"input":0.15,"output":0.60,"cacheRead":0.003,"cacheWrite":0.01},"peak":{"input":0.30,"output":1.20,"cacheRead":0.006,"cacheWrite":0.02},"windows":"` + longWindows + `"}},` +
 		// 2. Model with expired free deal (expires < now -> KEEP!)
 		`{"id":"ZhipuAI/GLM-5.3-FlashX","slug":"glm-5.3-flashx","name":"GLM-5.3-FlashX","vendor":"Z.AI","minPlanName":"","contextWindow":"$undefined","caps":{"text":true,"vision":false,"reasoning":true},"releaseDate":"2026-08-15T00:00:00Z","intelligenceIndex":27.7,"codingIndex":26.1,"deal":{"free":true,"expires":"2026-09-24T23:59:59Z"},"tiers":[{"rates":{"input":0.10,"output":0.40,"cacheRead":0.01,"cacheWrite":"$undefined"}}],"timeOfDay":"$undefined"},` +
 		// 3. Model covered by #older-models (first tier only for Qwen 3.7 Flash)
@@ -114,7 +114,7 @@ func TestParseCommandCodeGo(t *testing.T) {
 		}
 	}
 
-	ds, ok := modelsByID["deepseek-v4.1-flash-1017"]
+	ds, ok := modelsByID["deepseek-v4.1-flash-1214"]
 	if !ok || ds.ctx == nil || *ds.ctx != 128000 || ds.rd != nil || !ds.rsn || ds.vis {
 		t.Fatalf("unexpected deepseek-v4.1-flash model: %+v", ds)
 	}
@@ -135,13 +135,13 @@ func TestParseCommandCodeGo(t *testing.T) {
 		if pr.ProviderID != "command-code" {
 			t.Fatalf("unexpected ProviderID %q, want command-code", pr.ProviderID)
 		}
-		if pr.ModelID == "deepseek-v4.1-flash-1017" && pr.Tier == "standard" {
+		if pr.ModelID == "deepseek-v4.1-flash-1214" && pr.Tier == "standard" {
 			dsStdFound = true
 			if pr.Input != 0.15 || pr.Output != 0.60 || pr.CacheRead != 0.003 || pr.CacheWrite == nil || *pr.CacheWrite != 0.01 {
 				t.Fatalf("unexpected ds standard pricing (expected offPeak rates): %+v", pr)
 			}
 		}
-		if pr.ModelID == "deepseek-v4.1-flash-1017" && pr.Tier == "peak" {
+		if pr.ModelID == "deepseek-v4.1-flash-1214" && pr.Tier == "peak" {
 			dsPeakFound = true
 			if pr.Input != 0.30 || pr.Output != 1.20 || pr.CacheRead != 0.006 {
 				t.Fatalf("unexpected ds peak pricing: %+v", pr)
@@ -187,7 +187,7 @@ func TestParseCommandCodeGo(t *testing.T) {
 		}
 	}
 
-	dsEst := estMap["deepseek-v4.1-flash-1017"]
+	dsEst := estMap["deepseek-v4.1-flash-1214"]
 	if dsEst.credits != 10 || dsEst.month != 23800 || dsEst.h5 != 7140 || dsEst.week != 14300 {
 		t.Fatalf("deepseek-v4.1-flash estimates mismatch: %+v", dsEst)
 	}
@@ -217,7 +217,7 @@ func TestParseCommandCodeGo(t *testing.T) {
 func goatTestGoHTML(t *testing.T) []byte {
 	t.Helper()
 	flight := `5:["$","$L10",null,{"models":[` +
-		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4.1-flash-1017","name":"DeepSeek V4.1 Flash","vendor":"DeepSeek","minPlanName":"Go","contextWindow":128000,"caps":{"text":true,"vision":false,"reasoning":true},"releaseDate":"$undefined","intelligenceIndex":"$undefined","deal":"$undefined","tiers":[{"rates":{"input":0.20,"output":0.80,"cacheRead":0.02}}],"timeOfDay":"$undefined"},` +
+		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4-1-flash","name":"DeepSeek V4.1 Flash","vendor":"DeepSeek","minPlanName":"Go","contextWindow":128000,"caps":{"text":true,"vision":false,"reasoning":true},"releaseDate":"$undefined","intelligenceIndex":"$undefined","deal":"$undefined","tiers":[{"rates":{"input":0.20,"output":0.80,"cacheRead":0.02}}],"timeOfDay":"$undefined"},` +
 		`{"id":"anthropic/claude-goat","slug":"claude-goat","name":"Claude GOAT","vendor":"Anthropic","minPlanName":"GOAT","contextWindow":200000,"caps":{"text":true},"releaseDate":"2026-11-01","intelligenceIndex":45.0,"deal":"$undefined","tiers":[{"rates":{"input":3,"output":15,"cacheRead":0.3}}],"timeOfDay":"$undefined"},` +
 		`{"id":"typesafe/jev-1.14.0","slug":"jev-1.14.0","name":"Jev 1.14.0","vendor":"Typesafe","minPlanName":"GOAT","contextWindow":262000,"caps":{"text":true},"releaseDate":"2026-11-30","intelligenceIndex":40.0,"deal":"$undefined","tiers":[{"rates":{"input":0.042,"output":0,"cacheRead":0}}],"timeOfDay":"$undefined"},` +
 		`{"id":"alibaba/qwen3.7-flash","slug":"qwen3.7-flash","name":"Qwen 3.7 Flash","vendor":"Alibaba","minPlanName":"Go","contextWindow":65536,"caps":{"text":true},"releaseDate":"2026-03-01","intelligenceIndex":20.0,"deal":"$undefined","tiers":[{"rates":{"input":0.20,"output":1.00,"cacheRead":0.02}}],"timeOfDay":"$undefined"}` +
@@ -262,7 +262,7 @@ func TestBuildProviderDataWithGoatPage(t *testing.T) {
 	for _, m := range data.Models {
 		modelIDs[m.ID] = true
 	}
-	for _, want := range []string{"deepseek-v4.1-flash-1017", "claude-goat", "jev-1.14.0", "qwen3.7-flash"} {
+	for _, want := range []string{"deepseek-v4.1-flash-1214", "claude-goat", "jev-1.14.0", "qwen3.7-flash"} {
 		if !modelIDs[want] {
 			t.Fatalf("missing union model %q in %+v", want, data.Models)
 		}
@@ -289,11 +289,11 @@ func TestBuildProviderDataWithGoatPage(t *testing.T) {
 	}
 	// DS Go: budget $10, cost (800*.15+200*.60+50000*.003)/1e6 = .00039 -> 25600
 	// DS GOAT: budget $100, fractions .2/.5 -> 256000, week 128000
-	if est["cmd-go|deepseek-v4.1-flash-1017"] != 25600 {
-		t.Fatalf("DS cmd-go est = %v, want 25600: %+v", est["cmd-go|deepseek-v4.1-flash-1017"], data.PlanModels)
+	if est["cmd-go|deepseek-v4.1-flash-1214"] != 25600 {
+		t.Fatalf("DS cmd-go est = %v, want 25600: %+v", est["cmd-go|deepseek-v4.1-flash-1214"], data.PlanModels)
 	}
-	if est["cmd-goat|deepseek-v4.1-flash-1017"] != 256000 || estWeek["cmd-goat|deepseek-v4.1-flash-1017"] != 128000 {
-		t.Fatalf("DS cmd-goat est/week = %v/%v, want 256000/128000", est["cmd-goat|deepseek-v4.1-flash-1017"], estWeek["cmd-goat|deepseek-v4.1-flash-1017"])
+	if est["cmd-goat|deepseek-v4.1-flash-1214"] != 256000 || estWeek["cmd-goat|deepseek-v4.1-flash-1214"] != 128000 {
+		t.Fatalf("DS cmd-goat est/week = %v/%v, want 256000/128000", est["cmd-goat|deepseek-v4.1-flash-1214"], estWeek["cmd-goat|deepseek-v4.1-flash-1214"])
 	}
 	// Claude GOAT: budget $20, cost (800*3+180*15+50000*.3)/1e6 = .0201 -> 995; no cmd-go estimate
 	if est["cmd-goat|claude-goat"] != 995 {
@@ -399,7 +399,7 @@ func TestBuildProviderDataGoatMissingRatesFallsBack(t *testing.T) {
 	// cost = (800*.2 + 200*.8 + 50000*.02)/1e6 = .00132 -> 20/.00132 = 15200
 	found := false
 	for _, e := range data.PlanModels {
-		if e.PlanID == "cmd-goat" && e.ModelID == "deepseek-v4.1-flash-1017" {
+		if e.PlanID == "cmd-goat" && e.ModelID == "deepseek-v4.1-flash-1214" {
 			found = true
 			if e.EstPerMonth == nil || *e.EstPerMonth != 15200 {
 				t.Fatalf("DS cmd-goat fallback est = %+v, want 15200", e)
