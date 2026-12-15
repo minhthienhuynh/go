@@ -95,6 +95,7 @@ export function PlanComparisonFilterBar({
                     className={`${CONTROL_CLASS} w-full px-2 sm:w-40`}
                 >
                     <option value="native">Native</option>
+                    <option value="opencode">OpenCode</option>
                     <option value="commandcode">Command Code</option>
                     <option value="openkodo">OpenKodo</option>
                     <option value="tokenharbor">Token Harbor</option>

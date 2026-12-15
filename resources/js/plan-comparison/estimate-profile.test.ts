@@ -206,3 +206,80 @@ describe('tokenharbor profile', () => {
         expect(activeDealMultiple('claude-haiku-5.5', new Date('2026-10-15T13:00:00Z'))).toBeNull();
     });
 });
+
+describe('opencode profile (Console script shapes)', () => {
+    it('recomputes cross-provider plans with the default shape', () => {
+        // cost = (800*1 + 65000*0.2 + 250*3.2)/1e6 = 0.0146; 60/0.0146 = 4109.58... -> 4110
+        expect(
+            estimateRequests(
+                'opencode',
+                60,
+                { input: 1, output: 3.2, cache_read: 0.2 },
+                null,
+                'glm-5',
+                undefined,
+                'commandcode',
+            ),
+        ).toBe(4110);
+    });
+
+    it('resolves override shapes through DB-id aliases', () => {
+        // deepseek-v4.1-flash-1214 -> deepseek-v4.1-flash shape (410/71300/310):
+        // cost = 0.0004614; 100/0.0004614 = 216716.9... -> 217000 (default shape would give 215000)
+        expect(
+            estimateRequests(
+                'opencode',
+                100,
+                { input: 0.15, output: 0.6, cache_read: 0.003 },
+                null,
+                'deepseek-v4.1-flash-1214',
+                undefined,
+                'commandcode',
+            ),
+        ).toBe(217000);
+        // muse-spark-1.3 -> muse-spark-1.3-contributor shape (620/71400/300):
+        // cost = 0.0002648; 60/0.0002648 = 226586.09... -> 227000
+        expect(
+            estimateRequests(
+                'opencode',
+                60,
+                { input: 0.1, output: 0.2, cache_read: 0.002 },
+                null,
+                'muse-spark-1.3',
+                undefined,
+                'commandcode',
+            ),
+        ).toBe(227000);
+    });
+
+    it('anchors OpenCode own plans on the backend native estimate', () => {
+        expect(
+            estimateProfileValues(
+                'opencode',
+                100,
+                { input: 0.15, output: 0.6, cache_read: 0.003 },
+                216000,
+                'deepseek-v4.1-flash-1214',
+                undefined,
+                'opencode',
+            ),
+        ).toEqual({ request: 216000, baseRequest: 216000 });
+    });
+
+    it('falls back to native for missing pricing, zero cost, and non-positive budget', () => {
+        const p = { input: 0.15, output: 0.6, cache_read: 0.003 };
+        expect(estimateRequests('opencode', 60, null, 777, 'glm-5', undefined, 'commandcode')).toBe(777);
+        expect(
+            estimateRequests(
+                'opencode',
+                60,
+                { input: 0, output: 0, cache_read: 0 },
+                777,
+                'glm-5',
+                undefined,
+                'commandcode',
+            ),
+        ).toBe(777);
+        expect(estimateRequests('opencode', 0, p, 777, 'glm-5', undefined, 'commandcode')).toBe(777);
+    });
+});

@@ -253,3 +253,22 @@ describe('tokenharbor estimate profile persistence', () => {
         expect(state.estimateProfile).toBe('tokenharbor');
     });
 });
+
+describe('opencode estimate profile persistence', () => {
+    it('accepts opencode as a stored estimateProfile', () => {
+        const storage = new MemoryStorage();
+        writeStoredViewState(
+            {
+                filters: DEFAULTS.filters,
+                sortOption: 'newest',
+                chartMetric: 'credit',
+                planSelection: {},
+                estimateProfile: 'opencode',
+            },
+            storage,
+        );
+        expect(storage.getItem('pc-estimate-profile')).toBe('"opencode"');
+        const state = resolveViewState({ stored: readStoredViewState(storage), plans: [], defaults: DEFAULTS });
+        expect(state.estimateProfile).toBe('opencode');
+    });
+});

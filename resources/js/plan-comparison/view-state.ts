@@ -107,7 +107,11 @@ function resolveChartMetric(stored: unknown, fallback: ChartMetric): ChartMetric
 }
 
 function resolveEstimateProfile(stored: unknown, fallback: EstimateProfile): EstimateProfile {
-    return stored === 'native' || stored === 'commandcode' || stored === 'openkodo' || stored === 'tokenharbor'
+    return stored === 'native' ||
+        stored === 'opencode' ||
+        stored === 'commandcode' ||
+        stored === 'openkodo' ||
+        stored === 'tokenharbor'
         ? stored
         : fallback;
 }

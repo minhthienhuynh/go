@@ -211,7 +211,9 @@ export function normalizePlanComparisonDatabase(
         // not, so multiply their total by the multiple and keep the segment
         // base at the unboosted recompute.
         const alreadyBoosted =
-            estimateProfile === 'native' || (estimateProfile === 'tokenharbor' && meta.providerId === 'tokenharbor');
+            estimateProfile === 'native' ||
+            (estimateProfile === 'tokenharbor' && meta.providerId === 'tokenharbor') ||
+            (estimateProfile === 'opencode' && meta.providerId === 'opencode');
         let request = values.request;
         let baseRequest: number | null;
         const backendBase = positiveFiniteOrNull(pm.base_est_per_month);

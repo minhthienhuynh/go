@@ -681,6 +681,26 @@ describe('fundingWithPlans & negative est_per_month', () => {
         expect(fundingWithPlans(boostedRow, normalized.selectedPlans)[0]?.value).toBe('$10 · 600 req/mo (2× deal)');
     });
 
+    it('does not double-apply the deal multiple under the opencode profile anchor', () => {
+        const db = sampleDatabase();
+        const pm = db.plan_models.find((r) => r.plan_id === 'oc-go' && r.model_id === 'glm-5.2')!;
+        pm.boost_multiple = 2;
+        pm.base_est_per_month = 300;
+        const normalized = normalizePlanComparisonDatabase(
+            db,
+            {
+                hideOldModels: true,
+                oldBefore: DEFAULT_OLD_BEFORE,
+                hideLowIntel: false,
+                intelThreshold: DEFAULT_INTEL_THRESHOLD,
+            },
+            undefined,
+            'opencode',
+        );
+        const boostedRow = normalized.creditRows.find((r) => r.model.id === 'glm-5.2')!;
+        expect(fundingWithPlans(boostedRow, normalized.selectedPlans)[0]?.value).toBe('$10 · 600 req/mo (2× deal)');
+    });
+
     it('excludes negative est_per_month from dotRows and formats funding rows', () => {
         const db = sampleDatabase();
         db.plan_models[2]!.est_per_month = -5;
