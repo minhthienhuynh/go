@@ -71,8 +71,7 @@ export function deviceTimeZoneLabel(timeZone: string, now: Date = new Date()): s
         offset = undefined;
     }
     if (!offset) return timeZone;
-    const normalized = offset === 'GMT' ? 'GMT' : normalizeGmtOffset(offset);
-    return `${normalized} · ${timeZone}`;
+    return offset === 'GMT' ? 'GMT' : normalizeGmtOffset(offset);
 }
 
 function sortedUniqueDays(days: readonly number[]): number[] {

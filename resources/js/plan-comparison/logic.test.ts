@@ -733,8 +733,8 @@ describe('modelInfoFields', () => {
         expect(byLabel.get('Now')?.value).toBe('Peak · ends in 12h');
         expect(byLabel.get('Peak rate')?.value).toBe('$0.15 / $0.6 / cache $0.003 per 1M');
         expect(byLabel.get('Peak rate')?.active).toBe(true);
-        expect(byLabel.get('Peak hours')?.value).toBe('Daily 07:00–21:00 (GMT+7 · Asia/Ho_Chi_Minh)');
-        expect(byLabel.get('Peak hours (UTC)')?.value).toBe('Daily 00:00–14:00 UTC');
+        expect(byLabel.get('Peak hours')?.value).toBe('Daily 07:00–21:00 (GMT+7)');
+        expect(byLabel.get('Peak hours (UTC)')?.value).toBe('00:00–14:00 UTC');
         expect(byLabel.get('Off-peak rate')?.value).toBe('$0.075 / $0.3 / cache $0.0015 per 1M');
         expect(byLabel.get('Off-peak rate')?.active).toBe(false);
         expect(byLabel.get('Off-peak hours')?.value).toBe('All other times');
@@ -1285,8 +1285,8 @@ describe('chart-shared helpers', () => {
         expect(byLabel.get('Now')?.value).toBe('Peak · ends in 12h');
         expect(byLabel.get('Peak rate')?.value).toBe('$0.15 / $0.6 / cache $0.003 per 1M');
         expect(byLabel.get('Peak rate')?.active).toBe(true);
-        expect(byLabel.get('Peak hours')?.value).toBe('Daily 07:00–21:00 (GMT+7 · Asia/Ho_Chi_Minh)');
-        expect(byLabel.get('Peak hours (UTC)')?.value).toBe('Daily 00:00–14:00 UTC');
+        expect(byLabel.get('Peak hours')?.value).toBe('Daily 07:00–21:00 (GMT+7)');
+        expect(byLabel.get('Peak hours (UTC)')?.value).toBe('00:00–14:00 UTC');
         expect(byLabel.get('Off-peak rate')?.active).toBe(false);
         expect(content.timeRates?.peak.input).toBe(0.15);
         expect(content.model?.id).toBe('deepseek-v4.1-flash-1017');

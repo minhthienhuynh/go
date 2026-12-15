@@ -162,9 +162,10 @@ function timeOfDayFields(timeRates: TimeOfDayRates, now: Date, timeZone: string)
         },
     ];
     if (timeZone !== 'UTC') {
+        const utcValue = timeRates.peakSchedule?.trim() || formatPeakHoursUTC(timeRates.windows);
         fields.push({
             label: 'Peak hours (UTC)',
-            value: timeRates.peakSchedule?.trim() || formatPeakHoursUTC(timeRates.windows),
+            value: utcValue.replace(/^Daily /, ''),
         });
     }
     if (timeRates.offPeak) {

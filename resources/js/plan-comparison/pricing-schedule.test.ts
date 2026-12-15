@@ -40,7 +40,7 @@ describe('pricing schedule', () => {
         const now = new Date('2026-12-15T00:00:00Z');
         expect(formatPeakHoursLocal(monFri, 'Asia/Ho_Chi_Minh', now)).toBe('Mon–Fri 08:00–11:00 & 13:00–17:00');
         expect(formatPeakHoursLocal(monFri, 'America/New_York', now)).toBe('Sun–Thu 20:00–23:00 & Mon–Fri 01:00–05:00');
-        expect(deviceTimeZoneLabel('Asia/Ho_Chi_Minh', now)).toBe('GMT+7 · Asia/Ho_Chi_Minh');
+        expect(deviceTimeZoneLabel('Asia/Ho_Chi_Minh', now)).toBe('GMT+7');
         expect(deviceTimeZoneLabel('UTC', now)).toBe('UTC');
     });
 
