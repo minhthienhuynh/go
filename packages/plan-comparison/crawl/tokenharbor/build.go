@@ -60,11 +60,49 @@ type thCache struct {
 	Write *float64 `json:"write"`
 }
 
+type thPeakWindow struct {
+	StartMinuteUTC int   `json:"startMinuteUtc"`
+	EndMinuteUTC   int   `json:"endMinuteUtc"`
+	Days           []int `json:"days"`
+}
+
+type thOffPeakHours struct {
+	StartMinuteUTC int            `json:"startMinuteUtc"`
+	EndMinuteUTC   int            `json:"endMinuteUtc"`
+	PeakWindows    []thPeakWindow `json:"peakWindows"`
+}
+
 type thOffPeak struct {
-	PriceIn   float64  `json:"priceIn"`
-	PriceOut  float64  `json:"priceOut"`
-	CacheRead *float64 `json:"cacheRead"`
-	Window    string   `json:"window"`
+	PriceIn   float64         `json:"priceIn"`
+	PriceOut  float64         `json:"priceOut"`
+	CacheRead *float64        `json:"cacheRead"`
+	Window    string          `json:"window"`
+	Hours     *thOffPeakHours `json:"hours"`
+}
+
+func peakWindowsFromHours(hours *thOffPeakHours) []models.PricingWindow {
+	if hours == nil {
+		return nil
+	}
+	if len(hours.PeakWindows) > 0 {
+		out := make([]models.PricingWindow, 0, len(hours.PeakWindows))
+		for _, w := range hours.PeakWindows {
+			out = append(out, models.PricingWindow{
+				Days:           append([]int(nil), w.Days...),
+				StartMinuteUTC: w.StartMinuteUTC,
+				EndMinuteUTC:   w.EndMinuteUTC,
+			})
+		}
+		return out
+	}
+	var out []models.PricingWindow
+	if hours.StartMinuteUTC > 0 {
+		out = append(out, models.PricingWindow{Days: []int{1, 2, 3, 4, 5, 6, 7}, StartMinuteUTC: 0, EndMinuteUTC: hours.StartMinuteUTC})
+	}
+	if hours.EndMinuteUTC > 0 && hours.EndMinuteUTC < 1440 {
+		out = append(out, models.PricingWindow{Days: []int{1, 2, 3, 4, 5, 6, 7}, StartMinuteUTC: hours.EndMinuteUTC, EndMinuteUTC: 1440})
+	}
+	return out
 }
 
 type thCatalogRow struct {
@@ -279,6 +317,10 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 			}
 		}
 		if hasRow && (row.PriceIn != 0 || row.PriceOut != 0 || cacheRead != 0 || hasCacheWrite) {
+			var windows []models.PricingWindow
+			if row.OffPeak != nil {
+				windows = peakWindowsFromHours(row.OffPeak.Hours)
+			}
 			stdRow := models.ModelPricing{
 				ProviderID: provider.ID,
 				ModelID:    modelID,
@@ -291,23 +333,12 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 				cw := cacheWriteVal
 				stdRow.CacheWrite = &cw
 			}
-			pricing = append(pricing, stdRow)
-
-			if row.ListIn != nil && row.ListOut != nil {
-				peakRow := models.ModelPricing{
-					ProviderID: provider.ID,
-					ModelID:    modelID,
-					Tier:       models.TierPeak,
-					Input:      *row.ListIn,
-					Output:     *row.ListOut,
-					CacheRead:  cacheRead,
-				}
-				if hasCacheWrite {
-					cw := cacheWriteVal
-					peakRow.CacheWrite = &cw
-				}
-				pricing = append(pricing, peakRow)
+			if len(windows) > 0 {
+				stdRow.PeakWindows = models.NewPeakWindows(windows)
+				schedule := crawl.FormatWindowsUTC(windows)
+				stdRow.PeakSchedule = &schedule
 			}
+			pricing = append(pricing, stdRow)
 
 			if row.OffPeak != nil && (row.OffPeak.PriceIn != 0 || row.OffPeak.PriceOut != 0) &&
 				(row.OffPeak.PriceIn != row.PriceIn || row.OffPeak.PriceOut != row.PriceOut) {
