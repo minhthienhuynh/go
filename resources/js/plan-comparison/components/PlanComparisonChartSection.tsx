@@ -1,9 +1,11 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { RendererChart } from '@tanstack/charts/react/tooltip';
 import type { ChartTooltipBodyRenderContext } from '@tanstack/charts/react/tooltip';
-import type { ChartValue, DomChartDefinition } from '@tanstack/charts';
+import type { ChartTooltipContent, ChartValue, DomChartDefinition } from '@tanstack/charts';
 import { createChartMotionRenderer } from '../chart-shared';
+import type { ModelTooltipContent } from '../chart-shared';
+import { modelInfoFields } from '../model-info';
 
 const TOOLTIP_CARD_CLASS =
     'w-max max-w-[min(26rem,calc(100vw-1.5rem))] rounded-xl border border-slate-200 bg-white/95 px-3 py-2.5 text-xs leading-relaxed text-slate-900 shadow-lg backdrop-blur-xs dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-100';
@@ -90,16 +92,38 @@ function CapabilityIcons({ value }: { value: string }) {
     );
 }
 
-export function renderModelTooltipBody<TDatum, TXValue extends ChartValue, TYValue extends ChartValue>({
-    content,
-    defaultBody,
-}: ChartTooltipBodyRenderContext<TDatum, TXValue, TYValue>) {
-    if (typeof content === 'string') {
-        return <div className={TOOLTIP_CARD_CLASS}>{content}</div>;
-    }
+function useNow(intervalMs = 30_000): Date {
+    const [now, setNow] = useState(() => new Date());
+    useEffect(() => {
+        let timeout: ReturnType<typeof setTimeout>;
+        const schedule = () => {
+            const delay = intervalMs - (Date.now() % intervalMs);
+            timeout = setTimeout(() => {
+                setNow(new Date());
+                schedule();
+            }, delay);
+        };
+        schedule();
+        return () => clearTimeout(timeout);
+    }, [intervalMs]);
+    return now;
+}
 
+interface TooltipSpecRow {
+    label: string;
+    value: string;
+    active?: boolean;
+}
+
+function ModelTooltipCard({ content, defaultBody }: { content: ChartTooltipContent; defaultBody: ReactNode }) {
+    const now = useNow();
+    const meta = content as ModelTooltipContent;
     const fundingRows = content.rows.filter((row) => Boolean(row.color));
-    const specRows = content.rows.filter((row) => !row.color);
+    const specRows: TooltipSpecRow[] = meta.model
+        ? modelInfoFields(meta.model, meta.pricing ?? null, meta.peakPricing ?? null, meta.timeRates ?? null, {
+              now,
+          })
+        : content.rows.filter((row) => !row.color);
 
     if (fundingRows.length === 0 && specRows.length === 0 && !content.title) {
         return defaultBody;
@@ -145,11 +169,27 @@ export function renderModelTooltipBody<TDatum, TXValue extends ChartValue, TYVal
             {specRows.length > 0 && (
                 <div className="space-y-1" aria-hidden="true">
                     {specRows.map((row) => (
-                        <div key={row.label} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4">
-                            <span className="shrink-0 whitespace-nowrap text-slate-500 dark:text-zinc-400">
+                        <div
+                            key={row.label}
+                            data-active={String(row.active === true)}
+                            className={`-mx-1.5 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 rounded-md px-1.5 py-0.5 ${
+                                row.active
+                                    ? 'bg-slate-100 font-semibold text-slate-950 dark:bg-zinc-800 dark:text-white'
+                                    : ''
+                            }`}
+                        >
+                            <span
+                                className={`shrink-0 whitespace-nowrap ${
+                                    row.active ? '' : 'text-slate-500 dark:text-zinc-400'
+                                }`}
+                            >
                                 {row.label}
                             </span>
-                            <span className="inline-flex items-center justify-end text-right font-medium text-slate-900 tabular-nums wrap-break-word dark:text-zinc-100">
+                            <span
+                                className={`inline-flex items-center justify-end text-right tabular-nums wrap-break-word ${
+                                    row.active ? '' : 'font-medium text-slate-900 dark:text-zinc-100'
+                                }`}
+                            >
                                 {row.label === 'Caps' ? <CapabilityIcons value={row.value} /> : row.value}
                             </span>
                         </div>
@@ -158,6 +198,17 @@ export function renderModelTooltipBody<TDatum, TXValue extends ChartValue, TYVal
             )}
         </div>
     );
+}
+
+export function renderModelTooltipBody<TDatum, TXValue extends ChartValue, TYValue extends ChartValue>({
+    content,
+    defaultBody,
+}: ChartTooltipBodyRenderContext<TDatum, TXValue, TYValue>) {
+    if (typeof content === 'string') {
+        return <div className={TOOLTIP_CARD_CLASS}>{content}</div>;
+    }
+
+    return <ModelTooltipCard content={content} defaultBody={defaultBody} />;
 }
 
 interface PlanComparisonChartSectionProps<

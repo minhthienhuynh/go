@@ -1,11 +1,26 @@
 import { formatUsd } from './format-usd';
 import type { EnrichedModelRow, PlanFunding } from './normalize';
 import type { PlanComparisonPlanMeta } from './plan-colors';
+import {
+    deviceTimeZone,
+    deviceTimeZoneLabel,
+    formatPeakHoursLocal,
+    formatPeakHoursUTC,
+    formatRemaining,
+    isPeakAt,
+    nextTransition,
+} from './pricing-schedule';
 import type { AIModel, ModelPricing, PricingWindow } from './types';
 
 export interface ModelInfoField {
     label: string;
     value: string;
+    active?: boolean;
+}
+
+export interface ModelInfoOptions {
+    now?: Date;
+    timeZone?: string;
 }
 
 export interface TimeOfDayRates {
@@ -115,23 +130,76 @@ function peakRateField(peak: ModelPricing | null | undefined): ModelInfoField | 
     };
 }
 
+function rateSummary(pricing: ModelPricing): string {
+    const parts: string[] = [];
+    if (pricing.input > 0) parts.push(`$${displayNumber(pricing.input)} in`);
+    if (pricing.output > 0) parts.push(`$${displayNumber(pricing.output)} out`);
+    if (pricing.cache_read > 0) parts.push(`$${displayNumber(pricing.cache_read)} cache read`);
+    if (pricing.cache_write != null && pricing.cache_write > 0) {
+        parts.push(`$${displayNumber(pricing.cache_write)} cache write`);
+    }
+    return parts.length ? `${parts.join(' / ')} per 1M tokens` : '';
+}
+
+function timeOfDayFields(timeRates: TimeOfDayRates, now: Date, timeZone: string): ModelInfoField[] {
+    const peakNow = isPeakAt(timeRates.windows, now);
+    const next = nextTransition(timeRates.windows, now);
+    const remaining = next ? formatRemaining(next.getTime() - now.getTime()) : null;
+    const nowValue = peakNow
+        ? remaining
+            ? `Peak · ends in ${remaining}`
+            : 'Peak'
+        : remaining
+          ? `Off-peak · peak in ${remaining}`
+          : 'Off-peak';
+
+    const fields: ModelInfoField[] = [
+        { label: 'Now', value: nowValue },
+        { label: 'Peak rate', value: rateSummary(timeRates.peak), active: peakNow },
+        {
+            label: 'Peak hours',
+            value: `${formatPeakHoursLocal(timeRates.windows, timeZone, now)} (${deviceTimeZoneLabel(timeZone, now)})`,
+        },
+    ];
+    if (timeZone !== 'UTC') {
+        fields.push({
+            label: 'Peak hours (UTC)',
+            value: timeRates.peakSchedule?.trim() || formatPeakHoursUTC(timeRates.windows),
+        });
+    }
+    if (timeRates.offPeak) {
+        fields.push(
+            { label: 'Off-peak rate', value: rateSummary(timeRates.offPeak), active: !peakNow },
+            { label: 'Off-peak hours', value: 'All other times' },
+        );
+    }
+    return fields.filter((field) => field.value !== '');
+}
+
 export function modelInfoFields(
     model: AIModel,
     pricing: ModelPricing | null,
     peakPricing: ModelPricing | null = null,
+    timeRates: TimeOfDayRates | null = null,
+    options: ModelInfoOptions = {},
 ): ModelInfoField[] {
+    const priceFields: (ModelInfoField | null)[] = timeRates
+        ? timeOfDayFields(timeRates, options.now ?? new Date(), options.timeZone ?? deviceTimeZone())
+        : [
+              priceField('Input price', pricing?.input),
+              priceField('Output price', pricing?.output),
+              priceField('Cache read', pricing?.cache_read),
+              priceField('Cache write', pricing?.cache_write),
+              peakRateField(peakPricing),
+              peakPricing?.peak_schedule ? { label: 'Peak hours (UTC)', value: peakPricing.peak_schedule } : null,
+          ];
     const candidates: (ModelInfoField | null)[] = [
         model.intelligence_index != null
             ? { label: 'Intelligence', value: displayNumber(model.intelligence_index) }
             : null,
         model.context_window != null ? { label: 'Context', value: formatTokenCount(model.context_window) } : null,
         model.output_limit != null ? { label: 'Output', value: formatTokenCount(model.output_limit) } : null,
-        priceField('Input price', pricing?.input),
-        priceField('Output price', pricing?.output),
-        priceField('Cache read', pricing?.cache_read),
-        priceField('Cache write', pricing?.cache_write),
-        peakRateField(peakPricing),
-        peakPricing?.peak_schedule ? { label: 'Peak hours (UTC)', value: peakPricing.peak_schedule } : null,
+        ...priceFields,
         capsValue(model),
         model.release_date ? { label: 'Released', value: formatDate(model.release_date) } : null,
     ];

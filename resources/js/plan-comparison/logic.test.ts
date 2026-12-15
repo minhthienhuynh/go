@@ -693,6 +693,62 @@ describe('modelInfoFields', () => {
         expect(byLabel['Released']).toBe('Sep 10, 2026');
     });
 
+    it('renders both time-of-day rates and highlights the active tier', () => {
+        const model: AIModel = {
+            id: 'ds-flash-1017',
+            name: 'DeepSeek V4.1 Flash 1017',
+            supports_text: true,
+            supports_vision: false,
+            supports_reasoning: true,
+        };
+        const peak: ModelPricing = {
+            provider_id: 'tokenharbor',
+            model_id: model.id,
+            tier: 'standard',
+            peak_schedule: 'Daily 00:00–14:00 UTC',
+            peak_windows: [{ days: [1, 2, 3, 4, 5, 6, 7], start_minute_utc: 0, end_minute_utc: 840 }],
+            input: 0.15,
+            output: 0.6,
+            cache_read: 0.003,
+            cache_write: null,
+        };
+        const offPeak: ModelPricing = {
+            provider_id: 'tokenharbor',
+            model_id: model.id,
+            tier: 'off_peak',
+            input: 0.075,
+            output: 0.3,
+            cache_read: 0.0015,
+            cache_write: null,
+        };
+        const rates = resolveTimeOfDayRates({ standard: peak, peak: null, offPeak })!;
+
+        const byLabel = new Map(
+            modelInfoFields(model, peak, null, rates, {
+                now: new Date('2026-12-15T02:00:00Z'),
+                timeZone: 'Asia/Ho_Chi_Minh',
+            }).map((f) => [f.label, f]),
+        );
+
+        expect(byLabel.get('Now')?.value).toBe('Peak · ends in 12h');
+        expect(byLabel.get('Peak rate')?.value).toBe('$0.15 in / $0.6 out / $0.003 cache read per 1M tokens');
+        expect(byLabel.get('Peak rate')?.active).toBe(true);
+        expect(byLabel.get('Peak hours')?.value).toBe('Daily 07:00–21:00 (GMT+7 · Asia/Ho_Chi_Minh)');
+        expect(byLabel.get('Peak hours (UTC)')?.value).toBe('Daily 00:00–14:00 UTC');
+        expect(byLabel.get('Off-peak rate')?.value).toBe('$0.075 in / $0.3 out / $0.0015 cache read per 1M tokens');
+        expect(byLabel.get('Off-peak rate')?.active).toBe(false);
+        expect(byLabel.get('Off-peak hours')?.value).toBe('All other times');
+
+        const offPeakFields = modelInfoFields(model, peak, null, rates, {
+            now: new Date('2026-12-15T20:00:00Z'),
+            timeZone: 'Asia/Ho_Chi_Minh',
+        });
+        const offNow = offPeakFields.find((f) => f.label === 'Now');
+        expect(offNow?.value.startsWith('Off-peak · peak in ')).toBe(true);
+        expect(offPeakFields.find((f) => f.label === 'Peak rate')?.active).toBe(false);
+        expect(offPeakFields.find((f) => f.label === 'Off-peak rate')?.active).toBe(true);
+    });
+
     it('omits empty specs cleanly', () => {
         const bare: AIModel = {
             id: 'bare',
@@ -1127,6 +1183,129 @@ describe('chart-shared helpers', () => {
             contentFor(planId, planLabel).rows.find((r) => r.label === 'Input price')?.value;
         expect(inputPriceOf('th-agent', 'Token Harbor Agent')).toBe('$0.2/1M tokens');
         expect(inputPriceOf('oc-go', 'OpenCode Go')).toBe('$0.15/1M tokens');
+    });
+
+    it('builds live peak/off-peak tooltip content for the active provider', () => {
+        const db: DatabasePayload = {
+            providers: [{ id: 'tokenharbor', name: 'Token Harbor' }],
+            plans: [
+                {
+                    id: 'th-agent',
+                    provider_id: 'tokenharbor',
+                    name: 'Agent Pass',
+                    monthly_price_usd: 1.99,
+                    monthly_credit_usd: 10,
+                    has_api_access: true,
+                    limit_monthly_usd: 10,
+                },
+            ],
+            models: [
+                {
+                    id: 'deepseek-v4.1-flash-1017',
+                    name: 'DeepSeek V4.1 Flash 1017',
+                    supports_text: true,
+                    supports_vision: false,
+                    supports_reasoning: true,
+                    intelligence_index: 30,
+                    release_date: '2026-10-01',
+                },
+            ],
+            pricing: [
+                {
+                    provider_id: 'tokenharbor',
+                    model_id: 'deepseek-v4.1-flash-1017',
+                    tier: 'standard',
+                    peak_schedule: 'Daily 00:00–14:00 UTC',
+                    peak_windows: [{ days: [1, 2, 3, 4, 5, 6, 7], start_minute_utc: 0, end_minute_utc: 840 }],
+                    input: 0.15,
+                    output: 0.6,
+                    cache_read: 0.003,
+                },
+                {
+                    provider_id: 'tokenharbor',
+                    model_id: 'deepseek-v4.1-flash-1017',
+                    tier: 'off_peak',
+                    input: 0.075,
+                    output: 0.3,
+                    cache_read: 0.0015,
+                },
+            ],
+            plan_models: [
+                {
+                    plan_id: 'th-agent',
+                    model_id: 'deepseek-v4.1-flash-1017',
+                    monthly_credits_usd: 10,
+                    est_per_month: 2000,
+                },
+            ],
+        };
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const row = normalized.creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-1017')!;
+        const datum = {
+            key: 'deepseek-v4.1-flash-1017:th-agent',
+            modelId: row.model.id,
+            modelName: row.label,
+            planId: 'th-agent',
+            planLabel: 'Token Harbor Agent',
+            credit: 10,
+            row,
+        };
+        const point = {
+            datum,
+            x: 0,
+            y: 0,
+            xValue: 10,
+            yValue: 'deepseek-v4.1-flash-1017',
+            key: datum.key,
+            group: 'Token Harbor Agent',
+            groupLabel: 'Token Harbor Agent',
+            color: '',
+            markId: 'credit-bars',
+            datumIndex: 0,
+        } as unknown as ChartPoint<typeof datum>;
+        const content = buildModelTooltipContent(
+            [point],
+            {
+                primaryPoint: point,
+                pinned: false,
+                xLabel: '',
+                yLabel: '',
+                formatX: String,
+                formatY: String,
+            },
+            normalized.selectedPlans,
+            { now: new Date('2026-12-15T02:00:00Z'), timeZone: 'Asia/Ho_Chi_Minh' },
+        );
+        const byLabel = new Map(content.rows.map((r) => [r.label, r]));
+        expect(byLabel.get('Now')?.value).toBe('Peak · ends in 12h');
+        expect(byLabel.get('Peak rate')?.value).toBe('$0.15 in / $0.6 out / $0.003 cache read per 1M tokens');
+        expect(byLabel.get('Peak rate')?.active).toBe(true);
+        expect(byLabel.get('Peak hours')?.value).toBe('Daily 07:00–21:00 (GMT+7 · Asia/Ho_Chi_Minh)');
+        expect(byLabel.get('Peak hours (UTC)')?.value).toBe('Daily 00:00–14:00 UTC');
+        expect(byLabel.get('Off-peak rate')?.active).toBe(false);
+        expect(content.timeRates?.peak.input).toBe(0.15);
+        expect(content.model?.id).toBe('deepseek-v4.1-flash-1017');
+
+        const markup = renderToStaticMarkup(
+            renderModelTooltipBody({
+                content: {
+                    title: 'DeepSeek V4.1 Flash 1017',
+                    rows: [
+                        { label: 'Now', value: 'Peak · ends in 12h', active: false },
+                        { label: 'Peak rate', value: '$0.15 in / $0.6 out per 1M tokens', active: true },
+                        { label: 'Off-peak rate', value: '$0.075 in / $0.3 out per 1M tokens', active: false },
+                    ],
+                },
+                defaultBody: null,
+            } as unknown as Parameters<typeof renderModelTooltipBody>[0]),
+        );
+        expect(markup).toContain('data-active="true"');
+        expect(markup).toContain('Peak rate');
     });
 
     it('falls back to preferred provider pricing when no plan is active', () => {

@@ -39,18 +39,16 @@ describe('pricing schedule', () => {
     it('formats local windows with the device zone label', () => {
         const now = new Date('2026-12-15T00:00:00Z');
         expect(formatPeakHoursLocal(monFri, 'Asia/Ho_Chi_Minh', now)).toBe('Mon–Fri 08:00–11:00 & 13:00–17:00');
-        expect(formatPeakHoursLocal(monFri, 'America/New_York', now)).toBe(
-            'Sun–Thu 20:00–23:00 & Mon–Fri 01:00–05:00',
-        );
+        expect(formatPeakHoursLocal(monFri, 'America/New_York', now)).toBe('Sun–Thu 20:00–23:00 & Mon–Fri 01:00–05:00');
         expect(deviceTimeZoneLabel('Asia/Ho_Chi_Minh', now)).toBe('GMT+7 · Asia/Ho_Chi_Minh');
         expect(deviceTimeZoneLabel('UTC', now)).toBe('UTC');
     });
 
     it('formats UTC windows', () => {
         expect(formatPeakHoursUTC(monFri)).toBe('Mon–Fri 01:00–04:00 & 06:00–10:00 UTC');
-        expect(
-            formatPeakHoursUTC([{ days: [1, 2, 3, 4, 5, 6, 7], start_minute_utc: 0, end_minute_utc: 840 }]),
-        ).toBe('Daily 00:00–14:00 UTC');
+        expect(formatPeakHoursUTC([{ days: [1, 2, 3, 4, 5, 6, 7], start_minute_utc: 0, end_minute_utc: 840 }])).toBe(
+            'Daily 00:00–14:00 UTC',
+        );
     });
 
     it('formats a daily window in a positive-offset zone', () => {

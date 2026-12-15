@@ -11,9 +11,18 @@ import { motion } from '@tanstack/charts/motion';
 import { scaleBand } from '@tanstack/charts/scales/band';
 import { tooltip } from '@tanstack/charts/tooltip';
 import { portal } from '@tanstack/charts/tooltip/portal';
-import { fundingWithPlans, modelInfoFields } from './model-info';
+import { fundingWithPlans, modelInfoFields, resolveTimeOfDayRates } from './model-info';
+import type { ModelInfoOptions, TimeOfDayRates } from './model-info';
 import type { EnrichedModelRow } from './normalize';
 import type { PlanComparisonPlanMeta } from './plan-colors';
+import type { AIModel, ModelPricing } from './types';
+
+export interface ModelTooltipContent extends ChartTooltipContent {
+    model?: AIModel;
+    pricing?: ModelPricing | null;
+    peakPricing?: ModelPricing | null;
+    timeRates?: TimeOfDayRates | null;
+}
 
 export interface CreditBarDatum {
     key: string;
@@ -384,7 +393,8 @@ export function buildModelTooltipContent<TDatum extends { planId: string; row: E
     points: readonly ChartPoint<TDatum>[],
     context: ChartTooltipContentContext,
     plans: readonly PlanComparisonPlanMeta[],
-): ChartTooltipContent {
+    options?: ModelInfoOptions,
+): ModelTooltipContent {
     const first = points[0];
     if (!first) return { title: '', rows: [] };
 
@@ -406,15 +416,25 @@ export function buildModelTooltipContent<TDatum extends { planId: string; row: E
     const activePair = activePlan ? row.pricingByProvider[activePlan.providerId] : undefined;
     const pricing = activePlan ? (activePair?.standard ?? null) : row.pricing;
     const peakPricing = activePlan ? (activePair?.peak ?? null) : row.peakPricing;
+    const pair = activePlan
+        ? activePair
+        : { standard: row.pricing, peak: row.peakPricing, offPeak: row.offPeakPricing };
+    const timeRates = resolveTimeOfDayRates(pair);
 
-    const specRows: ChartTooltipRow[] = modelInfoFields(row.model, pricing, peakPricing).map((field) => ({
-        label: field.label,
-        value: field.value,
-        active: false,
-    }));
+    const specRows: ChartTooltipRow[] = modelInfoFields(row.model, pricing, peakPricing, timeRates, options).map(
+        (field) => ({
+            label: field.label,
+            value: field.value,
+            active: field.active ?? false,
+        }),
+    );
 
     return {
         title: row.model.name,
         rows: [...fundingRows, ...specRows],
+        model: row.model,
+        pricing,
+        peakPricing,
+        timeRates,
     };
 }

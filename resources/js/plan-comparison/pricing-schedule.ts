@@ -10,9 +10,7 @@ function isoWeekdayFromUtcDay(utcDay: number): number {
 export function isPeakAt(windows: PricingWindow[], now: Date = new Date()): boolean {
     const isoDay = isoWeekdayFromUtcDay(now.getUTCDay());
     const minute = now.getUTCHours() * 60 + now.getUTCMinutes();
-    return windows.some(
-        (w) => w.days.includes(isoDay) && minute >= w.start_minute_utc && minute < w.end_minute_utc,
-    );
+    return windows.some((w) => w.days.includes(isoDay) && minute >= w.start_minute_utc && minute < w.end_minute_utc);
 }
 
 export function nextTransition(windows: PricingWindow[], now: Date = new Date()): Date | null {
