@@ -586,7 +586,13 @@ func TestSnapshotRoundTripAndRestoreIncludesProvidersAndPlans(t *testing.T) {
 			{ID: "m-custom", Name: "Custom Model", SupportsText: true},
 		},
 		Pricing: []models.ModelPricing{
-			{ProviderID: "custom-prov", ModelID: "m-custom", Tier: "standard", Input: 1.0, Output: 2.0, CacheRead: 0.1},
+			{
+				ProviderID: "custom-prov", ModelID: "m-custom", Tier: "standard",
+				Input: 1.0, Output: 2.0, CacheRead: 0.1,
+				PeakWindows: models.NewPeakWindows([]models.PricingWindow{
+					{Days: []int{1, 2, 3, 4, 5}, StartMinuteUTC: 60, EndMinuteUTC: 240},
+				}),
+			},
 		},
 		PlanModels: []models.PlanModelEstimate{
 			{PlanID: "custom-plan", ModelID: "m-custom", MonthlyCreditsUSD: 100, EstPerMonth: ptrFloat(5000), FetchedAt: &fetchedStr},

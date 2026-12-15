@@ -13,6 +13,7 @@ func createModelPricingTable(ctx context.Context) error {
 		table.String("model_id").Length(191).References("plan_comparison_models").CascadeOnDelete()
 		table.String("tier").Length(32)
 		table.String("peak_schedule").Length(128).Nullable()
+		table.JSON("peak_windows").Nullable()
 		table.Double("input")
 		table.Double("output")
 		table.Double("cache_read")
