@@ -20,7 +20,7 @@ import {
     formatCompactRequests,
 } from './chart-shared';
 import { formatUsd } from './format-usd';
-import { fundingWithPlans, modelInfoFields } from './model-info';
+import { fundingWithPlans, modelInfoFields, resolveTimeOfDayRates } from './model-info';
 import {
     DEFAULT_INTEL_THRESHOLD,
     DEFAULT_OLD_BEFORE,
@@ -415,6 +415,46 @@ describe('normalizePlanComparisonDatabase', () => {
         expect(row.pricingByProvider['opencode']?.standard?.input).toBe(1);
         expect(row.pricingByProvider['opencode']?.peak?.input).toBe(2);
         expect(row.pricingByProvider['command-code']).toBeUndefined();
+    });
+
+    it('keeps off_peak rows and resolves Token Harbor standard-as-peak pricing', () => {
+        const db = sampleDatabase();
+        db.pricing.push({
+            provider_id: 'tokenharbor',
+            model_id: 'glm-5.2',
+            tier: 'off_peak',
+            peak_schedule: '14:00–00:00 UTC',
+            input: 0.075,
+            output: 0.3,
+            cache_read: 0.0015,
+            cache_write: null,
+        });
+        db.pricing.push({
+            provider_id: 'tokenharbor',
+            model_id: 'glm-5.2',
+            tier: 'standard',
+            peak_schedule: 'Daily 00:00–14:00 UTC',
+            peak_windows: [{ days: [1, 2, 3, 4, 5, 6, 7], start_minute_utc: 0, end_minute_utc: 840 }],
+            input: 0.15,
+            output: 0.6,
+            cache_read: 0.003,
+            cache_write: null,
+        });
+
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+        const pair = normalized.creditRows.find((r) => r.model.id === 'glm-5.2')!.pricingByProvider.tokenharbor;
+
+        expect(pair.offPeak?.input).toBe(0.075);
+        const rates = resolveTimeOfDayRates(pair);
+        expect(rates?.peak.input).toBe(0.15);
+        expect(rates?.offPeak?.input).toBe(0.075);
+        expect(rates?.windows).toHaveLength(1);
+        expect(rates?.peakSchedule).toBe('Daily 00:00–14:00 UTC');
     });
 });
 

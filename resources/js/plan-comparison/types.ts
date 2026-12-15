@@ -37,11 +37,19 @@ export interface AIModel {
     release_date?: string | null;
 }
 
+export interface PricingWindow {
+    /** ISO weekdays: 1 = Mon … 7 = Sun. */
+    days: number[];
+    start_minute_utc: number;
+    end_minute_utc: number;
+}
+
 export interface ModelPricing {
     provider_id: string;
     model_id: string;
     tier: string;
     peak_schedule?: string | null;
+    peak_windows?: PricingWindow[] | null;
     input: number;
     output: number;
     cache_read: number;

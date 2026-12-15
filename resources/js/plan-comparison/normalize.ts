@@ -19,6 +19,7 @@ export interface PlanFunding {
 interface ModelPricingPair {
     standard: ModelPricing | null;
     peak: ModelPricing | null;
+    offPeak: ModelPricing | null;
 }
 
 export interface EnrichedModelRow extends SortableModelRow {
@@ -26,6 +27,7 @@ export interface EnrichedModelRow extends SortableModelRow {
     label: string;
     pricing: ModelPricing | null;
     peakPricing: ModelPricing | null;
+    offPeakPricing: ModelPricing | null;
     pricingByProvider: Record<string, ModelPricingPair>;
     funding: Record<string, PlanFunding>;
 }
@@ -78,13 +80,15 @@ function groupPricingByModelAndProvider(pricing: ModelPricing[]): Map<string, Ma
         }
         let pair = byProvider.get(entry.provider_id);
         if (!pair) {
-            pair = { standard: null, peak: null };
+            pair = { standard: null, peak: null, offPeak: null };
             byProvider.set(entry.provider_id, pair);
         }
         if (entry.tier === 'standard' && !pair.standard) {
             pair.standard = entry;
         } else if (entry.tier === 'peak' && !pair.peak) {
             pair.peak = entry;
+        } else if (entry.tier === 'off_peak' && !pair.offPeak) {
+            pair.offPeak = entry;
         }
     }
     return byModelAndProvider;
@@ -98,14 +102,14 @@ function buildPricingByModel(
         let chosen: ModelPricingPair | undefined;
         for (const providerId of PREFERRED_PRICING_PROVIDERS) {
             const candidate = byProvider.get(providerId);
-            if (candidate && (candidate.standard || candidate.peak)) {
+            if (candidate && (candidate.standard || candidate.peak || candidate.offPeak)) {
                 chosen = candidate;
                 break;
             }
         }
         if (!chosen) {
             for (const candidate of byProvider.values()) {
-                if (candidate.standard || candidate.peak) {
+                if (candidate.standard || candidate.peak || candidate.offPeak) {
                     chosen = candidate;
                     break;
                 }
@@ -286,6 +290,7 @@ export function normalizePlanComparisonDatabase(
             inputPrice: standard ? standard.input : null,
             pricing: standard,
             peakPricing: peak,
+            offPeakPricing: pair?.offPeak ?? null,
             pricingByProvider: Object.fromEntries(pricingByModelAndProvider.get(model.id) ?? []),
             funding: fundingOf(model.id),
         };

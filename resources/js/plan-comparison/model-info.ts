@@ -1,11 +1,51 @@
 import { formatUsd } from './format-usd';
 import type { EnrichedModelRow, PlanFunding } from './normalize';
 import type { PlanComparisonPlanMeta } from './plan-colors';
-import type { AIModel, ModelPricing } from './types';
+import type { AIModel, ModelPricing, PricingWindow } from './types';
 
 export interface ModelInfoField {
     label: string;
     value: string;
+}
+
+export interface TimeOfDayRates {
+    peak: ModelPricing;
+    offPeak: ModelPricing | null;
+    windows: PricingWindow[];
+    peakSchedule: string | null;
+}
+
+export interface ModelPricingPairLike {
+    standard: ModelPricing | null;
+    peak: ModelPricing | null;
+    offPeak: ModelPricing | null;
+}
+
+/**
+ * Resolve the peak/off-peak pair from the row that owns `peak_windows`:
+ * the `peak` row for most providers, the `standard` row for Token Harbor
+ * (whose standard price is its peak price).
+ */
+export function resolveTimeOfDayRates(pair: ModelPricingPairLike | null | undefined): TimeOfDayRates | null {
+    const peakWindows = pair?.peak?.peak_windows ?? [];
+    if (pair?.peak && peakWindows.length > 0) {
+        return {
+            peak: pair.peak,
+            offPeak: pair.standard ?? pair.offPeak ?? null,
+            windows: peakWindows,
+            peakSchedule: pair.peak.peak_schedule ?? null,
+        };
+    }
+    const standardWindows = pair?.standard?.peak_windows ?? [];
+    if (pair?.standard && standardWindows.length > 0) {
+        return {
+            peak: pair.standard,
+            offPeak: pair.offPeak ?? null,
+            windows: standardWindows,
+            peakSchedule: pair.standard.peak_schedule ?? null,
+        };
+    }
+    return null;
 }
 
 export interface PlanFundingField extends ModelInfoField {
