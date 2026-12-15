@@ -31,6 +31,16 @@ type okModel struct {
 	OffpeakCachedMicros int64    `json:"offpeak_cached_input_price_micros_per_mtok"`
 }
 
+// deepSeekPeakWindows is OpenKodo's published DeepSeek peak schedule
+// (Mon–Fri 01:00–04:00 & 06:00–10:00 UTC; other times, incl. Chinese public
+// holidays, are off-peak). The holiday caveat is display-only.
+var deepSeekPeakWindows = []models.PricingWindow{
+	{Days: []int{1, 2, 3, 4, 5}, StartMinuteUTC: 60, EndMinuteUTC: 240},
+	{Days: []int{1, 2, 3, 4, 5}, StartMinuteUTC: 360, EndMinuteUTC: 600},
+}
+
+const deepSeekPeakSchedule = "Mon–Fri 01:00–04:00 & 06:00–10:00 UTC; CN holidays off-peak"
+
 type okModelsPayload struct {
 	Models []okModel `json:"models"`
 }
@@ -187,6 +197,11 @@ func buildProviderData(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time,
 			if m.CacheWriteMicros > 0 {
 				cacheWrite := float64(m.CacheWriteMicros) / 1e6
 				peakRow.CacheWrite = &cacheWrite
+			}
+			if strings.HasPrefix(bareID, "deepseek") {
+				peakRow.PeakWindows = models.NewPeakWindows(deepSeekPeakWindows)
+				schedule := deepSeekPeakSchedule
+				peakRow.PeakSchedule = &schedule
 			}
 			pricing = append(pricing, peakRow)
 		}

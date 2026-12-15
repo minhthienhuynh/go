@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"reflect"
 	"testing"
 	"time"
 
@@ -102,8 +103,15 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 	if !approxEqual(dsPeak.Input, 0.3) || !approxEqual(dsPeak.Output, 1.2) || !approxEqual(dsPeak.CacheRead, 0.006) {
 		t.Fatalf("deepseek flash peak pricing = %+v, want base 0.3/1.2/0.006", dsPeak)
 	}
-	if dsPeak.PeakSchedule != nil {
-		t.Fatalf("peak schedule = %v, want nil", dsPeak.PeakSchedule)
+	wantWindows := []models.PricingWindow{
+		{Days: []int{1, 2, 3, 4, 5}, StartMinuteUTC: 60, EndMinuteUTC: 240},
+		{Days: []int{1, 2, 3, 4, 5}, StartMinuteUTC: 360, EndMinuteUTC: 600},
+	}
+	if dsPeak.PeakWindows == nil || !reflect.DeepEqual(dsPeak.PeakWindows.V, wantWindows) {
+		t.Fatalf("deepseek peak windows = %+v", dsPeak.PeakWindows)
+	}
+	if dsPeak.PeakSchedule == nil || *dsPeak.PeakSchedule != "Mon–Fri 01:00–04:00 & 06:00–10:00 UTC; CN holidays off-peak" {
+		t.Fatalf("deepseek peak schedule = %v", dsPeak.PeakSchedule)
 	}
 	glmStd := pricingByKey["glm-5.3:standard"]
 	if !approxEqual(glmStd.Input, 1.4) || !approxEqual(glmStd.Output, 4.4) || !approxEqual(glmStd.CacheRead, 0.26) {
