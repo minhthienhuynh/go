@@ -670,8 +670,18 @@ describe('estimate profile recompute', () => {
                 },
             ],
             plan_models: [
-                { plan_id: 'th-agent', model_id: 'deepseek-v4.1-flash-1214', monthly_credits_usd: 10, est_per_month: 2222 },
-                { plan_id: 'cmd-go', model_id: 'deepseek-v4.1-flash-1214', monthly_credits_usd: 10, est_per_month: 1111 },
+                {
+                    plan_id: 'th-agent',
+                    model_id: 'deepseek-v4.1-flash-1214',
+                    monthly_credits_usd: 10,
+                    est_per_month: 2222,
+                },
+                {
+                    plan_id: 'cmd-go',
+                    model_id: 'deepseek-v4.1-flash-1214',
+                    monthly_credits_usd: 10,
+                    est_per_month: 1111,
+                },
             ],
         };
         const rowOf = (profile: 'opencode' | 'commandcode' | 'openkodo' | 'tokenharbor') =>
