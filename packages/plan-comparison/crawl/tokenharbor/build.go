@@ -60,6 +60,13 @@ type thCache struct {
 	Write *float64 `json:"write"`
 }
 
+type thOffPeak struct {
+	PriceIn   float64  `json:"priceIn"`
+	PriceOut  float64  `json:"priceOut"`
+	CacheRead *float64 `json:"cacheRead"`
+	Window    string   `json:"window"`
+}
+
 type thCatalogRow struct {
 	Surface         string         `json:"surface"`
 	Label           string         `json:"label"`
@@ -71,6 +78,7 @@ type thCatalogRow struct {
 	Cache           *thCache       `json:"cache"`
 	ContextWindow   float64        `json:"contextWindow"`
 	MaxOutput       float64        `json:"maxOutput"`
+	OffPeak         *thOffPeak     `json:"offPeak"`
 }
 
 type thCatalogPayload struct {
@@ -299,6 +307,30 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 					peakRow.CacheWrite = &cw
 				}
 				pricing = append(pricing, peakRow)
+			}
+
+			if row.OffPeak != nil && (row.OffPeak.PriceIn != 0 || row.OffPeak.PriceOut != 0) &&
+				(row.OffPeak.PriceIn != row.PriceIn || row.OffPeak.PriceOut != row.PriceOut) {
+				offCache := cacheRead
+				if row.OffPeak.CacheRead != nil {
+					offCache = *row.OffPeak.CacheRead
+				}
+				offRow := models.ModelPricing{
+					ProviderID: provider.ID,
+					ModelID:    modelID,
+					Tier:       models.TierOffPeak,
+					Input:      row.OffPeak.PriceIn,
+					Output:     row.OffPeak.PriceOut,
+					CacheRead:  offCache,
+				}
+				if hasCacheWrite {
+					cw := cacheWriteVal
+					offRow.CacheWrite = &cw
+				}
+				if w := strings.TrimSpace(row.OffPeak.Window); w != "" {
+					offRow.PeakSchedule = &w
+				}
+				pricing = append(pricing, offRow)
 			}
 		}
 
