@@ -38,6 +38,31 @@ func Options() laravel.Options {
 }
 ```
 
+The package registers no views or assets of its own: it renders an Inertia
+page (`PlanComparison/Index`), and the framework has no embedded-page
+mechanism for packages, so the host application must provide the frontend.
+Before serving the page, set up all of the following (this repository's own
+host wiring is the reference):
+
+1. **Inertia middleware** in the web group (`inertia.Middleware{}` appended in
+   `bootstrap/app.go`), as a new Inertia application provides.
+2. **A root view** at `resources/views/app.html` (registered via the host's
+   `Views` option) that loads the host JS entry and resolves page components
+   under `resources/js/pages/<Component>.tsx` — for this package,
+   `PlanComparison/Index`. This repository's `resources/views/app.html` shows
+   the pattern (`viteReactRefresh`, `vite` with the component path, `.Head`,
+   `.Body`).
+3. **The page component and frontend sources**: copy
+   `resources/js/pages/PlanComparison/Index.tsx` and
+   `resources/js/plan-comparison/**` from this repository into the host, or
+   implement your own component against the `PageProps` contract in
+   `handlers.go` (the payload shapes are `models.DatabasePayload` and
+   friends). Then run `npm install && npm run build` in the host.
+4. **Verify in the host**, not just in the package: the package tests inject
+   a fake root view, so they pass even if the host page is missing. Load the
+   route in the host (feature test or browser) to confirm the component
+   resolves.
+
 ## API & Structure
 
 **Layout** (dependencies point inward; `package.go` is the composition root):

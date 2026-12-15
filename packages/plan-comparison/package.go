@@ -37,7 +37,10 @@ type Config struct {
 	AutoSyncOnEmpty bool
 }
 
-// Package integrates plan-comparison routes, assets, migrations, seeders, and commands.
+// Package integrates plan-comparison routes, migrations, seeders, and commands.
+// The Inertia page component and frontend assets live in the host application
+// (see "Host Integration" in the README); the package registers no views or
+// assets of its own.
 type Package struct {
 	configure []func(*Config)
 	cfg       Config
@@ -61,7 +64,7 @@ func (p *Package) Config() Config {
 	return p.cfg
 }
 
-// Register installs the package's services, migrations, seeders, views, assets, routes, and commands.
+// Register installs the package's services, migrations, seeders, routes, and commands.
 func (p *Package) Register(app *laravel.Registrar) error {
 	env := app.Env()
 	cfg := Config{

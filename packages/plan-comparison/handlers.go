@@ -16,7 +16,19 @@ type pageService interface {
 	Sync(ctx context.Context) (models.SyncResult, error)
 }
 
-// PageProps is the Inertia page payload for PlanComparison/Index.
+// PageProps is the Inertia page payload for PlanComparison/Index. The page
+// component lives in the host application
+// (resources/js/pages/PlanComparison/Index.tsx); these fields are the data
+// contract it receives:
+//
+//   - Database: the full comparison dataset (providers, plans, models,
+//     pricing, plan estimates)
+//   - FetchedAt: ISO timestamp of the last successful sync
+//   - RolledBack: true when the payload was restored from a snapshot after a
+//     failed sync
+//   - SyncError: warning from the last sync, when any
+//   - RefreshURL: endpoint the page POSTs to for an on-demand refresh
+//   - CSRFToken: session token for that POST, empty without a session
 type PageProps struct {
 	Database   models.DatabasePayload `json:"database"`
 	FetchedAt  string                 `json:"fetchedAt"`
