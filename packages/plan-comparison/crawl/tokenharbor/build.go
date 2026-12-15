@@ -79,11 +79,6 @@ type thCatalogPayload struct {
 	OtherRows []thCatalogRow `json:"otherRows"`
 }
 
-// estimatorAliasToModelID maps estimator keys to canonical DB model IDs.
-var estimatorAliasToModelID = map[string]string{
-	"muse-ember": "muse-ember-1.1",
-}
-
 // paidFreeTierAliases are free-tier estimator entries whose paid routes are
 // covered by the Agent Pass (see design §4.2).
 var paidFreeTierAliases = map[string]bool{
@@ -231,14 +226,7 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 		}
 
 		modelID := alias
-		if mapped, ok := estimatorAliasToModelID[alias]; ok {
-			modelID = mapped
-		}
-		row, hasRow := catalog[modelID]
-		if !hasRow {
-			// Fall back to the estimator key as the surface (e.g. no catalog alias needed).
-			row, hasRow = catalog[alias]
-		}
+		row, hasRow := catalog[alias]
 
 		name := strings.TrimSpace(entry.Label)
 		if hasRow && strings.TrimSpace(row.Label) != "" {
