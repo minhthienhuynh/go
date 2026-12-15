@@ -687,7 +687,7 @@ describe('modelInfoFields', () => {
         expect(byLabel['Output price']).toBe('$0.6/1M tokens');
         expect(byLabel['Cache read']).toBe('$0.003/1M tokens');
         expect(byLabel['Cache write']).toBeUndefined();
-        expect(byLabel['Peak rate']).toBe('$0.3 / $1.2 per 1M tokens');
+        expect(byLabel['Peak rate']).toBe('$0.3 / $1.2 per 1M');
         expect(byLabel['Peak hours (UTC)']).toBe('Mon-Fri 01:00-04:00, 06:00-10:00 UTC');
         expect(byLabel['Caps']).toBe('Text, Reasoning');
         expect(byLabel['Released']).toBe('Sep 10, 2026');
@@ -731,11 +731,11 @@ describe('modelInfoFields', () => {
         );
 
         expect(byLabel.get('Now')?.value).toBe('Peak · ends in 12h');
-        expect(byLabel.get('Peak rate')?.value).toBe('$0.15 in / $0.6 out / $0.003 cache read per 1M tokens');
+        expect(byLabel.get('Peak rate')?.value).toBe('$0.15 / $0.6 / cache $0.003 per 1M');
         expect(byLabel.get('Peak rate')?.active).toBe(true);
         expect(byLabel.get('Peak hours')?.value).toBe('Daily 07:00–21:00 (GMT+7 · Asia/Ho_Chi_Minh)');
         expect(byLabel.get('Peak hours (UTC)')?.value).toBe('Daily 00:00–14:00 UTC');
-        expect(byLabel.get('Off-peak rate')?.value).toBe('$0.075 in / $0.3 out / $0.0015 cache read per 1M tokens');
+        expect(byLabel.get('Off-peak rate')?.value).toBe('$0.075 / $0.3 / cache $0.0015 per 1M');
         expect(byLabel.get('Off-peak rate')?.active).toBe(false);
         expect(byLabel.get('Off-peak hours')?.value).toBe('All other times');
 
@@ -993,7 +993,7 @@ describe('chart-shared helpers', () => {
         expect(byLabel.get('Output price')).toBe('$3/1M tokens');
         expect(byLabel.get('Cache read')).toBe('$0.003/1M tokens');
         expect(byLabel.get('Cache write')).toBe('$0.5/1M tokens');
-        expect(byLabel.get('Peak rate')).toBe('$2 / $6 per 1M tokens');
+        expect(byLabel.get('Peak rate')).toBe('$2 / $6 per 1M');
         expect(byLabel.get('Peak hours (UTC)')).toBe('Mon-Fri 01:00-04:00 UTC');
 
         const markup = renderToStaticMarkup(
@@ -1283,7 +1283,7 @@ describe('chart-shared helpers', () => {
         );
         const byLabel = new Map(content.rows.map((r) => [r.label, r]));
         expect(byLabel.get('Now')?.value).toBe('Peak · ends in 12h');
-        expect(byLabel.get('Peak rate')?.value).toBe('$0.15 in / $0.6 out / $0.003 cache read per 1M tokens');
+        expect(byLabel.get('Peak rate')?.value).toBe('$0.15 / $0.6 / cache $0.003 per 1M');
         expect(byLabel.get('Peak rate')?.active).toBe(true);
         expect(byLabel.get('Peak hours')?.value).toBe('Daily 07:00–21:00 (GMT+7 · Asia/Ho_Chi_Minh)');
         expect(byLabel.get('Peak hours (UTC)')?.value).toBe('Daily 00:00–14:00 UTC');
@@ -1297,8 +1297,8 @@ describe('chart-shared helpers', () => {
                     title: 'DeepSeek V4.1 Flash 1017',
                     rows: [
                         { label: 'Now', value: 'Peak · ends in 12h', active: false },
-                        { label: 'Peak rate', value: '$0.15 in / $0.6 out per 1M tokens', active: true },
-                        { label: 'Off-peak rate', value: '$0.075 in / $0.3 out per 1M tokens', active: false },
+                        { label: 'Peak rate', value: '$0.15 / $0.6 per 1M', active: true },
+                        { label: 'Off-peak rate', value: '$0.075 / $0.3 per 1M', active: false },
                     ],
                 },
                 defaultBody: null,

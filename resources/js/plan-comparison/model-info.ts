@@ -126,19 +126,19 @@ function peakRateField(peak: ModelPricing | null | undefined): ModelInfoField | 
     if (peak.input <= 0 && peak.output <= 0) return null;
     return {
         label: 'Peak rate',
-        value: `$${displayNumber(peak.input)} / $${displayNumber(peak.output)} per 1M tokens`,
+        value: `$${displayNumber(peak.input)} / $${displayNumber(peak.output)} per 1M`,
     };
 }
 
 function rateSummary(pricing: ModelPricing): string {
     const parts: string[] = [];
-    if (pricing.input > 0) parts.push(`$${displayNumber(pricing.input)} in`);
-    if (pricing.output > 0) parts.push(`$${displayNumber(pricing.output)} out`);
-    if (pricing.cache_read > 0) parts.push(`$${displayNumber(pricing.cache_read)} cache read`);
+    if (pricing.input > 0) parts.push(`$${displayNumber(pricing.input)}`);
+    if (pricing.output > 0) parts.push(`$${displayNumber(pricing.output)}`);
+    if (pricing.cache_read > 0) parts.push(`cache $${displayNumber(pricing.cache_read)}`);
     if (pricing.cache_write != null && pricing.cache_write > 0) {
-        parts.push(`$${displayNumber(pricing.cache_write)} cache write`);
+        parts.push(`write $${displayNumber(pricing.cache_write)}`);
     }
-    return parts.length ? `${parts.join(' / ')} per 1M tokens` : '';
+    return parts.length ? `${parts.join(' / ')} per 1M` : '';
 }
 
 function timeOfDayFields(timeRates: TimeOfDayRates, now: Date, timeZone: string): ModelInfoField[] {
