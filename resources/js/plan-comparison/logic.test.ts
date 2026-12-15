@@ -595,6 +595,104 @@ describe('estimate profile recompute', () => {
         expect(deepseek.funding['ok-lite'].credit).toBe(40);
     });
 
+    it('uses the tier equivalent to the profile base when switching profiles', () => {
+        // TH standard is its peak price; OC/CC/OK standard is off-peak/base.
+        // Cross-profile recompute must pick the equivalent tier from the
+        // plan's provider: off-peak for OC/CC/OK profiles, peak for TH.
+        const tierDb: DatabasePayload = {
+            providers: [
+                { id: 'tokenharbor', name: 'Token Harbor' },
+                { id: 'command-code', name: 'Command Code' },
+            ],
+            plans: [
+                {
+                    id: 'th-agent',
+                    provider_id: 'tokenharbor',
+                    name: 'Agent Pass',
+                    monthly_price_usd: 1.99,
+                    monthly_credit_usd: 10,
+                    has_api_access: true,
+                    limit_monthly_usd: 10,
+                },
+                {
+                    id: 'cmd-go',
+                    provider_id: 'command-code',
+                    name: 'Go Plan',
+                    monthly_price_usd: 1,
+                    monthly_credit_usd: 10,
+                    has_api_access: false,
+                    limit_monthly_usd: 10,
+                },
+            ],
+            models: [
+                {
+                    id: 'deepseek-v4.1-flash-1214',
+                    name: 'DeepSeek V4.1 Flash 1214',
+                    supports_text: true,
+                    supports_vision: false,
+                    supports_reasoning: true,
+                    intelligence_index: 30,
+                    release_date: '2026-10-01',
+                },
+            ],
+            pricing: [
+                {
+                    provider_id: 'tokenharbor',
+                    model_id: 'deepseek-v4.1-flash-1214',
+                    tier: 'standard',
+                    input: 0.3,
+                    output: 1.2,
+                    cache_read: 0.006,
+                },
+                {
+                    provider_id: 'tokenharbor',
+                    model_id: 'deepseek-v4.1-flash-1214',
+                    tier: 'off_peak',
+                    input: 0.15,
+                    output: 0.6,
+                    cache_read: 0.006,
+                },
+                {
+                    provider_id: 'command-code',
+                    model_id: 'deepseek-v4.1-flash-1214',
+                    tier: 'standard',
+                    input: 0.15,
+                    output: 0.6,
+                    cache_read: 0.003,
+                },
+                {
+                    provider_id: 'command-code',
+                    model_id: 'deepseek-v4.1-flash-1214',
+                    tier: 'peak',
+                    input: 0.3,
+                    output: 1.2,
+                    cache_read: 0.006,
+                },
+            ],
+            plan_models: [
+                { plan_id: 'th-agent', model_id: 'deepseek-v4.1-flash-1214', monthly_credits_usd: 10, est_per_month: 2222 },
+                { plan_id: 'cmd-go', model_id: 'deepseek-v4.1-flash-1214', monthly_credits_usd: 10, est_per_month: 1111 },
+            ],
+        };
+        const rowOf = (profile: 'opencode' | 'commandcode' | 'openkodo' | 'tokenharbor') =>
+            normalizePlanComparisonDatabase(tierDb, profileFilters, undefined, profile).creditRows.find(
+                (r) => r.model.id === 'deepseek-v4.1-flash-1214',
+            )!;
+
+        // CC profile (base = off-peak): TH uses its off_peak row -> 18500;
+        // cmd-go anchors native.
+        expect(rowOf('commandcode').funding['th-agent'].request).toBe(18500);
+        expect(rowOf('commandcode').funding['cmd-go'].request).toBe(1111);
+        // OC profile (base = off-peak): TH off_peak -> 14800; CC standard -> 21700.
+        expect(rowOf('opencode').funding['th-agent'].request).toBe(14800);
+        expect(rowOf('opencode').funding['cmd-go'].request).toBe(21700);
+        // OK profile (base = off-peak): TH off_peak -> 4200.
+        expect(rowOf('openkodo').funding['th-agent'].request).toBe(4200);
+        // TH profile (base = peak): CC uses its peak row -> 5411; th-agent anchors native.
+        expect(rowOf('tokenharbor').funding['cmd-go'].request).toBe(5411);
+        expect(rowOf('tokenharbor').funding['th-agent'].request).toBe(2222);
+    });
+
     it('falls back to native est when the plan provider has no pricing for the model', () => {
         const { qwen } = fundingOf(profileDb, 'commandcode');
         expect(qwen.funding['ok-lite'].request).toBe(9999);

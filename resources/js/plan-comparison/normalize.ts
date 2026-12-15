@@ -122,6 +122,27 @@ function buildPricingByModel(
     return index;
 }
 
+// Each provider's `standard` row carries different time-of-day semantics:
+// Token Harbor's standard is its peak price (off-peak is a separate discount
+// row), while OC/CC/OK standard is the off-peak/base rate their estimators
+// use. Cross-profile recompute must pick the tier from the plan's provider
+// matching the profile's base semantics: peak for the Token Harbor profile,
+// off-peak/base for the OpenCode/Command Code/OpenKodo profiles.
+function profileEquivalentPricing(
+    pair: ModelPricingPair | undefined,
+    providerId: string,
+    profile: EstimateProfile,
+): ModelPricing | null {
+    if (!pair) return null;
+    if (profile === 'tokenharbor') {
+        return providerId === 'tokenharbor' ? pair.standard : (pair.peak ?? pair.standard ?? pair.offPeak);
+    }
+    if (profile === 'native') return pair.standard;
+    return providerId === 'tokenharbor'
+        ? (pair.offPeak ?? pair.standard ?? pair.peak)
+        : (pair.standard ?? pair.offPeak ?? pair.peak);
+}
+
 function sharesOf(plan: Plan): PlanLimitsPercent | undefined {
     if (plan.limit_5h_percent != null || plan.limit_weekly_percent != null || plan.limit_monthly_percent != null) {
         return {
@@ -191,11 +212,15 @@ export function normalizePlanComparisonDatabase(
         if (!pm) return { credit: null, request: null, boostMultiple: null, baseRequest: null };
         // Enforce > 0 so d3.scaleLog() never receives <= 0.
         const nativeReq = positiveFiniteOrNull(pm.est_per_month);
-        const providerStandard = pricingByModelAndProvider.get(modelId)?.get(meta.providerId)?.standard ?? null;
+        const providerPricing = profileEquivalentPricing(
+            pricingByModelAndProvider.get(modelId)?.get(meta.providerId),
+            meta.providerId,
+            estimateProfile,
+        );
         const values = estimateProfileValues(
             estimateProfile,
             pm.monthly_credits_usd,
-            providerStandard,
+            providerPricing,
             nativeReq,
             modelId,
             undefined,
