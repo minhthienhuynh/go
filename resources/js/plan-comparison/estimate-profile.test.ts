@@ -98,8 +98,8 @@ describe('tokenharbor profile', () => {
         ).toEqual({ request: 19230, baseRequest: 9615 });
     });
 
-    it('prices uncached tokens at cache_write when positive (Haiku-like, no active deal)', () => {
-        // (2000*.125 + 8000*.01 + 1000*.5)/1e6 = .00083 -> 12048
+    it('prices uncached tokens at the input price even when cache_write differs (Haiku-like)', () => {
+        // (2000*.1 + 8000*.01 + 1000*.5)/1e6 = .00078 -> 12820
         expect(
             estimateRequests(
                 'tokenharbor',
@@ -109,11 +109,11 @@ describe('tokenharbor profile', () => {
                 'gpt-6-luna',
                 NOW,
             ),
-        ).toBe(12048);
+        ).toBe(12820);
     });
 
     it('does not boost expired-window models', () => {
-        // qwen3.8-flash write-variant cost .000998 -> 10020, window ended 2026-10-04
+        // qwen3.8-flash input-priced cost .000898 -> 11135, window ended 2026-10-04
         expect(
             estimateRequests(
                 'tokenharbor',
@@ -123,7 +123,7 @@ describe('tokenharbor profile', () => {
                 'qwen3.8-flash',
                 NOW,
             ),
-        ).toBe(10020);
+        ).toBe(11135);
         expect(activeDealMultiple('qwen3.8-flash', new Date('2026-09-25T00:00:00Z'))).toBe(2);
         expect(activeDealMultiple('qwen3.8-flash', NOW)).toBeNull();
         expect(activeDealMultiple('glm-5.3-flash', NOW)).toBe(2);

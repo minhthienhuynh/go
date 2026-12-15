@@ -105,6 +105,12 @@ export function openKodoCostMicros(p: StandardPricingLike): number {
     return Math.round((10000 * toMicros(p.input) + 90000 * toMicros(p.cache_read) + 500 * toMicros(p.output)) / 1e6);
 }
 
+function roundSig(n: number): number {
+    if (n === 0 || !Number.isFinite(n)) return n;
+    const t = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 2);
+    return Math.round(n / t) * t;
+}
+
 export function weTruncate2Sig(n: number): number {
     if (n < 100) return n;
     const f = 10 ** (Math.floor(Math.log10(n)) - 1);
@@ -140,19 +146,22 @@ export function estimateProfileValues(
         // server cost .001856 vs .001812 derived from catalog prices). The
         // backend native estimate already replicates the script's costs map
         // exactly, so for Token Harbor's own plans this profile anchors on it
-        // (stored base_est_per_month when present) instead of recomputing.
-        const multiple = activeDealMultiple(modelId, now);
-        const rate = multiple != null ? TOKEN_HARBOR_BOOST_RATES[modelId.toLowerCase()] : undefined;
-        const base = nativeBase ?? (rate != null && rate > 0 && rate < 1 ? Math.floor(nativeEst * rate) : nativeEst);
-        return rate != null && rate > 0 && rate < 1
-            ? { request: Math.floor(base / rate), baseRequest: base }
-            : { request: base, baseRequest: base };
+        // and trusts the stored boost/base instead of re-evaluating deal
+        // windows at view time.
+        return { request: nativeEst, baseRequest: nativeBase ?? nativeEst };
     }
 
     if (profile === 'opencode' && providerId === 'opencode' && nativeEst != null) {
         // Backend OpenCode estimates already replicate the Console script
         // exactly (per-5h roundSig, then windows), so anchor on them instead
         // of recomputing with monthly rounding drift.
+        return { request: nativeEst, baseRequest: nativeBase ?? nativeEst };
+    }
+
+    if (profile === 'commandcode' && providerId === 'command-code' && nativeEst != null) {
+        // Backend Command Code estimates use per-row shapes/budgets from the
+        // site tables, which cannot be recomputed from pricing alone, so
+        // anchor on them like the OpenCode/Token Harbor profiles.
         return { request: nativeEst, baseRequest: nativeBase ?? nativeEst };
     }
 
@@ -167,8 +176,7 @@ export function estimateProfileValues(
     }
 
     if (profile === 'tokenharbor') {
-        const uncached = pricing.cache_write != null && pricing.cache_write > 0 ? pricing.cache_write : pricing.input;
-        const cost = (2000 * uncached + 8000 * pricing.cache_read + 1000 * pricing.output) / 1e6;
+        const cost = (2000 * pricing.input + 8000 * pricing.cache_read + 1000 * pricing.output) / 1e6;
         if (!Number.isFinite(cost) || cost <= 0) return fallback;
         const base = Math.floor(budgetUsd / cost);
         // Deals are Token Harbor's own: only its plans get the boost applied.
@@ -187,7 +195,9 @@ export function estimateProfileValues(
         const cacheRead = pricing.cache_read ?? pricing.input;
         const cost = (shape.input * pricing.input + shape.cached * cacheRead + shape.output * pricing.output) / 1e6;
         if (!Number.isFinite(cost) || cost <= 0) return fallback;
-        const request = Number((budgetUsd / cost).toPrecision(3));
+        // Mirror the backend: round the per-5h count (oi = 0.2 for both OC
+        // plans), then derive the month as round3(req5h * 5).
+        const request = Number((roundSig((0.2 * budgetUsd) / cost) * 5).toPrecision(3));
         return { request, baseRequest: request };
     }
 

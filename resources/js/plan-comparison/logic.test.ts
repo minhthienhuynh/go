@@ -19,6 +19,7 @@ import {
     computeSafeLogDomain,
     formatCompactRequests,
 } from './chart-shared';
+import { estimateProfileValues } from './estimate-profile';
 import { formatUsd } from './format-usd';
 import { fundingWithPlans, modelInfoFields, resolveTimeOfDayRates } from './model-info';
 import {
@@ -580,7 +581,9 @@ describe('estimate profile recompute', () => {
     it('recomputes per-plan requests under commandcode using each plan provider pricing', () => {
         const { qwen } = fundingOf(profileDb, 'commandcode');
         expect(qwen.funding['oc-go'].request).toBe(4670);
-        expect(qwen.funding['cmd-go'].request).toBe(2420);
+        // command-code plans anchor on the stored native estimate (backend
+        // used per-row table shapes the frontend cannot recompute).
+        expect(qwen.funding['cmd-go'].request).toBe(2222);
         expect(qwen.funding['oc-go'].credit).toBe(10);
         expect(qwen.funding['cmd-go'].credit).toBe(10);
     });
@@ -2062,6 +2065,63 @@ describe('tokenharbor funding boost fields', () => {
         const th = normalizePlanComparisonDatabase(promoDb, boostFilters, undefined, 'tokenharbor').creditRows[0]!;
         expect(th.funding['cmd-go'].request).toBe(10822);
         expect(th.funding['th-agent'].request).toBe(10822);
+    });
+
+    it('tokenharbor profile on other providers prices uncached tokens at input, not cache_write', () => {
+        const values = estimateProfileValues(
+            'tokenharbor',
+            60,
+            { input: 0.15, output: 0.5, cache_read: 0.03, cache_write: 0.99 },
+            115380,
+            'glm-5.3-flash',
+            new Date(),
+            'opencode',
+        );
+        // TH shape on input price: (2000*.15 + 8000*.03 + 1000*.5)/1e6 = .00104 -> floor(60/.00104)
+        expect(values.request).toBe(57692);
+    });
+
+    it('tokenharbor anchor trusts stored boost after the frontend deal window expires', () => {
+        const values = estimateProfileValues(
+            'tokenharbor',
+            10,
+            { input: 0.3, output: 1.2, cache_read: 0.0015 },
+            19230,
+            'deepseek-v4.1-flash',
+            new Date('2026-12-15T00:00:00Z'),
+            'tokenharbor',
+            9615,
+        );
+        expect(values).toEqual({ request: 19230, baseRequest: 9615 });
+    });
+
+    it('commandcode profile anchors native estimates on command-code plans', () => {
+        const values = estimateProfileValues(
+            'commandcode',
+            10,
+            { input: 0.15, output: 0.6, cache_read: 0.003 },
+            23800,
+            'deepseek-v4.1-flash-1214',
+            undefined,
+            'command-code',
+        );
+        // Default-shape recompute would give 25600; backend used the table row shape.
+        expect(values.request).toBe(23800);
+    });
+
+    it('opencode profile mirrors backend roundSig(5h) then x5 rounding', () => {
+        const values = estimateProfileValues(
+            'opencode',
+            6523.97,
+            { input: 1, output: 1, cache_read: 1 },
+            null,
+            'unknown-model',
+            undefined,
+            'command-code',
+        );
+        // cost .06605 (default shape) -> ratio 98765; direct round3 = 98800,
+        // backend parity: roundSig(.2*98765)=19800 -> x5 -> 99000.
+        expect(values.request).toBe(99000);
     });
 
     it('filter bar offers the Token Harbor estimate profile', () => {
