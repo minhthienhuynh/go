@@ -518,3 +518,97 @@ func TestParseOpenCodeAPIBaseRatesAndGoRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestParseOpenCodeAPISharedCanonicalKeepsFastVariant(t *testing.T) {
+	base := `{
+		"id": "deepseek-v4.1-flash",
+		"type": "chat",
+		"name": "DeepSeek V4.1 Flash 1214",
+		"canonical_id": "deepseek/deepseek-v4.1-flash-1214",
+		"cost": {
+			"text": {
+				"input": { "price": 0.15, "cache": { "read": 0.003 } },
+				"output": { "price": 0.6 }
+			}
+		},
+		"go": { "monthly_usage": { "go": 100, "go-plus": 200 } }
+	}`
+	fast := `{
+		"id": "deepseek-v4.1-flash-fast",
+		"type": "chat",
+		"name": "DeepSeek V4.1 Flash 1214 Fast",
+		"canonical_id": "deepseek/deepseek-v4.1-flash-1214",
+		"cost": {
+			"text": {
+				"input": { "price": 0.3, "cache": { "read": 0.006 } },
+				"output": { "price": 1.2 }
+			},
+			"multipliers": [
+				{
+					"when": {
+						"utc_days": { "in": ["mon", "tue", "wed", "thu", "fri"] },
+						"any": [
+							{ "all": [{ "utc_hours": { "gte": "01:00" } }, { "utc_hours": { "lt": "04:00" } }] },
+							{ "all": [{ "utc_hours": { "gte": "06:00" } }, { "utc_hours": { "lt": "10:00" } }] }
+						]
+					},
+					"factor": 2
+				}
+			]
+		},
+		"go": { "monthly_usage": { "go": 20, "go-plus": 80 } }
+	}`
+
+	for _, tc := range []struct {
+		name    string
+		payload string
+	}{
+		{name: "base first", payload: `{"object":"list","data":[` + base + `,` + fast + `]}`},
+		{name: "fast first", payload: `{"object":"list","data":[` + fast + `,` + base + `]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := opencode.ParseOpenCodeAPI([]byte(tc.payload))
+			if err != nil {
+				t.Fatalf("ParseOpenCodeAPI error: %v", err)
+			}
+			names := make(map[string]string, len(res.Models))
+			for _, m := range res.Models {
+				names[m.ID] = m.Name
+			}
+			if len(res.Models) != 2 ||
+				names["deepseek-v4.1-flash-1214"] != "DeepSeek V4.1 Flash 1214" ||
+				names["deepseek-v4.1-flash-fast"] != "DeepSeek V4.1 Flash 1214 Fast" {
+				t.Fatalf("models = %+v, want canonical base and fast variant", names)
+			}
+			if got := res.MonthlyLimits["deepseek-v4.1-flash-1214"]["oc-go"]; got != 100 {
+				t.Fatalf("base oc-go limit = %v, want 100", got)
+			}
+			if got := res.MonthlyLimits["deepseek-v4.1-flash-fast"]; got["oc-go"] != 20 || got["oc-go-plus"] != 80 {
+				t.Fatalf("fast limits = %+v, want oc-go 20 and oc-go-plus 80", got)
+			}
+			if rates := res.BaseRates["deepseek-v4.1-flash-fast"]; rates.APIID != "deepseek-v4.1-flash-fast" || rates.Input != 0.3 || rates.Output != 1.2 {
+				t.Fatalf("fast base rates = %+v, want APIID deepseek-v4.1-flash-fast with 0.3/1.2", rates)
+			}
+
+			var std, peak *models.ModelPricing
+			for i := range res.Pricing {
+				p := &res.Pricing[i]
+				if p.ModelID != "deepseek-v4.1-flash-fast" {
+					continue
+				}
+				switch p.Tier {
+				case models.TierStandard:
+					std = p
+				case models.TierPeak:
+					peak = p
+				}
+			}
+			if std == nil || std.Input != 0.3 || std.Output != 1.2 || std.CacheRead != 0.006 {
+				t.Fatalf("fast standard pricing = %+v, want 0.3/1.2/0.006", std)
+			}
+			if peak == nil || peak.Input != 0.6 || peak.Output != 2.4 || peak.CacheRead != 0.012 || peak.PeakWindows == nil {
+				t.Fatalf("fast peak pricing = %+v, want 0.6/2.4/0.012 with peak windows", peak)
+			}
+		})
+	}
+}

@@ -201,26 +201,62 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 		candidates = append(candidates, ocCandidate{item: item, modelID: modelID, idBare: idBare, planLimits: planLimits})
 	}
 
-	// Dedupe by canonical ID, preferring the item whose bare(id) already equals it (the base item).
-	winnerAt := make(map[string]int, len(candidates))
+	// Canonical IDs identify shared weights, and one payload can list multiple
+	// paid SKUs for the same weights (for example a "Fast" serving variant).
+	// The base item (exact ID match, else the unsuffixed variant) owns the
+	// canonical ID; suffixed serving variants stay under their own bare IDs so
+	// their pricing and limits are kept. Non-variant route aliases collapse.
+	groupOrder := make([]string, 0, len(candidates))
+	groups := make(map[string][]int, len(candidates))
 	for i, cand := range candidates {
-		prev, ok := winnerAt[cand.modelID]
-		if !ok {
-			winnerAt[cand.modelID] = i
-			continue
+		if _, ok := groups[cand.modelID]; !ok {
+			groupOrder = append(groupOrder, cand.modelID)
 		}
-		if candidates[prev].idBare != cand.modelID && cand.idBare == cand.modelID {
-			winnerAt[cand.modelID] = i
+		groups[cand.modelID] = append(groups[cand.modelID], i)
+	}
+	selectedID := make(map[int]string, len(candidates))
+	usedIDs := make(map[string]bool, len(candidates))
+	for _, modelID := range groupOrder {
+		usedIDs[modelID] = true
+	}
+	for _, modelID := range groupOrder {
+		idxs := groups[modelID]
+		owner := idxs[0]
+		for _, idx := range idxs {
+			if candidates[idx].idBare == modelID {
+				owner = idx
+				break
+			}
+		}
+		if candidates[owner].idBare != modelID {
+			for _, idx := range idxs {
+				if !isServingVariantID(candidates[idx].idBare) {
+					owner = idx
+					break
+				}
+			}
+		}
+		selectedID[owner] = modelID
+		for _, idx := range idxs {
+			if idx == owner {
+				continue
+			}
+			idBare := candidates[idx].idBare
+			if idBare == "" || usedIDs[idBare] || !isServingVariantID(idBare) {
+				continue
+			}
+			selectedID[idx] = idBare
+			usedIDs[idBare] = true
 		}
 	}
 
 	for i, cand := range candidates {
-		if winnerAt[cand.modelID] != i {
+		modelID, keep := selectedID[i]
+		if !keep {
 			continue
 		}
 		item := cand.item
 		planLimits := cand.planLimits
-		modelID := cand.modelID
 		apiID := strings.TrimSpace(item.ID)
 		name := strings.TrimSpace(item.Name)
 		if name == "" {
@@ -348,6 +384,10 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 	}
 
 	return res, nil
+}
+
+func isServingVariantID(id string) bool {
+	return len(models.BaseModelCandidates(id)) > 0
 }
 
 func roundScaledRate(v float64) float64 {

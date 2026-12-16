@@ -343,3 +343,65 @@ func TestBuildOpenCodeProviderDataAPIOnly(t *testing.T) {
 		}
 	})
 }
+
+func TestBuildOpenCodeProviderDataKeepsFastVariantEstimates(t *testing.T) {
+	fetchedAt := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	apiJSON := []byte(`{
+		"object": "list",
+		"data": [
+			{
+				"id": "deepseek-v4.1-flash",
+				"type": "chat",
+				"name": "DeepSeek V4.1 Flash 1214",
+				"canonical_id": "deepseek/deepseek-v4.1-flash-1214",
+				"cost": {
+					"text": {
+						"input": { "price": 0.15, "cache": { "read": 0.003 } },
+						"output": { "price": 0.6 }
+					}
+				},
+				"go": { "monthly_usage": { "go": 100, "go-plus": 200 } }
+			},
+			{
+				"id": "deepseek-v4.1-flash-fast",
+				"type": "chat",
+				"name": "DeepSeek V4.1 Flash 1214 Fast",
+				"canonical_id": "deepseek/deepseek-v4.1-flash-1214",
+				"cost": {
+					"text": {
+						"input": { "price": 0.3, "cache": { "read": 0.006 } },
+						"output": { "price": 1.2 }
+					}
+				},
+				"go": { "monthly_usage": { "go": 20, "go-plus": 80 } }
+			}
+		]
+	}`)
+
+	data, err := buildProviderData(apiJSON, fetchedAt, "")
+	if err != nil {
+		t.Fatalf("buildProviderData error: %v", err)
+	}
+	if len(data.Models) != 2 {
+		t.Fatalf("len(Models) = %d, want 2: %+v", len(data.Models), data.Models)
+	}
+	byKey := make(map[string]models.PlanModelEstimate)
+	for _, pm := range data.PlanModels {
+		byKey[pm.PlanID+":"+pm.ModelID] = pm
+	}
+	if len(data.PlanModels) != 4 {
+		t.Fatalf("len(PlanModels) = %d, want 4: %+v", len(data.PlanModels), data.PlanModels)
+	}
+	if p5, wk, mo := estTriple(t, byKey["oc-go:deepseek-v4.1-flash-fast"]); p5 != 4300 || wk != 10800 || mo != 21500 {
+		t.Fatalf("fast oc-go = %v/%v/%v, want 4300/10800/21500", p5, wk, mo)
+	}
+	if pm := byKey["oc-go:deepseek-v4.1-flash-fast"]; pm.MonthlyCreditsUSD != 20 {
+		t.Fatalf("fast oc-go credits = %v, want 20", pm.MonthlyCreditsUSD)
+	}
+	if p5, wk, mo := estTriple(t, byKey["oc-go-plus:deepseek-v4.1-flash-fast"]); p5 != 17200 || wk != 43000 || mo != 86000 {
+		t.Fatalf("fast oc-go-plus = %v/%v/%v, want 17200/43000/86000", p5, wk, mo)
+	}
+	if pm := byKey["oc-go-plus:deepseek-v4.1-flash-fast"]; pm.MonthlyCreditsUSD != 80 {
+		t.Fatalf("fast oc-go-plus credits = %v, want 80", pm.MonthlyCreditsUSD)
+	}
+}
