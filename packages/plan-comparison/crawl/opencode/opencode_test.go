@@ -24,8 +24,8 @@ func TestParseOpenCodeAPIPaidOnlyAndMultipliers(t *testing.T) {
 			{
 				"id": "deepseek-v4.1-flash",
 				"type": "chat",
-				"name": "DeepSeek V4.1 Flash",
-				"canonical_id": "deepseek/deepseek-v4.1-flash",
+				"name": "DeepSeek V4.1 Flash 1214",
+				"canonical_id": "deepseek/deepseek-v4.1-flash-1214",
 				"release_date": "2026-10-01",
 				"modalities": { "input": ["text"], "output": ["text"] },
 				"capabilities": { "reasoning": { "supported": true } },
@@ -111,14 +111,14 @@ func TestParseOpenCodeAPIPaidOnlyAndMultipliers(t *testing.T) {
 	var glm *models.AIModel
 	for i := range res.Models {
 		switch res.Models[i].ID {
-		case "deepseek-v4.1-flash":
+		case "deepseek-v4.1-flash-1214":
 			deepseek = &res.Models[i]
 		case "glm-5.3":
 			glm = &res.Models[i]
 		}
 	}
 	if deepseek == nil {
-		t.Fatal("missing deepseek-v4.1-flash with bare lowercase ID")
+		t.Fatal("missing deepseek-v4.1-flash-1214 with bare lowercase ID")
 	}
 	if !deepseek.SupportsText || deepseek.SupportsVision || !deepseek.SupportsReasoning {
 		t.Fatalf("unexpected deepseek capabilities: text=%v vision=%v reasoning=%v", deepseek.SupportsText, deepseek.SupportsVision, deepseek.SupportsReasoning)
@@ -140,8 +140,8 @@ func TestParseOpenCodeAPIPaidOnlyAndMultipliers(t *testing.T) {
 		t.Fatal("expected glm.SupportsVision == true")
 	}
 
-	if res.MonthlyLimits["deepseek-v4.1-flash"]["oc-go"] != 100 ||
-		res.MonthlyLimits["deepseek-v4.1-flash"]["oc-go-plus"] != 400 ||
+	if res.MonthlyLimits["deepseek-v4.1-flash-1214"]["oc-go"] != 100 ||
+		res.MonthlyLimits["deepseek-v4.1-flash-1214"]["oc-go-plus"] != 400 ||
 		res.MonthlyLimits["glm-5.3"]["oc-go"] != 60 ||
 		len(res.MonthlyLimits["glm-5.3"]) != 1 {
 		t.Fatalf("unexpected MonthlyLimits: %+v", res.MonthlyLimits)
@@ -153,9 +153,9 @@ func TestParseOpenCodeAPIPaidOnlyAndMultipliers(t *testing.T) {
 		if p.ProviderID != "opencode" {
 			t.Fatalf("unexpected ProviderID %q, want opencode", p.ProviderID)
 		}
-		if p.ModelID == "deepseek-v4.1-flash" && p.Tier == "standard" {
+		if p.ModelID == "deepseek-v4.1-flash-1214" && p.Tier == "standard" {
 			dsStandard = p
-		} else if p.ModelID == "deepseek-v4.1-flash" && p.Tier == "peak" {
+		} else if p.ModelID == "deepseek-v4.1-flash-1214" && p.Tier == "peak" {
 			dsPeak = p
 		} else if p.ModelID == "glm-5.3" && p.Tier == "standard" {
 			glmStandard = p
@@ -418,12 +418,14 @@ func TestParseOpenCodeAPICacheWriteObjectMap(t *testing.T) {
 	}
 }
 
-func TestParseOpenCodeAPICanonicalIdentity(t *testing.T) {
+func TestParseOpenCodeAPIModelIdentity(t *testing.T) {
 	payload := []byte(`{"object":"list","data":[
 		{"id":"gpt-6-luna-decision","canonical_id":"openai/gpt-6-luna","type":"chat","name":"GPT-6 Luna Decision","go":{"monthly_usage":{"go":111}}},
-		{"id":"deepseek-v4.1-flash","canonical_id":"deepseek/deepseek-v4.1-flash-1017","type":"chat","name":"DeepSeek V4.1 Flash 1017","go":{"monthly_usage":{"go":100,"go-plus":200}}},
+		{"id":"deepseek-v4.1-flash","canonical_id":"deepseek/deepseek-v4.1-flash-1017","type":"chat","name":"DeepSeek V4.1 Flash 1214","go":{"monthly_usage":{"go":100,"go-plus":200}}},
+		{"id":"muse-spark-1.2-contributor","canonical_id":"meta/muse-spark-1.2","type":"chat","name":"Muse Spark 1.2 Contributor","go":{"monthly_usage":{"go":30}}},
 		{"id":"gpt-6-luna","canonical_id":"openai/gpt-6-luna","type":"chat","name":"GPT-6 Luna","go":{"monthly_usage":{"go":222}}},
 		{"id":"jev-1.14","canonical_id":"typesafe/jev-1.14.0","type":"chat","name":"Jev 1.14","go":{"monthly_usage":{"go":50}}},
+		{"id":"jev-1.14.0","canonical_id":"typesafe/jev-1.14.0","type":"chat","name":"Jev 1.14.0","go":{"monthly_usage":{"go":75}}},
 		{"id":"plain-model","type":"chat","name":"Plain Model","go":{"monthly_usage":{"go":10}}}
 	]}`)
 
@@ -432,25 +434,37 @@ func TestParseOpenCodeAPICanonicalIdentity(t *testing.T) {
 		t.Fatalf("ParseOpenCodeAPI: %v", err)
 	}
 
+	if len(res.Models) != 6 {
+		t.Fatalf("len(Models) = %d, want 6: %+v", len(res.Models), res.Models)
+	}
 	ids := map[string]bool{}
 	for _, m := range res.Models {
 		ids[m.ID] = true
 	}
-	for _, want := range []string{"deepseek-v4.1-flash-1017", "gpt-6-luna", "jev-1.14.0", "plain-model"} {
+	for _, want := range []string{"deepseek-v4.1-flash-1214", "muse-spark-1.2", "gpt-6-luna-decision", "gpt-6-luna", "jev-1.14.0", "plain-model"} {
 		if !ids[want] {
 			t.Fatalf("missing model %q in %v", want, ids)
 		}
 	}
-	for _, notWant := range []string{"deepseek-v4.1-flash", "gpt-6-luna-decision", "jev-1.14"} {
+	for _, notWant := range []string{"deepseek-v4.1-flash", "muse-spark-1.2-contributor", "jev-1.14"} {
 		if ids[notWant] {
-			t.Fatalf("unexpected model %q present (canonical identity not applied)", notWant)
+			t.Fatalf("unexpected model %q present (id alias not applied)", notWant)
 		}
 	}
 	if got := res.MonthlyLimits["gpt-6-luna"]["oc-go"]; got != 222 {
-		t.Fatalf("gpt-6-luna oc-go limit = %v, want 222 (exact-id base item wins over decision variant)", got)
+		t.Fatalf("gpt-6-luna oc-go limit = %v, want 222", got)
 	}
-	if got := res.MonthlyLimits["deepseek-v4.1-flash-1017"]["oc-go"]; got != 100 {
-		t.Fatalf("deepseek-v4.1-flash-1017 oc-go limit = %v, want 100", got)
+	if got := res.MonthlyLimits["gpt-6-luna-decision"]["oc-go"]; got != 111 {
+		t.Fatalf("gpt-6-luna-decision oc-go limit = %v, want 111 (distinct id stays distinct)", got)
+	}
+	if got := res.MonthlyLimits["deepseek-v4.1-flash-1214"]["oc-go"]; got != 100 {
+		t.Fatalf("deepseek-v4.1-flash-1214 oc-go limit = %v, want 100", got)
+	}
+	if got := res.MonthlyLimits["muse-spark-1.2"]["oc-go"]; got != 30 {
+		t.Fatalf("muse-spark-1.2 oc-go limit = %v, want 30", got)
+	}
+	if got := res.MonthlyLimits["jev-1.14.0"]["oc-go"]; got != 75 {
+		t.Fatalf("jev-1.14.0 oc-go limit = %v, want 75 (exact-id base item wins over alias)", got)
 	}
 }
 
@@ -519,7 +533,7 @@ func TestParseOpenCodeAPIBaseRatesAndGoRequests(t *testing.T) {
 	}
 }
 
-func TestParseOpenCodeAPISharedCanonicalKeepsFastVariant(t *testing.T) {
+func TestParseOpenCodeAPIKeepsFastVariant(t *testing.T) {
 	base := `{
 		"id": "deepseek-v4.1-flash",
 		"type": "chat",

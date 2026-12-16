@@ -35,6 +35,16 @@ var openCodePlanKeyToID = map[string]string{
 	"go-plus": "oc-go-plus",
 }
 
+// OpenCode API ids are model identities; serving variants such as
+// deepseek-v4.1-flash-fast keep their own id. These aliases join ids whose
+// spelling differs from the canonical DB model id used by other providers.
+var openCodeModelIDAliases = map[string]string{
+	"deepseek-v4.1-flash":        "deepseek-v4.1-flash-1214",
+	"muse-spark-1.2-contributor": "muse-spark-1.2",
+	"muse-spark-1.3-contributor": "muse-spark-1.3",
+	"jev-1.14":                   "jev-1.14.0",
+}
+
 type openCodeAPIEnvelope struct {
 	Data []openCodeAPIItem `json:"data"`
 }
@@ -43,7 +53,6 @@ type openCodeAPIItem struct {
 	ID           string                `json:"id"`
 	Type         string                `json:"type"`
 	Name         string                `json:"name"`
-	CanonicalID  *string               `json:"canonical_id"`
 	ReleaseDate  *string               `json:"release_date"`
 	Modalities   *openCodeModalities   `json:"modalities"`
 	Capabilities *openCodeCapabilities `json:"capabilities"`
@@ -169,11 +178,11 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 
 	type ocCandidate struct {
 		item       openCodeAPIItem
-		modelID    string
-		idBare     string
+		apiID      string
 		planLimits map[string]float64
 	}
-	var candidates []ocCandidate
+	candidates := make(map[string]ocCandidate, len(env.Data))
+	order := make([]string, 0, len(env.Data))
 	for _, item := range env.Data {
 		if item.Type != "chat" || item.Go == nil || item.Go.MonthlyUsage == nil {
 			continue
@@ -188,79 +197,34 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 			continue
 		}
 
-		idBare := models.BareLowerID(item.ID)
-		modelID := idBare
-		if item.CanonicalID != nil {
-			if cb := models.BareLowerID(*item.CanonicalID); cb != "" {
-				modelID = cb
-			}
+		apiID := models.BareLowerID(item.ID)
+		if apiID == "" {
+			continue
 		}
+		modelID := openCodeModelIDAliases[apiID]
 		if modelID == "" {
+			modelID = apiID
+		}
+		next := ocCandidate{item: item, apiID: apiID, planLimits: planLimits}
+		prev, exists := candidates[modelID]
+		if !exists {
+			order = append(order, modelID)
+			candidates[modelID] = next
 			continue
 		}
-		candidates = append(candidates, ocCandidate{item: item, modelID: modelID, idBare: idBare, planLimits: planLimits})
-	}
-
-	// Canonical IDs identify shared weights, and one payload can list multiple
-	// paid SKUs for the same weights (for example a "Fast" serving variant).
-	// The base item (exact ID match, else the unsuffixed variant) owns the
-	// canonical ID; suffixed serving variants stay under their own bare IDs so
-	// their pricing and limits are kept. Non-variant route aliases collapse.
-	groupOrder := make([]string, 0, len(candidates))
-	groups := make(map[string][]int, len(candidates))
-	for i, cand := range candidates {
-		if _, ok := groups[cand.modelID]; !ok {
-			groupOrder = append(groupOrder, cand.modelID)
-		}
-		groups[cand.modelID] = append(groups[cand.modelID], i)
-	}
-	selectedID := make(map[int]string, len(candidates))
-	usedIDs := make(map[string]bool, len(candidates))
-	for _, modelID := range groupOrder {
-		usedIDs[modelID] = true
-	}
-	for _, modelID := range groupOrder {
-		idxs := groups[modelID]
-		owner := idxs[0]
-		for _, idx := range idxs {
-			if candidates[idx].idBare == modelID {
-				owner = idx
-				break
-			}
-		}
-		if candidates[owner].idBare != modelID {
-			for _, idx := range idxs {
-				if !isServingVariantID(candidates[idx].idBare) {
-					owner = idx
-					break
-				}
-			}
-		}
-		selectedID[owner] = modelID
-		for _, idx := range idxs {
-			if idx == owner {
-				continue
-			}
-			idBare := candidates[idx].idBare
-			if idBare == "" || usedIDs[idBare] || !isServingVariantID(idBare) {
-				continue
-			}
-			selectedID[idx] = idBare
-			usedIDs[idBare] = true
+		if prev.apiID != modelID && apiID == modelID {
+			candidates[modelID] = next
 		}
 	}
 
-	for i, cand := range candidates {
-		modelID, keep := selectedID[i]
-		if !keep {
-			continue
-		}
+	for _, modelID := range order {
+		cand := candidates[modelID]
 		item := cand.item
 		planLimits := cand.planLimits
-		apiID := strings.TrimSpace(item.ID)
+		rawID := strings.TrimSpace(item.ID)
 		name := strings.TrimSpace(item.Name)
 		if name == "" {
-			name = apiID
+			name = rawID
 		}
 
 		var inputRate, outputRate, cacheReadRate float64
@@ -290,7 +254,7 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 
 		res.MonthlyLimits[modelID] = planLimits
 		res.BaseRates[modelID] = OpenCodeBaseRates{
-			APIID:     cand.idBare,
+			APIID:     cand.apiID,
 			Input:     inputRate,
 			Output:    outputRate,
 			CacheRead: cacheReadPtr,
@@ -384,10 +348,6 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 	}
 
 	return res, nil
-}
-
-func isServingVariantID(id string) bool {
-	return len(models.BaseModelCandidates(id)) > 0
 }
 
 func roundScaledRate(v float64) float64 {
