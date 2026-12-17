@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	flightRowRefRe = regexp.MustCompile(`^\$[^:]*:props:rows:(\d+)(?::(.+))?$`)
-	flightPushRe   = regexp.MustCompile(`self\.__next_f\.push\(\[\s*\d+\s*,\s*"`)
+	flightRowRefRe  = regexp.MustCompile(`^\$[^:]*:props:rows:(\d+)(?::(.+))?$`)
+	flightPropRefRe = regexp.MustCompile(`^\$[^:]*:props:(.+)$`)
+	flightPushRe    = regexp.MustCompile(`self\.__next_f\.push\(\[\s*\d+\s*,\s*"`)
 )
 
 func extractCommandCodeCorpora(htmlStr string) []string {
@@ -55,8 +56,7 @@ func extractCommandCodeCatalog(corpora []string) []ccModelItem {
 			pos = skipJSONSepAndColon(corpus, pos)
 			if pos >= 0 && pos < len(corpus) && corpus[pos] == '[' {
 				if rawArr, ok := balancedDelimiterSlice(corpus, pos, '[', ']'); ok {
-					var items []ccModelItem
-					if err := json.Unmarshal([]byte(rawArr), &items); err == nil && len(items) > 0 && hasCatalogShape(items) {
+					if items, ok := decodeCommandCodeCatalog(rawArr); ok && len(items) > 0 && hasCatalogShape(items) {
 						return items
 					}
 				}
@@ -66,6 +66,79 @@ func extractCommandCodeCatalog(corpora []string) []ccModelItem {
 	}
 	return nil
 }
+func decodeCommandCodeCatalog(rawArr string) ([]ccModelItem, bool) {
+	var rawItems []json.RawMessage
+	if err := json.Unmarshal([]byte(rawArr), &rawItems); err != nil {
+		return nil, false
+	}
+	itemsAny := make([]any, len(rawItems))
+	for i, raw := range rawItems {
+		if err := json.Unmarshal(raw, &itemsAny[i]); err != nil {
+			return nil, false
+		}
+	}
+	props := map[string]any{"models": itemsAny}
+	for i := range itemsAny {
+		itemsAny[i] = resolveFlightPropRefs(itemsAny[i], props, 0)
+	}
+	resolved, err := json.Marshal(itemsAny)
+	if err != nil {
+		return nil, false
+	}
+	var items []ccModelItem
+	if err := json.Unmarshal(resolved, &items); err != nil {
+		return nil, false
+	}
+	return items, true
+}
+
+func resolveFlightPropRefs(val any, props map[string]any, depth int) any {
+	if depth > ccMaxFlightRefDepth {
+		return val
+	}
+	switch v := val.(type) {
+	case string:
+		m := flightPropRefRe.FindStringSubmatch(v)
+		if m == nil {
+			return v
+		}
+		var node any = props
+		for _, seg := range strings.Split(m[1], ":") {
+			switch typed := node.(type) {
+			case map[string]any:
+				next, ok := typed[seg]
+				if !ok {
+					return nil
+				}
+				node = next
+			case []any:
+				idx, err := strconv.Atoi(seg)
+				if err != nil || idx < 0 || idx >= len(typed) {
+					return nil
+				}
+				node = typed[idx]
+			default:
+				return nil
+			}
+		}
+		return resolveFlightPropRefs(node, props, depth+1)
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = resolveFlightPropRefs(item, props, depth)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, item := range v {
+			out[k] = resolveFlightPropRefs(item, props, depth)
+		}
+		return out
+	default:
+		return val
+	}
+}
+
 func hasCatalogShape(items []ccModelItem) bool {
 	for _, it := range items {
 		if it.ID != "" && it.Name != "" && (len(it.Tiers) > 0 || it.MinPlanName != "" || it.Vendor != "") {

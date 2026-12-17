@@ -35,10 +35,11 @@ type CommandCodeResult struct {
 // OutputTokensForVendor returns Command Code's vendor-specific output token
 // assumption per request used for Go plan estimate math.
 func OutputTokensForVendor(vendor string) float64 {
-	switch strings.ToLower(strings.TrimSpace(vendor)) {
+	key := strings.NewReplacer(" ", "", ".", "").Replace(strings.ToLower(strings.TrimSpace(vendor)))
+	switch key {
 	case "minimax":
 		return 125
-	case "z.ai", "zai":
+	case "zai":
 		return 150
 	case "openai":
 		return 160
@@ -136,12 +137,18 @@ type ccShape struct {
 	CacheReadTokens ccOpt[float64] `json:"cacheReadTokens"`
 }
 
+type ccBudgetStep struct {
+	At        string         `json:"at"`
+	BudgetUSD ccOpt[float64] `json:"budgetUsd"`
+}
+
 type ccGoatRow struct {
-	Name      string                 `json:"name"`
-	BudgetUSD ccOpt[float64]         `json:"budgetUsd"`
-	Rates     ccOpt[ccCostTuple]     `json:"rates"`
-	Shape     ccOpt[ccShape]         `json:"shape"`
-	TimeOfDay ccOpt[ccGoatTimeOfDay] `json:"timeOfDay"`
+	Name        string                 `json:"name"`
+	BudgetUSD   ccOpt[float64]         `json:"budgetUsd"`
+	BudgetSteps ccOpt[[]ccBudgetStep]  `json:"budgetSteps"`
+	Rates       ccOpt[ccCostTuple]     `json:"rates"`
+	Shape       ccOpt[ccShape]         `json:"shape"`
+	TimeOfDay   ccOpt[ccGoatTimeOfDay] `json:"timeOfDay"`
 }
 
 type ccGoatTable struct {
@@ -245,10 +252,7 @@ func buildEstimatesForPlan(corpora []string, subset []ccParsedModel, planID stri
 				continue
 			}
 
-			budget := fallbackCredit
-			if row.BudgetUSD.Val != nil && *row.BudgetUSD.Val > 0 {
-				budget = *row.BudgetUSD.Val
-			}
+			budget := resolveGoatBudget(row, fetchedAt, fallbackCredit)
 
 			rates := effectiveGoatCost(row, fetchedAt)
 			hasTuple := row.Rates.Val != nil || (row.TimeOfDay.Val != nil && row.TimeOfDay.Val.OffPeak.Val != nil && isTimeOfDayEffective(row.TimeOfDay.Val.Effective.Val, fetchedAt))
@@ -540,6 +544,27 @@ func truncateRunesPtr(s *string, maxRunes int) *string {
 		trimmed = string(runes[:maxRunes])
 	}
 	return &trimmed
+}
+
+func resolveGoatBudget(row ccGoatRow, now time.Time, fallback float64) float64 {
+	budget := fallback
+	if row.BudgetUSD.Val != nil && *row.BudgetUSD.Val > 0 {
+		budget = *row.BudgetUSD.Val
+	}
+	if row.BudgetSteps.Val != nil {
+		steps := *row.BudgetSteps.Val
+		var selected *ccBudgetStep
+		for i := range steps {
+			at, err := parseFlexibleTime(steps[i].At)
+			if err == nil && !at.After(now) {
+				selected = &steps[i]
+			}
+		}
+		if selected != nil && selected.BudgetUSD.Val != nil && *selected.BudgetUSD.Val > 0 {
+			budget = *selected.BudgetUSD.Val
+		}
+	}
+	return budget
 }
 
 func effectiveGoatCost(row ccGoatRow, now time.Time) costTriple {

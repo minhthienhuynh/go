@@ -24,6 +24,7 @@ func TestOutputTokensForVendor(t *testing.T) {
 		{"MiniMax", 125},
 		{"minimax", 125},
 		{"Z.AI", 150},
+		{"Z AI", 150},
 		{"zai", 150},
 		{"OpenAI", 160},
 		{"Anthropic", 180},
@@ -248,6 +249,88 @@ func goatTestGoatHTML(t *testing.T) []byte {
 		`{"name":"Qwen 3.7 Flash (≤ 32K)","rates":{"input":0.20,"output":1.00,"cacheRead":0.02},"credits":"$$20"}` +
 		`]}]}`
 	return []byte(`<html><script>self.__next_f.push([1,` + mustJSONQuote(t, flight) + `])</script></html>`)
+}
+
+func TestParseCommandCodeGoResolvesCatalogPropRefs(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	flightPayload := `5:["$","$L10",null,{"models":[` +
+		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4-1-flash-1214","name":"DeepSeek V4.1 Flash 1214","vendor":"DeepSeek","minPlanName":"Go","contextWindow":1000000,"caps":{"text":true,"vision":true,"reasoning":true},"releaseDate":"2026-12-14","intelligenceIndex":40.6,"deal":"$undefined","tiers":[{"rates":{"input":0.15,"output":0.6,"cacheRead":0.003}}],"timeOfDay":{"effective":"2026-08-16T16:00:00Z","offPeak":{"input":0.15,"output":0.6,"cacheRead":0.003},"peak":{"input":0.3,"output":1.2,"cacheRead":0.006}}},` +
+		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4-1-flash","name":"DeepSeek V4.1 Flash (latest)","vendor":"DeepSeek","minPlanName":"Go","caps":"$c:props:models:0:caps","tiers":"$c:props:models:0:tiers","timeOfDay":"$c:props:models:0:timeOfDay","scheduledChange":"$c:props:models:0:scheduledChange"},` +
+		`{"id":"z-ai/glm-5.3-flash","slug":"glm-5-3-flash","name":"GLM-5.3 Flash","vendor":"Z AI","minPlanName":"Go","contextWindow":200000,"caps":"$c:props:models:0:caps","releaseDate":"2026-11-01","deal":"$undefined","tiers":"$c:props:models:0:tiers","timeOfDay":"$c:props:models:0:timeOfDay"}` +
+		`]}]
+`
+	html := `<html><script>self.__next_f.push([1,` + mustJSONQuote(t, flightPayload) + `])</script></html>`
+
+	res, err := commandcode.ParseCommandCodeGo(html, now, crawl.CommandCodeGoURL)
+	if err != nil {
+		t.Fatalf("ParseCommandCodeGo unexpected error: %v", err)
+	}
+	if len(res.Models) != 2 {
+		t.Fatalf("len(Models) = %d, want 2: %+v", len(res.Models), res.Models)
+	}
+	var glmModel *models.AIModel
+	for i := range res.Models {
+		if res.Models[i].ID == "glm-5.3-flash" {
+			glmModel = &res.Models[i]
+		}
+	}
+	if glmModel == nil || !glmModel.SupportsVision || !glmModel.SupportsReasoning {
+		t.Fatalf("ref-resolved caps missing on glm-5.3-flash: %+v", glmModel)
+	}
+	var std, peak *models.ModelPricing
+	for i := range res.Pricing {
+		pr := &res.Pricing[i]
+		if pr.ModelID != "glm-5.3-flash" {
+			continue
+		}
+		if pr.Tier == models.TierStandard {
+			std = pr
+		}
+		if pr.Tier == models.TierPeak {
+			peak = pr
+		}
+	}
+	if std == nil || std.Input != 0.15 || std.Output != 0.6 || std.CacheRead != 0.003 {
+		t.Fatalf("glm-5.3-flash standard pricing = %+v, want ref-resolved 0.15/0.6/0.003", std)
+	}
+	if peak == nil || peak.Input != 0.3 || peak.Output != 1.2 || peak.CacheRead != 0.006 {
+		t.Fatalf("glm-5.3-flash peak pricing = %+v, want ref-resolved 0.3/1.2/0.006", peak)
+	}
+}
+
+func TestParseCommandCodeGoBudgetSteps(t *testing.T) {
+	catalog := `5:["$","$L10",null,{"models":[` +
+		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4-1-flash-1214","name":"DeepSeek V4.1 Flash","vendor":"DeepSeek","minPlanName":"Go","contextWindow":1000000,"caps":{"text":true,"vision":true,"reasoning":true},"releaseDate":"2026-12-14","deal":"$undefined","tiers":[{"rates":{"input":0.15,"output":0.6,"cacheRead":0.003}}],"timeOfDay":"$undefined"}` +
+		`]}]
+`
+	htmlForSteps := func(steps string) string {
+		flight := catalog + `6:["$","$L11",null,{"rows":[` +
+			`{"name":"DeepSeek V4.1 Flash","budgetUsd":99,"budgetSteps":` + steps + `,"rates":{"inputCost":0.15,"outputCost":0.6,"cacheReadCost":0.003},"shape":{"inputTokens":800,"outputTokens":200,"cacheReadTokens":50000},"timeOfDay":"$undefined"}` +
+			`],"fiveHourFraction":0.3,"weeklyFraction":0.6}]`
+		return `<html><script>self.__next_f.push([1,` + mustJSONQuote(t, flight) + `])</script></html>`
+	}
+	monthFor := func(now time.Time, steps string) float64 {
+		t.Helper()
+		res, err := commandcode.ParseCommandCodeGo(htmlForSteps(steps), now, crawl.CommandCodeGoURL)
+		if err != nil {
+			t.Fatalf("ParseCommandCodeGo: %v", err)
+		}
+		if len(res.Estimates) != 1 || res.Estimates[0].EstPerMonth == nil {
+			t.Fatalf("estimates = %+v, want one monthly estimate", res.Estimates)
+		}
+		return *res.Estimates[0].EstPerMonth
+	}
+	steps := `[{"at":"1970-01-01T00:00:00.000Z","budgetUsd":6},{"at":"2026-10-15T12:30:00Z","budgetUsd":60}]`
+	if got := monthFor(time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC), steps); got != 15400 {
+		t.Fatalf("pre-step monthly estimate = %v, want 15400 (budget $6)", got)
+	}
+	if got := monthFor(time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC), steps); got != 154000 {
+		t.Fatalf("post-step monthly estimate = %v, want 154000 (budget $60)", got)
+	}
+	future := `[{"at":"2030-01-01T00:00:00Z","budgetUsd":60}]`
+	if got := monthFor(time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC), future); got != 254000 {
+		t.Fatalf("future-step fallback monthly estimate = %v, want 254000 (row budget $99)", got)
+	}
 }
 
 func TestCommandCodePeakScheduleTruncated(t *testing.T) {
