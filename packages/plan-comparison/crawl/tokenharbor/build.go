@@ -172,6 +172,22 @@ func floorDiv(allowance, cost float64) float64 {
 	return math.Floor(allowance / cost)
 }
 
+func estimatorCost(input, output, cacheRead, cacheWrite float64) float64 {
+	uncached := input
+	if cacheWrite > 0 {
+		uncached = cacheWrite
+	}
+	return (2000*uncached + 8000*cacheRead + 1000*output) / 1e6
+}
+
+func effectivePricingScale(rawInput, rawOutput, rawCacheRead, rawCacheWrite, effectiveCost float64) float64 {
+	rawCost := estimatorCost(rawInput, rawOutput, rawCacheRead, rawCacheWrite)
+	if rawCost <= 0 || effectiveCost <= 0 {
+		return 1
+	}
+	return effectiveCost / rawCost
+}
+
 func extractEstimatorProps(pricingHTML []byte) (thEstimatorProps, bool) {
 	for _, corpus := range flightCorpora(string(pricingHTML)) {
 		var props thEstimatorProps
@@ -271,6 +287,12 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 			continue
 		}
 
+		promo, hasPromo := props.Promos[alias]
+		effectiveCost := baseCost
+		if hasPromo && promo.Cost > 0 {
+			effectiveCost = promo.Cost
+		}
+
 		modelID := alias
 		row, hasRow := catalog[alias]
 
@@ -317,6 +339,7 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 			}
 		}
 		if hasRow && (row.PriceIn != 0 || row.PriceOut != 0 || cacheRead != 0 || hasCacheWrite) {
+			scale := effectivePricingScale(row.PriceIn, row.PriceOut, cacheRead, cacheWriteVal, effectiveCost)
 			var windows []models.PricingWindow
 			if row.OffPeak != nil {
 				windows = peakWindowsFromHours(row.OffPeak.Hours)
@@ -325,12 +348,12 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 				ProviderID: provider.ID,
 				ModelID:    modelID,
 				Tier:       models.TierStandard,
-				Input:      row.PriceIn,
-				Output:     row.PriceOut,
-				CacheRead:  cacheRead,
+				Input:      row.PriceIn * scale,
+				Output:     row.PriceOut * scale,
+				CacheRead:  cacheRead * scale,
 			}
 			if hasCacheWrite {
-				cw := cacheWriteVal
+				cw := cacheWriteVal * scale
 				stdRow.CacheWrite = &cw
 			}
 			if len(windows) > 0 {
@@ -350,12 +373,12 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 					ProviderID: provider.ID,
 					ModelID:    modelID,
 					Tier:       models.TierOffPeak,
-					Input:      row.OffPeak.PriceIn,
-					Output:     row.OffPeak.PriceOut,
-					CacheRead:  offCache,
+					Input:      row.OffPeak.PriceIn * scale,
+					Output:     row.OffPeak.PriceOut * scale,
+					CacheRead:  offCache * scale,
 				}
 				if hasCacheWrite {
-					cw := cacheWriteVal
+					cw := cacheWriteVal * scale
 					offRow.CacheWrite = &cw
 				}
 				if w := strings.TrimSpace(row.OffPeak.Window); w != "" {
@@ -366,10 +389,9 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 		}
 
 		// Estimates replicate the site estimator: promo cost replaces the base
-		// cost (unit prices are already discounted in pricing rows, so promos
-		// do not add an allowance boost); only an active rate boost splits
-		// base/boosted counts.
-		promo, hasPromo := props.Promos[alias]
+		// cost and records the base estimate (unit prices are already discounted
+		// in pricing rows, so promos do not add an allowance boost); only an
+		// active rate boost sets boost multiple and splits base/boosted counts.
 		rate := 0.0
 		if !hasPromo {
 			rate = activeBoostRate(alias, ts)
@@ -380,6 +402,7 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 		var boostMultiple, baseEst *float64
 		if hasPromo && promo.Cost > 0 {
 			month = floorDiv(plan.MonthlyCreditUSD, promo.Cost)
+			baseEst = &monthBase
 		} else if rate > 0 {
 			month = math.Floor(monthBase / rate)
 			m := 1 / rate
