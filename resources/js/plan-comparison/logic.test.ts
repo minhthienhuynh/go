@@ -2324,7 +2324,10 @@ describe('inferred promo deals', () => {
             boostMultiple: null,
         });
 
-        for (const invalid of [0, 10822]) {
+        // base == est, base > est (ratio < 1), and total/base = 1.004
+        // (the ratio rounds to 1) must all fail to infer a deal.
+        const invalidBases = [0, 10822, 20000, 10822 / 1.004];
+        for (const invalid of invalidBases) {
             const invalidBase = promoDealDb();
             invalidBase.plan_models[0]!.base_est_per_month = invalid;
             const invalidRow = normalizePlanComparisonDatabase(
@@ -2338,6 +2341,7 @@ describe('inferred promo deals', () => {
                 baseRequest: 10822,
                 boostMultiple: null,
             });
+            expect(Number.isNaN(invalidRow.funding['th-agent'].baseRequest)).toBe(false);
         }
     });
 

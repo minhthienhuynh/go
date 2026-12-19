@@ -288,8 +288,9 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 		}
 
 		promo, hasPromo := props.Promos[alias]
+		promoActive := hasPromo && promo.Cost > 0
 		effectiveCost := baseCost
-		if hasPromo && promo.Cost > 0 {
+		if promoActive {
 			effectiveCost = promo.Cost
 		}
 
@@ -388,19 +389,20 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 			}
 		}
 
-		// Estimates replicate the site estimator: promo cost replaces the base
-		// cost and records the base estimate (unit prices are already discounted
-		// in pricing rows, so promos do not add an allowance boost); only an
-		// active rate boost sets boost multiple and splits base/boosted counts.
+		// Estimates replicate the site estimator: a promo cost replaces the
+		// base cost for pricing rows, while the base estimate is recorded.
+		// Pricing rows already reflect the effective cost, so promos do not
+		// add an allowance boost; only an active rate boost sets boost
+		// multiple and splits base/boosted counts.
 		rate := 0.0
-		if !hasPromo {
+		if !promoActive {
 			rate = activeBoostRate(alias, ts)
 		}
 
 		monthBase := floorDiv(plan.MonthlyCreditUSD, baseCost)
 		month := monthBase
 		var boostMultiple, baseEst *float64
-		if hasPromo && promo.Cost > 0 {
+		if promoActive {
 			month = floorDiv(plan.MonthlyCreditUSD, promo.Cost)
 			baseEst = &monthBase
 		} else if rate > 0 {
@@ -412,7 +414,7 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 
 		weekBase := floorDiv(2.5, baseCost)
 		week := weekBase
-		if hasPromo && promo.Cost > 0 {
+		if promoActive {
 			week = floorDiv(2.5, promo.Cost)
 		} else if rate > 0 {
 			week = math.Floor(weekBase / rate)

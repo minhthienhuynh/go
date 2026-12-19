@@ -234,16 +234,20 @@ export function normalizePlanComparisonDatabase(
             meta.providerId,
             backendBase,
         );
-        // Only a real stored deal for this plan shows a boost segment: the
-        // backend boost metadata written by that provider's own sync. The
-        // tokenharbor profile likewise applies its deal uplift only to
-        // Token Harbor's own plans (see estimateProfileValues).
+        // A boost segment exists for a stored deal (the backend boost
+        // metadata written by that provider's own sync) and for an inferred
+        // promo deal; the tokenharbor profile likewise applies its deal
+        // uplift only to Token Harbor's own plans (see estimateProfileValues).
         const backendMultiple = positiveFiniteOrNull(pm.boost_multiple);
         const boostMultiple = backendMultiple != null && backendMultiple > 1 ? backendMultiple : null;
 
         let request = values.request;
         let baseRequest: number | null;
         let dealMultiple: number | null = null;
+        // Fallback base for an inferred deal: the stored base, else the
+        // request split by the inferred deal multiple.
+        const inferredBaseRequest = (total: number | null, multiple: number) =>
+            backendBase ?? (total != null ? total / multiple : null);
         if (boostMultiple != null) {
             // The stored deal uplifts the total under every profile. Native
             // stored estimates and the tokenharbor profile (for Token Harbor's
@@ -276,12 +280,11 @@ export function normalizePlanComparisonDatabase(
             } else {
                 // Effective-priced promo rows already include their discount in
                 // pricing, so never multiply the recomputed total again.
-                request = values.request;
                 if (
                     estimateProfile === 'native' ||
                     (estimateProfile === 'tokenharbor' && meta.providerId === 'tokenharbor')
                 ) {
-                    baseRequest = backendBase ?? (request != null ? request / dealMultiple : null);
+                    baseRequest = inferredBaseRequest(request, dealMultiple);
                 } else if (providerPricing != null) {
                     const listPricing = {
                         input: providerPricing.input * dealMultiple,
@@ -299,10 +302,9 @@ export function normalizePlanComparisonDatabase(
                         undefined,
                         meta.providerId,
                     );
-                    baseRequest =
-                        listValues.request ?? backendBase ?? (request != null ? request / dealMultiple : null);
+                    baseRequest = listValues.request ?? inferredBaseRequest(request, dealMultiple);
                 } else {
-                    baseRequest = backendBase ?? (request != null ? request / dealMultiple : null);
+                    baseRequest = inferredBaseRequest(request, dealMultiple);
                 }
             }
         }

@@ -172,15 +172,16 @@ func TestTokenHarborBuildAgentPass(t *testing.T) {
 	if dsStd1214.PeakSchedule == nil || *dsStd1214.PeakSchedule != "Daily 00:00–14:00 UTC" {
 		t.Fatalf("1214 peak schedule = %v", dsStd1214.PeakSchedule)
 	}
-	dsScale := 0.001856 / 0.001812
-	if p := pricingByKey["deepseek-v4.1-flash:standard"]; !approxEqual(p.Input, .3*dsScale) || !approxEqual(p.Output, 1.2*dsScale) || !approxEqual(p.CacheRead, .0015*dsScale) {
+	// DeepSeek effective cost .001856 vs raw .001812, so the scaled rows
+	// carry the effective/raw scale (1.0242825607064017).
+	if p := pricingByKey["deepseek-v4.1-flash:standard"]; !approxEqual(p.Input, 0.30728476821192047) || !approxEqual(p.Output, 1.2291390728476819) || !approxEqual(p.CacheRead, 0.0015364238410596025) {
 		t.Fatalf("deepseek scaled std = %+v", p)
 	}
-	if p := pricingByKey["deepseek-v4.1-flash:off_peak"]; !approxEqual(p.Input, .15*dsScale) || !approxEqual(p.Output, .6*dsScale) || !approxEqual(p.CacheRead, .0015*dsScale) {
+	if p := pricingByKey["deepseek-v4.1-flash:off_peak"]; !approxEqual(p.Input, 0.15364238410596023) || !approxEqual(p.Output, 0.6145695364238409) || !approxEqual(p.CacheRead, 0.0015364238410596025) {
 		t.Fatalf("deepseek scaled offpeak = %+v", p)
 	}
-	museScale := 0.000732 / 0.000506
-	if p := pricingByKey["muse-ember:standard"]; !approxEqual(p.Input, .07*museScale) || !approxEqual(p.Output, .35*museScale) || !approxEqual(p.CacheRead, .002*museScale) {
+	// Muse effective cost .000732 vs raw .000506 (1.4466403162055335).
+	if p := pricingByKey["muse-ember:standard"]; !approxEqual(p.Input, 0.10126482213438735) || !approxEqual(p.Output, 0.5063241106719367) || !approxEqual(p.CacheRead, 0.002893280632411067) {
 		t.Fatalf("muse scaled std = %+v", p)
 	}
 	dsStdBase := pricingByKey["deepseek-v4.1-flash:standard"]
@@ -300,7 +301,7 @@ func TestTokenHarborBoostWindowsAreInstantExact(t *testing.T) {
 func TestTokenHarborSkipsAllZeroCatalogPricing(t *testing.T) {
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 	props := `{"costs":{"paid-zero":0.001},"models":{"paid-zero":{"tier":"agent","label":"Paid Zero"}},"promos":{}}`
-	catalog := `{"rows":[{"surface":"paid-zero","label":"Paid Zero","priceIn":0,"priceOut":0,"cache":{"read":0,"write":null},"contextWindow":1000000,"maxOutput":128000}]}`
+	catalog := `{"rows":[{"surface":"paid-zero","label":"Catalog Paid Zero","priceIn":0,"priceOut":0,"cache":{"read":0,"write":null},"contextWindow":1000000,"maxOutput":128000}]}`
 	src := tokenharbor.New(testutil.FakeFetcher{Bodies: map[string][]byte{
 		crawl.TokenHarborPricingURL: flightHTML(t, "44:[\"$\",\"$L48\",null,"+props+"]\n"),
 		crawl.TokenHarborModelsURL:  flightHTML(t, catalog+"\n"),
@@ -313,11 +314,76 @@ func TestTokenHarborSkipsAllZeroCatalogPricing(t *testing.T) {
 	if len(data.Models) != 1 {
 		t.Fatalf("models = %d, want 1", len(data.Models))
 	}
+	if data.Models[0].Name != "Catalog Paid Zero" {
+		t.Fatalf("model name = %q, want the catalog row label %q", data.Models[0].Name, "Catalog Paid Zero")
+	}
 	if len(data.PlanModels) != 1 || !approxEqual(ptrVal(data.PlanModels[0].EstPerMonth), 10000) {
 		t.Fatalf("estimates = %+v, want 1 with EstPerMonth=10000", data.PlanModels)
 	}
 	if len(data.Pricing) != 0 {
 		t.Fatalf("pricing rows = %d, want 0: %+v", len(data.Pricing), data.Pricing)
+	}
+}
+
+func TestTokenHarborNonPositivePromoCostStillGetsBoost(t *testing.T) {
+	props := `{"costs":{"deepseek-v4.1-flash":0.001856},"models":{"deepseek-v4.1-flash":{"tier":"free","label":"DeepSeek V4.1 Flash"}},"promos":{"deepseek-v4.1-flash":{"cost":0,"multiple":2}}}`
+	src := tokenharbor.New(testutil.FakeFetcher{Bodies: map[string][]byte{
+		crawl.TokenHarborPricingURL: flightHTML(t, "44:[\"$\",\"$L48\",null,"+props+"]\n"),
+		crawl.TokenHarborModelsURL:  catalogFixture(t),
+	}})
+	data, err := src.Build(context.Background(), time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	est := map[string]models.PlanModelEstimate{}
+	for _, e := range data.PlanModels {
+		est[e.ModelID] = e
+	}
+	e, ok := est["deepseek-v4.1-flash"]
+	if !ok {
+		t.Fatalf("missing estimate for deepseek-v4.1-flash: %+v", data.PlanModels)
+	}
+	// The promo cost is non-positive, so the effective cost stays the base
+	// cost; the active allowance boost must still apply.
+	if e.BoostMultiple == nil || !approxEqual(*e.BoostMultiple, 2) {
+		t.Fatalf("deepseek boost multiple = %v, want 2", e.BoostMultiple)
+	}
+	if !approxEqual(ptrVal(e.BaseEstPerMonth), 5387) {
+		t.Fatalf("deepseek BaseEstPerMonth = %v, want 5387", ptrVal(e.BaseEstPerMonth))
+	}
+	if !approxEqual(ptrVal(e.EstPerMonth), 10774) {
+		t.Fatalf("deepseek EstPerMonth = %v, want 10774", ptrVal(e.EstPerMonth))
+	}
+}
+
+func TestTokenHarborCacheWriteScaledByEffectiveCost(t *testing.T) {
+	props := `{"costs":{"cache-write-model":0.00166},"models":{"cache-write-model":{"tier":"agent","label":"Cache Write Model"}},"promos":{}}`
+	catalog := `{"rows":[{"surface":"cache-write-model","label":"Cache Write Model","priceIn":0.1,"priceOut":0.5,"cache":{"read":0.01,"write":0.125},"contextWindow":1048576,"maxOutput":128000,"offPeak":{"priceIn":0.05,"priceOut":0.25,"cacheRead":0.005,"window":"14:00–00:00 UTC"}}]}`
+	src := tokenharbor.New(testutil.FakeFetcher{Bodies: map[string][]byte{
+		crawl.TokenHarborPricingURL: flightHTML(t, "44:[\"$\",\"$L48\",null,"+props+"]\n"),
+		crawl.TokenHarborModelsURL:  flightHTML(t, catalog+"\n"),
+	}})
+	data, err := src.Build(context.Background(), time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	byKey := map[string]models.ModelPricing{}
+	for _, p := range data.Pricing {
+		byKey[p.ModelID+":"+string(p.Tier)] = p
+	}
+	std, okStd := byKey["cache-write-model:standard"]
+	if !okStd {
+		t.Fatalf("missing standard pricing row: %+v", data.Pricing)
+	}
+	if !approxEqual(std.Input, 0.2) || !approxEqual(std.Output, 1.0) || !approxEqual(std.CacheRead, 0.02) || !approxEqual(ptrVal(std.CacheWrite), 0.25) {
+		t.Fatalf("cache-write standard = %+v, want input 0.2 output 1 cache_read 0.02 cache_write 0.25", std)
+	}
+	off, okOff := byKey["cache-write-model:off_peak"]
+	if !okOff {
+		t.Fatalf("missing off_peak pricing row: %+v", data.Pricing)
+	}
+	if !approxEqual(off.Input, 0.1) || !approxEqual(off.Output, 0.5) || !approxEqual(off.CacheRead, 0.01) || !approxEqual(ptrVal(off.CacheWrite), 0.25) {
+		t.Fatalf("cache-write off_peak = %+v, want input 0.1 output 0.5 cache_read 0.01 cache_write 0.25", off)
 	}
 }
 

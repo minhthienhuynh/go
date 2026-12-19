@@ -13,6 +13,7 @@ func TestEffectivePricingScale(t *testing.T) {
 		{"doubles catalog price", .15, .6, .003, 0, .001848, 2},
 		{"keeps promo price", .15, .6, .003, 0, .000924, 1},
 		{"uses cache write as uncached when positive", .1, .5, .01, .125, .00083, 1},
+		{"scales cache write", .15, .6, .003, .001, .001252, 2},
 		{"raw cost zero falls back to 1", 0, 0, 0, 0, .001, 1},
 		{"effective cost zero falls back to 1", .15, .6, .003, 0, 0, 1},
 	}
