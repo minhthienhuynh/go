@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @source '../js';
 
 @source not '../../storage';
@@ -11,4 +13,60 @@
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+}
+
+:root {
+    --pc-plan-cmd-go: #059669;
+    --pc-plan-ok-lite: #be185d;
+    --pc-plan-cmd-goat: #4338ca;
+    --pc-plan-oc-go: #a7bfd6;
+    --pc-plan-oc-go-plus: #cdb88f;
+    --pc-plan-od-go: #7e22ce;
+    --pc-plan-th-agent: #ea580c;
+    --pc-plan-th-office: #b45309;
+    --pc-plan-ok-go: #0891b2;
+
+    --ts-chart-tooltip-background: #ffffff;
+    --ts-chart-tooltip-color: #0f172a;
+    --ts-chart-tooltip-border: 1px solid #e2e8f0;
+    --ts-chart-tooltip-border-radius: 0.75rem;
+    --ts-chart-tooltip-shadow: 0 10px 15px -3px rgba(15, 23, 42, 0.1), 0 4px 6px -4px rgba(15, 23, 42, 0.1);
+    --ts-chart-tooltip-max-width: min(26rem, calc(100vw - 1.5rem));
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not(.light) {
+        --pc-plan-cmd-go: #10b981;
+        --pc-plan-ok-lite: #f472b6;
+        --pc-plan-cmd-goat: #4f46e5;
+        --pc-plan-oc-go: #4e81b1;
+        --pc-plan-oc-go-plus: #b49c6e;
+        --pc-plan-od-go: #a855f7;
+        --pc-plan-th-agent: #f97316;
+        --pc-plan-th-office: #f59e0b;
+        --pc-plan-ok-go: #22d3ee;
+
+        --ts-chart-tooltip-background: #18181b;
+        --ts-chart-tooltip-color: #f4f4f5;
+        --ts-chart-tooltip-border: 1px solid #3f3f46;
+        --ts-chart-tooltip-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.45), 0 4px 6px -4px rgba(0, 0, 0, 0.35);
+    }
+}
+
+:root.dark,
+.dark {
+    --pc-plan-cmd-go: #10b981;
+    --pc-plan-ok-lite: #f472b6;
+    --pc-plan-cmd-goat: #4f46e5;
+    --pc-plan-oc-go: #4e81b1;
+    --pc-plan-oc-go-plus: #b49c6e;
+    --pc-plan-od-go: #a855f7;
+    --pc-plan-th-agent: #f97316;
+    --pc-plan-th-office: #f59e0b;
+    --pc-plan-ok-go: #22d3ee;
+
+    --ts-chart-tooltip-background: #18181b;
+    --ts-chart-tooltip-color: #f4f4f5;
+    --ts-chart-tooltip-border: 1px solid #3f3f46;
+    --ts-chart-tooltip-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.45), 0 4px 6px -4px rgba(0, 0, 0, 0.35);
 }
