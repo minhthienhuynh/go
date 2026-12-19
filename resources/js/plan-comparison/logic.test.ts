@@ -6,7 +6,10 @@ import type { ChartPoint, ChartTooltipContentContext, SceneNode } from '@tanstac
 import { resolveChartPointerFocus } from '@tanstack/charts/cursor/host';
 import { focusGroupY } from '@tanstack/charts/focus';
 import { renderModelTooltipBody } from './components/PlanComparisonChartSection';
-import { createCreditBarChartDefinition } from './components/PlanComparisonCreditBarChart';
+import {
+    createCreditBarChartDefinition,
+    PlanComparisonCreditBarChart,
+} from './components/PlanComparisonCreditBarChart';
 import { createRequestDotChartDefinition } from './components/PlanComparisonRequestDotChart';
 import {
     buildCreditBarData,
@@ -160,6 +163,94 @@ function sampleDatabase(): DatabasePayload {
                 est_per_5h: 0,
                 est_per_week: 0,
                 est_per_month: 0,
+            },
+        ],
+    };
+}
+
+function promoDealDb(): DatabasePayload {
+    return {
+        providers: [{ id: 'tokenharbor', name: 'Token Harbor' }],
+        plans: [
+            {
+                id: 'th-agent',
+                provider_id: 'tokenharbor',
+                name: 'Agent Pass',
+                monthly_price_usd: 1.99,
+                monthly_credit_usd: 10,
+                has_api_access: true,
+                limit_monthly_usd: 10,
+            },
+        ],
+        models: [
+            {
+                id: 'deepseek-v4.1-flash-1214',
+                name: 'DeepSeek V4.1 Flash 1214',
+                supports_text: true,
+                supports_vision: false,
+                supports_reasoning: true,
+                intelligence_index: 30,
+                release_date: '2026-10-01',
+            },
+            {
+                id: 'deepseek-v4.1-flash-1017',
+                name: 'DeepSeek V4.1 Flash 1017',
+                supports_text: true,
+                supports_vision: false,
+                supports_reasoning: true,
+                intelligence_index: 30,
+                release_date: '2026-10-01',
+            },
+        ],
+        pricing: [
+            {
+                provider_id: 'tokenharbor',
+                model_id: 'deepseek-v4.1-flash-1214',
+                tier: 'standard',
+                input: 0.15,
+                output: 0.6,
+                cache_read: 0.003,
+            },
+            {
+                provider_id: 'tokenharbor',
+                model_id: 'deepseek-v4.1-flash-1214',
+                tier: 'off_peak',
+                input: 0.075,
+                output: 0.3,
+                cache_read: 0.0015,
+            },
+            {
+                provider_id: 'tokenharbor',
+                model_id: 'deepseek-v4.1-flash-1017',
+                tier: 'standard',
+                input: 0.3,
+                output: 1.2,
+                cache_read: 0.006,
+            },
+            {
+                provider_id: 'tokenharbor',
+                model_id: 'deepseek-v4.1-flash-1017',
+                tier: 'off_peak',
+                input: 0.15,
+                output: 0.6,
+                cache_read: 0.003,
+            },
+        ],
+        plan_models: [
+            {
+                plan_id: 'th-agent',
+                model_id: 'deepseek-v4.1-flash-1214',
+                monthly_credits_usd: 10,
+                est_per_month: 10822,
+                est_per_week: 2705,
+                base_est_per_month: 5411,
+            },
+            {
+                plan_id: 'th-agent',
+                model_id: 'deepseek-v4.1-flash-1017',
+                monthly_credits_usd: 10,
+                est_per_month: 5411,
+                est_per_week: 1352,
             },
         ],
     };
@@ -640,17 +731,17 @@ describe('estimate profile recompute', () => {
                     provider_id: 'tokenharbor',
                     model_id: 'deepseek-v4.1-flash-1214',
                     tier: 'standard',
-                    input: 0.3,
-                    output: 1.2,
-                    cache_read: 0.006,
+                    input: 0.15,
+                    output: 0.6,
+                    cache_read: 0.003,
                 },
                 {
                     provider_id: 'tokenharbor',
                     model_id: 'deepseek-v4.1-flash-1214',
                     tier: 'off_peak',
-                    input: 0.15,
-                    output: 0.6,
-                    cache_read: 0.006,
+                    input: 0.075,
+                    output: 0.3,
+                    cache_read: 0.0015,
                 },
                 {
                     provider_id: 'command-code',
@@ -689,15 +780,15 @@ describe('estimate profile recompute', () => {
                 (r) => r.model.id === 'deepseek-v4.1-flash-1214',
             )!;
 
-        // CC profile (base = off-peak): TH uses its off_peak row -> 18500;
+        // CC profile (base = off-peak): TH uses its off_peak row -> 51300;
         // cmd-go anchors native.
-        expect(rowOf('commandcode').funding['th-agent'].request).toBe(18500);
+        expect(rowOf('commandcode').funding['th-agent'].request).toBe(51300);
         expect(rowOf('commandcode').funding['cmd-go'].request).toBe(1111);
-        // OC profile (base = off-peak): TH off_peak -> 14800; CC standard -> 21700.
-        expect(rowOf('opencode').funding['th-agent'].request).toBe(14800);
+        // OC profile (base = off-peak): TH off_peak -> 43400; CC standard -> 21700.
+        expect(rowOf('opencode').funding['th-agent'].request).toBe(43400);
         expect(rowOf('opencode').funding['cmd-go'].request).toBe(21700);
-        // OK profile (base = off-peak): TH off_peak -> 4200.
-        expect(rowOf('openkodo').funding['th-agent'].request).toBe(4200);
+        // OK profile (base = off-peak): TH off_peak -> 9600.
+        expect(rowOf('openkodo').funding['th-agent'].request).toBe(9600);
         // TH profile (base = peak): CC uses its peak row -> 5411; th-agent anchors native.
         expect(rowOf('tokenharbor').funding['cmd-go'].request).toBe(5411);
         expect(rowOf('tokenharbor').funding['th-agent'].request).toBe(2222);
@@ -818,18 +909,18 @@ describe('modelInfoFields', () => {
             tier: 'standard',
             peak_schedule: 'Daily 00:00–14:00 UTC',
             peak_windows: [{ days: [1, 2, 3, 4, 5, 6, 7], start_minute_utc: 0, end_minute_utc: 840 }],
-            input: 0.15,
-            output: 0.6,
-            cache_read: 0.003,
+            input: 0.3,
+            output: 1.2,
+            cache_read: 0.006,
             cache_write: null,
         };
         const offPeak: ModelPricing = {
             provider_id: 'tokenharbor',
             model_id: model.id,
             tier: 'off_peak',
-            input: 0.075,
-            output: 0.3,
-            cache_read: 0.0015,
+            input: 0.15,
+            output: 0.6,
+            cache_read: 0.003,
             cache_write: null,
         };
         const rates = resolveTimeOfDayRates({ standard: peak, peak: null, offPeak })!;
@@ -842,11 +933,11 @@ describe('modelInfoFields', () => {
         );
 
         expect(byLabel.get('Now')?.value).toBe('Peak · ends in 12h');
-        expect(byLabel.get('Peak rate')?.value).toBe('$0.15 / $0.6 / cache $0.003 per 1M');
+        expect(byLabel.get('Peak rate')?.value).toBe('$0.3 / $1.2 / cache $0.006 per 1M');
         expect(byLabel.get('Peak rate')?.active).toBe(true);
         expect(byLabel.get('Peak hours')?.value).toBe('Daily 07:00–21:00 (GMT+7)');
         expect(byLabel.get('Peak hours (UTC)')?.value).toBe('00:00–14:00 UTC');
-        expect(byLabel.get('Off-peak rate')?.value).toBe('$0.075 / $0.3 / cache $0.0015 per 1M');
+        expect(byLabel.get('Off-peak rate')?.value).toBe('$0.15 / $0.6 / cache $0.003 per 1M');
         expect(byLabel.get('Off-peak rate')?.active).toBe(false);
         expect(byLabel.get('Off-peak hours')?.value).toBe('All other times');
 
@@ -1328,17 +1419,17 @@ describe('chart-shared helpers', () => {
                     tier: 'standard',
                     peak_schedule: 'Daily 00:00–14:00 UTC',
                     peak_windows: [{ days: [1, 2, 3, 4, 5, 6, 7], start_minute_utc: 0, end_minute_utc: 840 }],
-                    input: 0.15,
-                    output: 0.6,
-                    cache_read: 0.003,
+                    input: 0.3,
+                    output: 1.2,
+                    cache_read: 0.006,
                 },
                 {
                     provider_id: 'tokenharbor',
                     model_id: 'deepseek-v4.1-flash-1017',
                     tier: 'off_peak',
-                    input: 0.075,
-                    output: 0.3,
-                    cache_read: 0.0015,
+                    input: 0.15,
+                    output: 0.6,
+                    cache_read: 0.003,
                 },
             ],
             plan_models: [
@@ -1394,12 +1485,13 @@ describe('chart-shared helpers', () => {
         );
         const byLabel = new Map(content.rows.map((r) => [r.label, r]));
         expect(byLabel.get('Now')?.value).toBe('Peak · ends in 12h');
-        expect(byLabel.get('Peak rate')?.value).toBe('$0.15 / $0.6 / cache $0.003 per 1M');
+        expect(byLabel.get('Peak rate')?.value).toBe('$0.3 / $1.2 / cache $0.006 per 1M');
         expect(byLabel.get('Peak rate')?.active).toBe(true);
         expect(byLabel.get('Peak hours')?.value).toBe('Daily 07:00–21:00 (GMT+7)');
         expect(byLabel.get('Peak hours (UTC)')?.value).toBe('00:00–14:00 UTC');
+        expect(byLabel.get('Off-peak rate')?.value).toBe('$0.15 / $0.6 / cache $0.003 per 1M');
         expect(byLabel.get('Off-peak rate')?.active).toBe(false);
-        expect(content.timeRates?.peak.input).toBe(0.15);
+        expect(content.timeRates?.peak.input).toBe(0.3);
         expect(content.model?.id).toBe('deepseek-v4.1-flash-1017');
 
         const markup = renderToStaticMarkup(
@@ -1408,8 +1500,8 @@ describe('chart-shared helpers', () => {
                     title: 'DeepSeek V4.1 Flash 1017',
                     rows: [
                         { label: 'Now', value: 'Peak · ends in 12h', active: false },
-                        { label: 'Peak rate', value: '$0.15 / $0.6 per 1M', active: true },
-                        { label: 'Off-peak rate', value: '$0.075 / $0.3 per 1M', active: false },
+                        { label: 'Peak rate', value: '$0.3 / $1.2 per 1M', active: true },
+                        { label: 'Off-peak rate', value: '$0.15 / $0.6 per 1M', active: false },
                     ],
                 },
                 defaultBody: null,
@@ -2083,98 +2175,6 @@ describe('tokenharbor funding boost fields', () => {
         expect(okRow.funding['th-agent']).toMatchObject({ request: 4400, baseRequest: 2200, boostMultiple: 2 });
     });
 
-    it('promo-priced DS1017 computes from usage USD and provider pricing without 2x boost in any profile', () => {
-        const promoDb: DatabasePayload = {
-            providers: [
-                { id: 'command-code', name: 'Command Code' },
-                { id: 'tokenharbor', name: 'Token Harbor' },
-            ],
-            plans: [
-                {
-                    id: 'cmd-go',
-                    provider_id: 'command-code',
-                    name: 'Command Code Go',
-                    monthly_price_usd: 10,
-                    monthly_credit_usd: 10,
-                    limit_monthly_usd: 10,
-                    has_api_access: false,
-                },
-                {
-                    id: 'th-agent',
-                    provider_id: 'tokenharbor',
-                    name: 'Agent Pass',
-                    monthly_price_usd: 1.99,
-                    monthly_credit_usd: 10,
-                    limit_monthly_usd: 10,
-                    has_api_access: true,
-                },
-            ],
-            models: [
-                {
-                    id: 'deepseek-v4.1-flash-1017',
-                    slug: 'deepseek-v4-1-flash-1017',
-                    name: 'DeepSeek V4.1 Flash 1017',
-                    release_date: '2026-10-17',
-                    intelligence_index: 32.4,
-                    supports_text: true,
-                    supports_vision: false,
-                    supports_reasoning: true,
-                },
-            ],
-            pricing: [
-                {
-                    provider_id: 'command-code',
-                    model_id: 'deepseek-v4.1-flash-1017',
-                    tier: 'standard',
-                    input: 0.15,
-                    output: 0.6,
-                    cache_read: 0.003,
-                },
-                {
-                    provider_id: 'tokenharbor',
-                    model_id: 'deepseek-v4.1-flash-1017',
-                    tier: 'standard',
-                    input: 0.15,
-                    output: 0.6,
-                    cache_read: 0.003,
-                },
-            ],
-            plan_models: [
-                {
-                    plan_id: 'cmd-go',
-                    model_id: 'deepseek-v4.1-flash-1017',
-                    monthly_credits_usd: 10,
-                    est_per_month: 25600,
-                },
-                {
-                    plan_id: 'th-agent',
-                    model_id: 'deepseek-v4.1-flash-1017',
-                    monthly_credits_usd: 10,
-                    est_per_month: 10822,
-                },
-            ],
-        };
-
-        for (const profile of ['native', 'tokenharbor', 'commandcode', 'openkodo'] as const) {
-            const normalized = normalizePlanComparisonDatabase(promoDb, boostFilters, undefined, profile);
-            const row = normalized.creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-1017')!;
-            expect(row.funding['th-agent'].boostMultiple).toBeNull();
-            expect(row.funding['th-agent'].baseRequest).toBe(row.funding['th-agent'].request);
-        }
-
-        const cc = normalizePlanComparisonDatabase(promoDb, boostFilters, undefined, 'commandcode').creditRows[0]!;
-        expect(cc.funding['cmd-go'].request).toBe(25600);
-        expect(cc.funding['th-agent'].request).toBe(25600);
-
-        const ok = normalizePlanComparisonDatabase(promoDb, boostFilters, undefined, 'openkodo').creditRows[0]!;
-        expect(ok.funding['cmd-go'].request).toBe(4800);
-        expect(ok.funding['th-agent'].request).toBe(4800);
-
-        const th = normalizePlanComparisonDatabase(promoDb, boostFilters, undefined, 'tokenharbor').creditRows[0]!;
-        expect(th.funding['cmd-go'].request).toBe(10822);
-        expect(th.funding['th-agent'].request).toBe(10822);
-    });
-
     it('tokenharbor profile on other providers prices uncached tokens at input, not cache_write', () => {
         const values = estimateProfileValues(
             'tokenharbor',
@@ -2254,6 +2254,115 @@ describe('tokenharbor funding boost fields', () => {
         );
         expect(html).toContain('Token Harbor');
         expect(html).toContain('value="tokenharbor"');
+    });
+});
+
+describe('inferred promo deals', () => {
+    const promoFilters = {
+        hideOldModels: true,
+        oldBefore: DEFAULT_OLD_BEFORE,
+        hideLowIntel: false,
+        intelThreshold: DEFAULT_INTEL_THRESHOLD,
+    };
+
+    it('infers the x2 deal for promo models and recomputes base totals per profile', () => {
+        const expected1214 = [
+            ['native', 10822, 5411],
+            ['tokenharbor', 10822, 5411],
+            ['commandcode', 51300, 25600],
+            ['openkodo', 9600, 4800],
+            ['opencode', 43400, 21700],
+        ] as const;
+        for (const [profile, request, baseRequest] of expected1214) {
+            const row = normalizePlanComparisonDatabase(
+                promoDealDb(),
+                promoFilters,
+                undefined,
+                profile,
+            ).creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-1214')!;
+            expect(row.funding['th-agent']).toMatchObject({ request, baseRequest, boostMultiple: 2 });
+        }
+        const expected1017 = [
+            ['native', 5411],
+            ['tokenharbor', 5411],
+            ['commandcode', 25600],
+            ['openkodo', 4800],
+            ['opencode', 21700],
+        ] as const;
+        for (const [profile, request] of expected1017) {
+            const row = normalizePlanComparisonDatabase(
+                promoDealDb(),
+                promoFilters,
+                undefined,
+                profile,
+            ).creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-1017')!;
+            expect(row.funding['th-agent']).toMatchObject({ request, baseRequest: request, boostMultiple: null });
+        }
+    });
+
+    it('falls back to native totals and stored base when promo pricing is missing', () => {
+        const noPricing = promoDealDb();
+        noPricing.pricing = [];
+        const row = normalizePlanComparisonDatabase(noPricing, promoFilters, undefined, 'commandcode').creditRows.find(
+            (r) => r.model.id === 'deepseek-v4.1-flash-1214',
+        )!;
+        expect(row.funding['th-agent']).toMatchObject({ request: 10822, baseRequest: 5411, boostMultiple: 2 });
+    });
+
+    it('does not infer a deal when promo base metadata is missing or invalid', () => {
+        const missingBase = promoDealDb();
+        delete missingBase.plan_models[0]!.base_est_per_month;
+        const missingRow = normalizePlanComparisonDatabase(
+            missingBase,
+            promoFilters,
+            undefined,
+            'native',
+        ).creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-1214')!;
+        expect(missingRow.funding['th-agent']).toMatchObject({
+            request: 10822,
+            baseRequest: 10822,
+            boostMultiple: null,
+        });
+
+        for (const invalid of [0, 10822]) {
+            const invalidBase = promoDealDb();
+            invalidBase.plan_models[0]!.base_est_per_month = invalid;
+            const invalidRow = normalizePlanComparisonDatabase(
+                invalidBase,
+                promoFilters,
+                undefined,
+                'native',
+            ).creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-1214')!;
+            expect(invalidRow.funding['th-agent']).toMatchObject({
+                request: 10822,
+                baseRequest: 10822,
+                boostMultiple: null,
+            });
+        }
+    });
+
+    it('shows the generic deal suffix for inferred promo deals', () => {
+        const normalized = normalizePlanComparisonDatabase(promoDealDb(), promoFilters, undefined, 'native');
+        const row = normalized.creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-1214')!;
+        expect(fundingWithPlans(row, normalized.selectedPlans)[0]?.value).toBe('$10 · 10,822 req/mo (2× deal)');
+    });
+
+    it('shows the generic deal footer only when a selected row has an inferred deal', () => {
+        const normalized = normalizePlanComparisonDatabase(promoDealDb(), promoFilters, undefined, 'native');
+        const renderChart = (rows: typeof normalized.creditRows) =>
+            renderToStaticMarkup(
+                createElement(PlanComparisonCreditBarChart, {
+                    rows,
+                    skipped: [],
+                    plans: normalized.selectedPlans,
+                    metric: 'credit',
+                    onMetricChange: () => {},
+                }),
+            );
+        expect(renderChart(normalized.creditRows)).toContain('Stacked segment = active model deal.');
+        expect(
+            renderChart(normalized.creditRows.filter((r) => r.model.id === 'deepseek-v4.1-flash-1017')),
+        ).not.toContain('Stacked segment = active model deal.');
     });
 });
 
@@ -2446,5 +2555,36 @@ describe('boost stacked segments & model-group background (Chart 1)', () => {
             expect(rect.width).toBeGreaterThan(100);
             expect(rect.height).toBeGreaterThan(0);
         }
+    });
+
+    it('renders inferred promo deals as stacked segments on both metrics', () => {
+        const normalized = normalizePlanComparisonDatabase(promoDealDb(), boostFilters, undefined, 'native');
+        const row = normalized.creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-1214')!;
+        expect(row.funding['th-agent']).toMatchObject({ request: 10822, baseRequest: 5411, boostMultiple: 2 });
+        expect(
+            buildCreditBarData(normalized.creditRows, normalized.selectedPlans).find(
+                (d) => d.modelId === 'deepseek-v4.1-flash-1214',
+            ),
+        ).toMatchObject({ credit: 10, boostMultiple: 2, baseValue: 10 });
+        expect(
+            buildRequestDotData(normalized.dotRows, normalized.selectedPlans).find(
+                (d) => d.modelId === 'deepseek-v4.1-flash-1214',
+            ),
+        ).toMatchObject({ request: 10822, boostMultiple: 2, baseValue: 5411 });
+        const runtime = createChartRuntime();
+        const creditScene = runtime.render(
+            createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans, 'credit'),
+            { width: 720, height: 320 },
+        );
+        const creditBoost = creditScene.points.find((p) => (p.datum as { key?: string }).key?.includes(':boost'));
+        expect(creditBoost?.datum).toMatchObject({ boostMultiple: 2, credit: 10, baseValue: 10 });
+        expect(collectLabels(creditScene.nodes)).toContain('$20');
+        const requestScene = runtime.render(
+            createCreditBarChartDefinition(normalized.creditRows, normalized.selectedPlans, 'requests'),
+            { width: 720, height: 320 },
+        );
+        const requestBoost = requestScene.points.find((p) => (p.datum as { key?: string }).key?.includes(':boost'));
+        expect(requestBoost?.datum).toMatchObject({ request: 10822, boostMultiple: 2, baseValue: 5411 });
+        expect(collectLabels(requestScene.nodes)).toContain('11K req');
     });
 });

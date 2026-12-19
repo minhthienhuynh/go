@@ -190,6 +190,12 @@ function positiveFiniteOrNull(value: number | null | undefined): number | null {
     return value != null && Number.isFinite(value) && value > 0 ? value : null;
 }
 
+function inferredDealMultiple(total: number | null, base: number | null): number | null {
+    if (total == null || base == null || base <= 0 || total <= base) return null;
+    const ratio = Math.round((total / base) * 100) / 100;
+    return ratio > 1 ? ratio : null;
+}
+
 export function normalizePlanComparisonDatabase(
     db: DatabasePayload,
     filters: PlanComparisonFilters,
@@ -217,6 +223,7 @@ export function normalizePlanComparisonDatabase(
             meta.providerId,
             estimateProfile,
         );
+        const backendBase = positiveFiniteOrNull(pm.base_est_per_month);
         const values = estimateProfileValues(
             estimateProfile,
             pm.monthly_credits_usd,
@@ -225,7 +232,7 @@ export function normalizePlanComparisonDatabase(
             modelId,
             undefined,
             meta.providerId,
-            positiveFiniteOrNull(pm.base_est_per_month),
+            backendBase,
         );
         // Only a real stored deal for this plan shows a boost segment: the
         // backend boost metadata written by that provider's own sync. The
@@ -234,39 +241,76 @@ export function normalizePlanComparisonDatabase(
         const backendMultiple = positiveFiniteOrNull(pm.boost_multiple);
         const boostMultiple = backendMultiple != null && backendMultiple > 1 ? backendMultiple : null;
 
-        // The stored deal uplifts the total under every profile. Native stored
-        // estimates and the tokenharbor profile (for Token Harbor's own plans)
-        // already include the uplift; commandcode/openkodo recomputations do
-        // not, so multiply their total by the multiple and keep the segment
-        // base at the unboosted recompute.
-        const alreadyBoosted =
-            estimateProfile === 'native' ||
-            (estimateProfile === 'tokenharbor' && meta.providerId === 'tokenharbor') ||
-            (estimateProfile === 'opencode' && meta.providerId === 'opencode');
         let request = values.request;
         let baseRequest: number | null;
-        const backendBase = positiveFiniteOrNull(pm.base_est_per_month);
-        if (boostMultiple == null) {
-            baseRequest = values.request;
-        } else if (estimateProfile === 'tokenharbor' && meta.providerId === 'tokenharbor') {
-            baseRequest = values.baseRequest ?? backendBase;
-        } else if (estimateProfile === 'native' && backendBase != null) {
-            baseRequest = backendBase;
-        } else if (values.request != null) {
-            if (alreadyBoosted) {
-                baseRequest = values.request / boostMultiple;
+        let dealMultiple: number | null = null;
+        if (boostMultiple != null) {
+            // The stored deal uplifts the total under every profile. Native
+            // stored estimates and the tokenharbor profile (for Token Harbor's
+            // own plans) already include the uplift; commandcode/openkodo
+            // recomputations do not, so multiply their total by the multiple
+            // and keep the segment base at the unboosted recompute.
+            const alreadyBoosted =
+                estimateProfile === 'native' ||
+                (estimateProfile === 'tokenharbor' && meta.providerId === 'tokenharbor') ||
+                (estimateProfile === 'opencode' && meta.providerId === 'opencode');
+            if (estimateProfile === 'tokenharbor' && meta.providerId === 'tokenharbor') {
+                baseRequest = values.baseRequest ?? backendBase;
+            } else if (estimateProfile === 'native' && backendBase != null) {
+                baseRequest = backendBase;
+            } else if (values.request != null) {
+                if (alreadyBoosted) {
+                    baseRequest = values.request / boostMultiple;
+                } else {
+                    baseRequest = values.request;
+                    request = values.request * boostMultiple;
+                }
             } else {
                 baseRequest = values.request;
-                request = values.request * boostMultiple;
             }
         } else {
-            baseRequest = values.request;
+            dealMultiple = inferredDealMultiple(nativeReq, backendBase);
+            if (dealMultiple == null) {
+                request = values.request;
+                baseRequest = values.request;
+            } else {
+                // Effective-priced promo rows already include their discount in
+                // pricing, so never multiply the recomputed total again.
+                request = values.request;
+                if (
+                    estimateProfile === 'native' ||
+                    (estimateProfile === 'tokenharbor' && meta.providerId === 'tokenharbor')
+                ) {
+                    baseRequest = backendBase ?? (request != null ? request / dealMultiple : null);
+                } else if (providerPricing != null) {
+                    const listPricing = {
+                        input: providerPricing.input * dealMultiple,
+                        output: providerPricing.output * dealMultiple,
+                        cache_read: providerPricing.cache_read * dealMultiple,
+                        cache_write:
+                            providerPricing.cache_write != null ? providerPricing.cache_write * dealMultiple : null,
+                    };
+                    const listValues = estimateProfileValues(
+                        estimateProfile,
+                        pm.monthly_credits_usd,
+                        listPricing,
+                        null,
+                        modelId,
+                        undefined,
+                        meta.providerId,
+                    );
+                    baseRequest =
+                        listValues.request ?? backendBase ?? (request != null ? request / dealMultiple : null);
+                } else {
+                    baseRequest = backendBase ?? (request != null ? request / dealMultiple : null);
+                }
+            }
         }
 
         return {
             credit: pm.monthly_credits_usd,
             request,
-            boostMultiple,
+            boostMultiple: boostMultiple ?? dealMultiple,
             baseRequest,
         };
     };

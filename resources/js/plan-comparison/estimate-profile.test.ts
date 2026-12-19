@@ -130,7 +130,7 @@ describe('tokenharbor profile', () => {
         expect(activeDealMultiple('deepseek-v4.1-flash-1017', NOW)).toBeNull();
     });
 
-    it('promo-priced DS1017 computes directly from discounted unit prices with no boost split', () => {
+    it('effective-priced promo models (DS1214) compute directly from discounted unit prices with no boost split', () => {
         // stored prices are already discounted: (2000*.15 + 8000*.003 + 1000*.6)/1e6 = .000924 -> 10822
         expect(
             estimateProfileValues(
@@ -138,11 +138,26 @@ describe('tokenharbor profile', () => {
                 10,
                 { input: 0.15, output: 0.6, cache_read: 0.003, cache_write: null },
                 null,
-                'deepseek-v4.1-flash-1017',
+                'deepseek-v4.1-flash-1214',
                 NOW,
                 'tokenharbor',
             ),
         ).toEqual({ request: 10822, baseRequest: 10822 });
+    });
+
+    it('anchors Token Harbor own promo plans on stored total/base', () => {
+        expect(
+            estimateProfileValues(
+                'tokenharbor',
+                10,
+                { input: 0.15, output: 0.6, cache_read: 0.003, cache_write: null },
+                10822,
+                'deepseek-v4.1-flash-1214',
+                NOW,
+                'tokenharbor',
+                5411,
+            ),
+        ).toEqual({ request: 10822, baseRequest: 5411 });
     });
 
     it('does not apply the boost without a Token Harbor provider (e.g. Command Code pricing)', () => {

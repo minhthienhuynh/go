@@ -22,8 +22,9 @@ export interface TokenHarborDeal {
 /**
  * Token Harbor active-deal registry, mirroring the backend adapter constants
  * (client script module 512376 at crawl-implementation time). Only allowance-rate
- * boosts belong here; promo-priced models (such as DS1017) already carry their
- * discounted unit prices in `pricing` and compute directly from budget and price.
+ * boost windows belong here; effective-priced models (e.g. 1017/1214) already
+ * carry their discounted unit prices in `pricing` and compute directly from
+ * budget and price.
  */
 export const TOKEN_HARBOR_DEALS: Record<string, TokenHarborDeal> = {
     'glm-5.3-flash': { multiple: 2 },
@@ -56,6 +57,7 @@ function toMicros(usd: number): number {
 // OpenCode shape overrides are keyed by bare API id in the Console script,
 // while frontend model ids are canonical DB ids; resolve known divergences.
 const OPENCODE_SHAPE_ALIASES: Record<string, string> = {
+    'deepseek-v4.1-flash-1017': 'deepseek-v4.1-flash',
     'deepseek-v4.1-flash-1214': 'deepseek-v4.1-flash',
     'muse-spark-1.2': 'muse-spark-1.2-contributor',
     'muse-spark-1.3': 'muse-spark-1.3-contributor',
