@@ -129,6 +129,7 @@ func fixtureV1() map[string]stubResponse {
 		crawl.OpenKodoPlansURL:      {status: http.StatusOK, body: stubOpenKodoPlansBody()},
 		crawl.TokenHarborPricingURL: {status: http.StatusOK, body: stubTokenHarborPricingBody()},
 		crawl.TokenHarborModelsURL:  {status: http.StatusOK, body: stubTokenHarborModelsBody()},
+		crawl.VercelTokenPassURL:    {status: http.StatusOK, body: stubVercelTokenPassBody()},
 		crawl.AALeaderboardURL:      {status: http.StatusOK, body: `{}`},
 		crawl.ModelsDevURL:          {status: http.StatusOK, body: `{}`},
 	}
@@ -182,6 +183,7 @@ func fixtureV2() map[string]stubResponse {
 		crawl.OpenKodoPlansURL:      {status: http.StatusOK, body: stubOpenKodoPlansBody()},
 		crawl.TokenHarborPricingURL: {status: http.StatusOK, body: stubTokenHarborPricingBody()},
 		crawl.TokenHarborModelsURL:  {status: http.StatusOK, body: stubTokenHarborModelsBody()},
+		crawl.VercelTokenPassURL:    {status: http.StatusOK, body: stubVercelTokenPassBody()},
 		crawl.AALeaderboardURL:      {status: http.StatusOK, body: `{}`},
 		crawl.ModelsDevURL:          {status: http.StatusOK, body: `{}`},
 	}
@@ -207,6 +209,29 @@ func stubTokenHarborModelsBody() string {
 	return `<html><script>self.__next_f.push([1,"` + escaped + `"])</script></html>`
 }
 
+func stubVercelTokenPassBody() string {
+	return `# Vercel Token Pass
+
+## Plans and multipliers
+
+| Model | Token Pass ($5/month) | Token Pass Plus ($20/month) |
+| --- | --- | --- |
+| GLM-5 | $100 | $200 |
+
+## Featured models and providers
+
+| Model | Model ID |
+| --- | --- |
+| GLM-5 | ` + "`zai/glm-5`" + ` |
+
+### List price
+
+| Model | Input | Cached input | Output |
+| --- | --- | --- | --- |
+| GLM-5 | $1.00 | $0.20 | $3.20 |
+`
+}
+
 func failingFixture() map[string]stubResponse {
 	return map[string]stubResponse{
 		crawl.OpenCodeAPIURL:        {status: http.StatusBadGateway, body: "bad gateway"},
@@ -215,6 +240,7 @@ func failingFixture() map[string]stubResponse {
 		crawl.OpenKodoPlansURL:      {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.TokenHarborPricingURL: {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.TokenHarborModelsURL:  {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.VercelTokenPassURL:    {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.AALeaderboardURL:      {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.ModelsDevURL:          {status: http.StatusBadGateway, body: "bad gateway"},
 	}
@@ -296,10 +322,10 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	if len(props.Database.Models) != 1 || props.Database.Models[0].ID != "glm-5" {
 		t.Fatalf("unexpected models in props: %+v", props.Database.Models)
 	}
-	if len(props.Database.Pricing) != 4 {
+	if len(props.Database.Pricing) != 5 {
 		t.Fatalf("unexpected pricing in props: %+v", props.Database.Pricing)
 	}
-	if len(props.Database.PlanModels) != 5 || props.Database.PlanModels[0].ModelID != "glm-5" {
+	if len(props.Database.PlanModels) != 6 || props.Database.PlanModels[0].ModelID != "glm-5" {
 		t.Fatalf("unexpected plan_models in props: %+v", props.Database.PlanModels)
 	}
 	cmdPM := props.Database.PlanModels[0]
@@ -318,6 +344,19 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 		plusPM.EstPerMonth == nil || *plusPM.EstPerMonth != 16400 {
 		t.Fatalf("expected oc-go-plus API-derived estimates (3290, 8220, 16400), got %+v", plusPM)
 	}
+	vcPM := props.Database.PlanModels[5]
+	if vcPM.PlanID != "vc-pass" || vcPM.MonthlyCreditsUSD != 100 || vcPM.EstPerMonth != nil || vcPM.EstPer5h != nil {
+		t.Fatalf("unexpected vc-pass estimate: %+v", vcPM)
+	}
+	foundVercelPricing := false
+	for _, pr := range props.Database.Pricing {
+		if pr.ProviderID == "vercel" && pr.ModelID == "glm-5" && pr.Input == 1 && pr.Output == 3.2 && pr.CacheRead == 0.2 {
+			foundVercelPricing = true
+		}
+	}
+	if !foundVercelPricing {
+		t.Fatalf("missing vercel:glm-5 pricing in %+v", props.Database.Pricing)
+	}
 }
 
 func TestPackageServiceAccessorsViaFrom(t *testing.T) {
@@ -333,7 +372,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if res.SyncError != nil {
 		t.Fatalf("unexpected SyncError: %q", *res.SyncError)
 	}
-	if len(res.Database.Models) != 1 || len(res.Database.PlanModels) != 5 {
+	if len(res.Database.Models) != 1 || len(res.Database.PlanModels) != 6 {
 		t.Fatalf("unexpected sync result: models=%d planModels=%d", len(res.Database.Models), len(res.Database.PlanModels))
 	}
 
@@ -341,7 +380,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Package.LoadPageData via From: %v", err)
 	}
-	if len(loaded.Database.Models) != 1 || len(loaded.Database.PlanModels) != 5 {
+	if len(loaded.Database.Models) != 1 || len(loaded.Database.PlanModels) != 6 {
 		t.Fatalf("unexpected loaded result: models=%d planModels=%d", len(loaded.Database.Models), len(loaded.Database.PlanModels))
 	}
 }
