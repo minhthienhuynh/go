@@ -32,6 +32,14 @@ func DefaultTokenHarborProvider() Provider {
 	}
 }
 
+// DefaultVercelProvider returns the canonical Vercel provider row.
+func DefaultVercelProvider() Provider {
+	return Provider{
+		ID:   "vercel",
+		Name: "Vercel",
+	}
+}
+
 // DefaultProviders returns all default providers tracked by the package.
 func DefaultProviders() []Provider {
 	return []Provider{
@@ -39,6 +47,7 @@ func DefaultProviders() []Provider {
 		DefaultCommandCodeProvider(),
 		DefaultOpenKodoProvider(),
 		DefaultTokenHarborProvider(),
+		DefaultVercelProvider(),
 	}
 }
 
@@ -144,6 +153,24 @@ func DefaultTokenHarborAgentPlan() Plan {
 	}
 }
 
+// DefaultVercelTokenPassPlan returns the canonical Vercel Token Pass plan row.
+func DefaultVercelTokenPassPlan() Plan {
+	p5h := 20.0
+	pMonthly := 100.0
+
+	return Plan{
+		ID:                  "vc-pass",
+		ProviderID:          "vercel",
+		Name:                "Vercel Token Pass",
+		MonthlyPriceUSD:     5,
+		MonthlyCreditUSD:    100,
+		HasAPIAccess:        true,
+		LimitMonthlyUSD:     100,
+		Limit5hPercent:      &p5h,
+		LimitMonthlyPercent: &pMonthly,
+	}
+}
+
 // DefaultPlans returns all subscription plans tracked by the package.
 func DefaultPlans() []Plan {
 	return []Plan{
@@ -153,6 +180,7 @@ func DefaultPlans() []Plan {
 		DefaultCommandCodeGoatPlan(),
 		DefaultOpenKodoLitePlan(),
 		DefaultTokenHarborAgentPlan(),
+		DefaultVercelTokenPassPlan(),
 	}
 }
 
