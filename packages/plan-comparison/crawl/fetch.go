@@ -21,6 +21,7 @@ const (
 	OpenKodoPricingURL    = "https://openkodo.ai/pricing"
 	TokenHarborPricingURL = "https://tokenharbor.ai/pricing"
 	TokenHarborModelsURL  = "https://tokenharbor.ai/models"
+	VercelTokenPassURL    = "https://vercel.com/docs/ai-gateway/token-pass.md"
 	AALeaderboardURL      = "https://artificialanalysis.ai/leaderboards/models"
 	ModelsDevURL          = "https://models.dev/api.json"
 )
