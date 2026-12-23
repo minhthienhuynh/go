@@ -212,6 +212,21 @@ describe('tokenharbor profile', () => {
         ).toEqual({ request: 19230, baseRequest: 9615 });
     });
 
+    it('recomputes a Vercel plan under the Token Harbor profile without Token Harbor boosts', () => {
+        expect(
+            estimateProfileValues(
+                'tokenharbor',
+                100,
+                { input: 1.4, output: 4.4, cache_read: 0.26, cache_write: null },
+                null,
+                'glm-5.3',
+                NOW,
+                'vercel',
+                null,
+            ),
+        ).toEqual({ request: 10775, baseRequest: 10775 });
+    });
+
     it('evaluates windowed deals at the script instants [from, until)', () => {
         expect(activeDealMultiple('qwen3.8-flash', new Date('2026-09-20T12:59:59Z'))).toBeNull();
         expect(activeDealMultiple('qwen3.8-flash', new Date('2026-09-20T13:00:00Z'))).toBe(2);

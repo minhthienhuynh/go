@@ -29,6 +29,11 @@ export const PLAN_COMPARISON_PLANS: Omit<PlanComparisonPlanMeta, 'providerId'>[]
         color: 'var(--pc-plan-th-agent)',
     },
     {
+        planId: 'vc-pass',
+        label: 'Vercel Token Pass',
+        color: 'var(--pc-plan-vc-pass)',
+    },
+    {
         planId: 'oc-go',
         label: 'OpenCode Go',
         color: 'var(--pc-plan-oc-go)',

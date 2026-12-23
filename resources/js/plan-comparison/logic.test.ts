@@ -256,6 +256,67 @@ function promoDealDb(): DatabasePayload {
     };
 }
 
+function vercelTokenPassDb(): DatabasePayload {
+    const models: Array<[string, string, number, number, number]> = [
+        ['kimi-k3', 'Kimi K3', 3.0, 15.0, 0.3],
+        ['kimi-k3.1-pro', 'Kimi K3.1 Pro', 2.0, 10.0, 0.2],
+        ['glm-5.3', 'GLM 5.3', 1.4, 4.4, 0.26],
+        ['glm-5.3-flash', 'GLM 5.3 Flash', 0.15, 0.5, 0.03],
+        ['deepseek-v4.1-flash', 'DeepSeek V4.1 Flash', 0.15, 0.6, 0.003],
+        ['deepseek-v4.1-flash-1017', 'DeepSeek V4.1 Flash 1017', 0.15, 0.6, 0.003],
+        ['deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash 1214', 0.15, 0.6, 0.003],
+        ['ergo-1.0', 'Amazon Ergo 1.0', 1.0, 3.0, 0.03],
+    ];
+    const credits: Record<string, number> = {
+        'kimi-k3': 25,
+        'kimi-k3.1-pro': 25,
+        'glm-5.3': 100,
+        'glm-5.3-flash': 25,
+        'deepseek-v4.1-flash': 50,
+        'deepseek-v4.1-flash-1017': 50,
+        'deepseek-v4.1-flash-1214': 50,
+        'ergo-1.0': 25,
+    };
+    return {
+        providers: [{ id: 'vercel', name: 'Vercel' }],
+        plans: [
+            {
+                id: 'vc-pass',
+                provider_id: 'vercel',
+                name: 'Vercel Token Pass',
+                monthly_price_usd: 5,
+                monthly_credit_usd: 100,
+                has_api_access: true,
+                limit_5h_percent: 20,
+                limit_monthly_usd: 100,
+                limit_monthly_percent: 100,
+            },
+        ],
+        models: models.map(([id, name]) => ({
+            id,
+            name,
+            supports_text: true,
+            supports_vision: false,
+            supports_reasoning: true,
+            intelligence_index: 30,
+            release_date: '2026-10-01',
+        })),
+        pricing: models.map(([id, , input, output, cacheRead]) => ({
+            provider_id: 'vercel',
+            model_id: id,
+            tier: 'standard',
+            input,
+            output,
+            cache_read: cacheRead,
+        })),
+        plan_models: models.map(([id]) => ({
+            plan_id: 'vc-pass',
+            model_id: id,
+            monthly_credits_usd: credits[id]!,
+        })),
+    };
+}
+
 describe('defaults & formatters', () => {
     it('uses the spec cutoff defaults', () => {
         expect(DEFAULT_OLD_BEFORE).toBe('2026-09-02');
@@ -2590,5 +2651,93 @@ describe('boost stacked segments & model-group background (Chart 1)', () => {
         const requestBoost = requestScene.points.find((p) => (p.datum as { key?: string }).key?.includes(':boost'));
         expect(requestBoost?.datum).toMatchObject({ request: 10822, boostMultiple: 2, baseValue: 5411 });
         expect(collectLabels(requestScene.nodes)).toContain('11K req');
+    });
+});
+
+describe('Vercel Token Pass', () => {
+    const vercelFilters = {
+        hideOldModels: true,
+        oldBefore: DEFAULT_OLD_BEFORE,
+        hideLowIntel: false,
+        intelThreshold: DEFAULT_INTEL_THRESHOLD,
+    };
+
+    it('registers Vercel Token Pass plan metadata and color', () => {
+        const pass = resolvePlanMeta(vercelTokenPassDb().plans[0]!);
+        expect(pass).toEqual({
+            planId: 'vc-pass',
+            providerId: 'vercel',
+            label: 'Vercel Token Pass',
+            color: 'var(--pc-plan-vc-pass)',
+        });
+    });
+
+    it('shows the Vercel plan card with 5h percent and effective credit range', () => {
+        const normalized = normalizePlanComparisonDatabase(vercelTokenPassDb(), vercelFilters);
+        const pass = normalized.planCards.find((card) => card.id === 'vc-pass')!;
+        expect(pass.limitPercent).toEqual({ '5h': 20, weekly: null, monthly: 100 });
+        expect(pass.creditRange).toEqual({ min: 25, max: 100 });
+        expect(pass.modelCount).toBe(8);
+        const html = renderToStaticMarkup(
+            createElement(PlanComparisonPlanCards, {
+                planCards: normalized.planCards,
+                selection: {},
+                onToggle: () => {},
+            }),
+        );
+        expect(html).toContain('5h 20%');
+        expect(html).toContain('$25–$100');
+    });
+
+    it('keeps Vercel funded in credit rows with no native request estimates', () => {
+        const normalized = normalizePlanComparisonDatabase(vercelTokenPassDb(), vercelFilters);
+        expect(normalized.creditRows).toHaveLength(8);
+        expect(normalized.dotRows).toEqual([]);
+        expect(normalized.noRequestModelNames).toEqual([
+            'Kimi K3',
+            'Kimi K3.1 Pro',
+            'GLM 5.3',
+            'GLM 5.3 Flash',
+            'DeepSeek V4.1 Flash',
+            'DeepSeek V4.1 Flash 1017',
+            'DeepSeek V4.1 Flash 1214',
+            'Amazon Ergo 1.0',
+        ]);
+        for (const row of normalized.creditRows) {
+            expect(row.funding['vc-pass']).toEqual({
+                credit: row.funding['vc-pass']!.credit,
+                request: null,
+                boostMultiple: null,
+                baseRequest: null,
+            });
+        }
+        const glm = normalized.creditRows.find((r) => r.model.id === 'glm-5.3')!;
+        expect(glm.funding['vc-pass']!.credit).toBe(100);
+    });
+
+    it('recomputes the Vercel plan across profiles without Token Harbor boosts', () => {
+        const expected: Array<[string, number, number, number, number]> = [
+            // modelId, opencode, commandcode, openkodo, tokenharbor
+            ['glm-5.3', 6600, 6770, 2500, 10775],
+            ['deepseek-v4.1-flash-1017', 109000, 128000, 24000, 54112],
+            ['kimi-k3', 815, 1230, 380, 1068],
+            ['ergo-1.0', 7150, 8620, 1700, 4770],
+        ];
+        const profiles = ['opencode', 'commandcode', 'openkodo', 'tokenharbor'] as const;
+        for (const [modelId, ...requests] of expected) {
+            profiles.forEach((profile, index) => {
+                const row = normalizePlanComparisonDatabase(
+                    vercelTokenPassDb(),
+                    vercelFilters,
+                    undefined,
+                    profile,
+                ).creditRows.find((r) => r.model.id === modelId)!;
+                expect(row.funding['vc-pass']).toMatchObject({
+                    request: requests[index],
+                    baseRequest: requests[index],
+                    boostMultiple: null,
+                });
+            });
+        }
     });
 });
