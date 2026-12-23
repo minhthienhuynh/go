@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -195,9 +196,45 @@ func TestVercelSourceFetchSemantics(t *testing.T) {
 		t.Fatalf("missing price err = %v, want ErrEmptyCrawlResult", err)
 	}
 
-	missingMultiplier := vercelTokenPassMarkdown()
-	missingMultiplier = missingMultiplier[:len(missingMultiplier)-len("| GLM 5.3 Flash | $25 | $50 |\n")]
+	missingMultiplier := strings.Replace(vercelTokenPassMarkdown(), "| GLM 5.3 Flash | $25 | $50 |\n", "", 1)
+	if missingMultiplier == vercelTokenPassMarkdown() {
+		t.Fatal("test fixture: missing multiplier row was not removed")
+	}
 	if _, err := buildViaSource(missingMultiplier, time.Now().UTC()); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
 		t.Fatalf("missing multiplier err = %v, want ErrEmptyCrawlResult", err)
+	}
+
+	missingMultiplierTable := strings.Replace(vercelTokenPassMarkdown(), "## Plans and multipliers", "## Plans and multipliers (removed)", 1)
+	missingMultiplierTable = strings.Replace(missingMultiplierTable,
+		"| Model | Token Pass ($5/month) | Token Pass Plus ($20/month) |\n| --- | --- | --- |\n", "", 1)
+	if _, err := buildViaSource(missingMultiplierTable, time.Now().UTC()); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
+		t.Fatalf("missing multiplier table err = %v, want ErrEmptyCrawlResult", err)
+	}
+
+	missingFeaturedTable := strings.Replace(vercelTokenPassMarkdown(), "## Featured models and providers", "## Featured models and providers (removed)", 1)
+	missingFeaturedTable = strings.Replace(missingFeaturedTable,
+		"| Model | Model ID |\n| --- | --- |\n", "", 1)
+	if _, err := buildViaSource(missingFeaturedTable, time.Now().UTC()); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
+		t.Fatalf("missing featured table err = %v, want ErrEmptyCrawlResult", err)
+	}
+
+	unmatchedFeatured := strings.Replace(vercelTokenPassMarkdown(),
+		"| Amazon Ergo 1.0 | `amazon/ergo-1.0` |\n",
+		"| Amazon Ergo 1.0 | `amazon/ergo-1.0` |\n| Mystery Model | `mystery/model` |\n", 1)
+	unmatchedFeatured = strings.Replace(unmatchedFeatured,
+		"| Amazon Ergo 1.0 | $1.00 | $0.03 | $3.00 |\n",
+		"| Amazon Ergo 1.0 | $1.00 | $0.03 | $3.00 |\n| Mystery Model | $1.00 | $0.10 | $2.00 |\n", 1)
+	if _, err := buildViaSource(unmatchedFeatured, time.Now().UTC()); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
+		t.Fatalf("unmatched featured model err = %v, want ErrEmptyCrawlResult", err)
+	}
+
+	malformedFeatured := strings.Replace(vercelTokenPassMarkdown(),
+		"| Kimi K3.1 Pro | `moonshotai/kimi-k3.1-pro` |\n",
+		"| Kimi K3.1 Pro |\n", 1)
+	if malformedFeatured == vercelTokenPassMarkdown() {
+		t.Fatal("test fixture: malformed featured row was not applied")
+	}
+	if _, err := buildViaSource(malformedFeatured, time.Now().UTC()); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
+		t.Fatalf("malformed featured row err = %v, want ErrEmptyCrawlResult", err)
 	}
 }

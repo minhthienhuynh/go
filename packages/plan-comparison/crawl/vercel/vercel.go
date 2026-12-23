@@ -12,8 +12,9 @@ import (
 )
 
 type markdownTable struct {
-	Header []string
-	Rows   [][]string
+	Header    []string
+	Rows      [][]string
+	Malformed bool
 }
 
 func trimRowLine(line string) string {
@@ -75,6 +76,8 @@ func parseMarkdownTables(body string) []markdownTable {
 			row := splitRow(lines[j])
 			if len(row) == len(table.Header) {
 				table.Rows = append(table.Rows, row)
+			} else {
+				table.Malformed = true
 			}
 		}
 		tables = append(tables, table)
@@ -193,7 +196,8 @@ func buildProviderData(markdown string, fetchedAt time.Time, sourceURL string) (
 			multiplierTable = t
 		}
 	}
-	if multiplierTable == nil || featuredTable == nil || priceTable == nil {
+	if multiplierTable == nil || featuredTable == nil || priceTable == nil ||
+		multiplierTable.Malformed || featuredTable.Malformed || priceTable.Malformed {
 		return models.ProviderSyncData{}, fmt.Errorf("vercel: %w", crawl.ErrEmptyCrawlResult)
 	}
 
@@ -209,10 +213,9 @@ func buildProviderData(markdown string, fetchedAt time.Time, sourceURL string) (
 	featuredNameCol := headerIndex(featuredTable.Header, "Model")
 	featuredIDCol := headerIndex(featuredTable.Header, "Model ID")
 	var featured []featuredModel
-	featuredByID := map[string]featuredModel{}
 	for _, row := range featuredTable.Rows {
 		if featuredNameCol >= len(row) || featuredIDCol >= len(row) {
-			continue
+			return models.ProviderSyncData{}, fmt.Errorf("vercel: %w", crawl.ErrEmptyCrawlResult)
 		}
 		name := strings.TrimSpace(row[featuredNameCol])
 		rawID := stripBackticks(row[featuredIDCol])
@@ -220,9 +223,7 @@ func buildProviderData(markdown string, fetchedAt time.Time, sourceURL string) (
 		if name == "" || bareID == "" {
 			return models.ProviderSyncData{}, fmt.Errorf("vercel: %w", crawl.ErrEmptyCrawlResult)
 		}
-		entry := featuredModel{Name: name, ID: bareID}
-		featured = append(featured, entry)
-		featuredByID[bareID] = entry
+		featured = append(featured, featuredModel{Name: name, ID: bareID})
 	}
 	if len(featured) == 0 {
 		return models.ProviderSyncData{}, fmt.Errorf("vercel: %w", crawl.ErrEmptyCrawlResult)
@@ -283,9 +284,6 @@ func buildProviderData(markdown string, fetchedAt time.Time, sourceURL string) (
 		price, hasPrice := pricesByName[models.MatchName(f.Name)]
 		if !hasPrice {
 			return models.ProviderSyncData{}, fmt.Errorf("vercel: %w", crawl.ErrEmptyCrawlResult)
-		}
-		if _, exists := featuredByID[f.ID]; !exists {
-			continue
 		}
 
 		outModels = append(outModels, models.AIModel{
