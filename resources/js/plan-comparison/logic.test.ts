@@ -2719,6 +2719,7 @@ describe('Vercel Token Pass', () => {
         const expected: Array<[string, number, number, number, number]> = [
             // modelId, opencode, commandcode, openkodo, tokenharbor
             ['glm-5.3', 6600, 6770, 2500, 10775],
+            ['glm-5.3-flash', 13200, 14700, 5600, 24038],
             ['deepseek-v4.1-flash-1017', 109000, 128000, 24000, 54112],
             ['kimi-k3', 815, 1230, 380, 1068],
             ['ergo-1.0', 7150, 8620, 1700, 4770],

@@ -13,6 +13,7 @@ import (
 	crawlopencode "plancomparison/crawl/opencode"
 	crawlopenkodo "plancomparison/crawl/openkodo"
 	crawltokenharbor "plancomparison/crawl/tokenharbor"
+	crawlvercel "plancomparison/crawl/vercel"
 	"plancomparison/internal/testutil"
 	"plancomparison/models"
 	"plancomparison/service"
@@ -278,6 +279,7 @@ func TestProviderSourcesContract(t *testing.T) {
 		{src: crawlcommandcode.New(testutil.FakeFetcher{}), wantID: "command-code", wantAuth: false},
 		{src: crawlopenkodo.New(testutil.FakeFetcher{}), wantID: "openkodo", wantAuth: false},
 		{src: crawltokenharbor.New(testutil.FakeFetcher{}), wantID: "tokenharbor", wantAuth: false},
+		{src: crawlvercel.New(testutil.FakeFetcher{}), wantID: "vercel", wantAuth: false},
 	}
 	for _, tc := range sources {
 		if tc.src.ID() != tc.wantID {

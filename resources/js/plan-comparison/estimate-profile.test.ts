@@ -216,15 +216,15 @@ describe('tokenharbor profile', () => {
         expect(
             estimateProfileValues(
                 'tokenharbor',
-                100,
-                { input: 1.4, output: 4.4, cache_read: 0.26, cache_write: null },
+                25,
+                { input: 0.15, output: 0.5, cache_read: 0.03, cache_write: null },
                 null,
-                'glm-5.3',
+                'glm-5.3-flash',
                 NOW,
                 'vercel',
                 null,
             ),
-        ).toEqual({ request: 10775, baseRequest: 10775 });
+        ).toEqual({ request: 24038, baseRequest: 24038 });
     });
 
     it('evaluates windowed deals at the script instants [from, until)', () => {
