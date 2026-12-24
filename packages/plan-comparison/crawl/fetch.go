@@ -22,6 +22,8 @@ const (
 	TokenHarborPricingURL = "https://tokenharbor.ai/pricing"
 	TokenHarborModelsURL  = "https://tokenharbor.ai/models"
 	VercelTokenPassURL    = "https://vercel.com/docs/ai-gateway/token-pass.md"
+	OpenDesignGoURL       = "https://router.open-design.ai/go/"
+	OpenDesignModelsURL   = "https://router.open-design.ai/models/"
 	AALeaderboardURL      = "https://artificialanalysis.ai/leaderboards/models"
 	ModelsDevURL          = "https://models.dev/api.json"
 )
