@@ -186,8 +186,8 @@ func fixtureV2() map[string]stubResponse {
 		crawl.TokenHarborPricingURL: {status: http.StatusOK, body: stubTokenHarborPricingBody()},
 		crawl.TokenHarborModelsURL:  {status: http.StatusOK, body: stubTokenHarborModelsBody()},
 		crawl.VercelTokenPassURL:    {status: http.StatusOK, body: stubVercelTokenPassBody()},
-		crawl.OpenDesignGoURL:       {status: http.StatusOK, body: stubOpenDesignUsageBody()},
-		crawl.OpenDesignModelsURL:   {status: http.StatusOK, body: stubOpenDesignModelsBody()},
+		crawl.OpenDesignGoURL:       {status: http.StatusOK, body: strings.Replace(stubOpenDesignUsageBody(), `$220</span>`, `$225</span>`, 1)},
+		crawl.OpenDesignModelsURL:   {status: http.StatusOK, body: strings.Replace(stubOpenDesignModelsBody(), `data-id="deepseek-v4.1-flash-eco" data-name="DeepSeek V4.1 Flash Eco" data-type="llm" data-input-mods="text,image" data-input="0.105"`, `data-id="deepseek-v4.1-flash-eco" data-name="DeepSeek V4.1 Flash Eco" data-type="llm" data-input-mods="text,image" data-input="0.11"`, 1)},
 		crawl.AALeaderboardURL:      {status: http.StatusOK, body: `{}`},
 		crawl.ModelsDevURL:          {status: http.StatusOK, body: `{}`},
 	}
@@ -569,6 +569,13 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 	}
 	if cmdDSEst, ok := estByKey["cmd-go:deepseek-v4.1-flash-1214"]; !ok || cmdDSEst.EstPerMonth == nil || *cmdDSEst.EstPerMonth != 25600 {
 		t.Fatalf("expected deepseek cmd-go estimates, got %+v", cmdDSEst)
+	}
+	if odEco, ok := estByKey["od-go:deepseek-v4.1-flash-eco"]; !ok ||
+		odEco.MonthlyCreditsUSD != 225 || odEco.EstPerMonth != nil || odEco.EstPer5h != nil || odEco.EstPerWeek != nil {
+		t.Fatalf("expected refreshed od-go eco credit 225 with nil native estimates, got %+v", odEco)
+	}
+	if odEcoPricing, ok := pricingByKey["opendesign:deepseek-v4.1-flash-eco"]; !ok || odEcoPricing.Input != 0.11 {
+		t.Fatalf("expected refreshed opendesign eco input pricing 0.11, got %+v", odEcoPricing)
 	}
 
 	version, err := db.SelectOne[uint64](client.Context(), "SELECT MAX(version) FROM plan_comparison_plan_snapshots")
