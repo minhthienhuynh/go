@@ -40,6 +40,14 @@ func DefaultVercelProvider() Provider {
 	}
 }
 
+// DefaultOpenDesignProvider returns the canonical OpenDesign provider row.
+func DefaultOpenDesignProvider() Provider {
+	return Provider{
+		ID:   "opendesign",
+		Name: "OpenDesign",
+	}
+}
+
 // DefaultProviders returns all default providers tracked by the package.
 func DefaultProviders() []Provider {
 	return []Provider{
@@ -48,6 +56,7 @@ func DefaultProviders() []Provider {
 		DefaultOpenKodoProvider(),
 		DefaultTokenHarborProvider(),
 		DefaultVercelProvider(),
+		DefaultOpenDesignProvider(),
 	}
 }
 
@@ -171,6 +180,30 @@ func DefaultVercelTokenPassPlan() Plan {
 	}
 }
 
+// DefaultOpenDesignGoPlan returns the canonical OpenDesign Go plan row.
+func DefaultOpenDesignGoPlan() Plan {
+	limit5h := 18.0
+	limitWeekly := 55.0
+	p5h := 8.18
+	pWeekly := 25.0
+	pMonthly := 100.0
+
+	return Plan{
+		ID:                  "od-go",
+		ProviderID:          "opendesign",
+		Name:                "OpenDesign Go",
+		MonthlyPriceUSD:     10,
+		MonthlyCreditUSD:    220,
+		HasAPIAccess:        true,
+		Limit5hUSD:          &limit5h,
+		LimitWeeklyUSD:      &limitWeekly,
+		LimitMonthlyUSD:     220,
+		Limit5hPercent:      &p5h,
+		LimitWeeklyPercent:  &pWeekly,
+		LimitMonthlyPercent: &pMonthly,
+	}
+}
+
 // DefaultPlans returns all subscription plans tracked by the package.
 func DefaultPlans() []Plan {
 	return []Plan{
@@ -181,6 +214,7 @@ func DefaultPlans() []Plan {
 		DefaultOpenKodoLitePlan(),
 		DefaultTokenHarborAgentPlan(),
 		DefaultVercelTokenPassPlan(),
+		DefaultOpenDesignGoPlan(),
 	}
 }
 

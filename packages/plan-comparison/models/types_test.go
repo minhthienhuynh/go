@@ -168,12 +168,12 @@ func TestDefaultOpenKodoSeedRows(t *testing.T) {
 	}
 
 	providers := models.DefaultProviders()
-	if len(providers) != 5 || providers[2].ID != "openkodo" || providers[3].ID != "tokenharbor" || providers[4].ID != "vercel" {
-		t.Fatalf("expected openkodo, tokenharbor then vercel appended to providers, got %+v", providers)
+	if len(providers) != 6 || providers[2].ID != "openkodo" || providers[3].ID != "tokenharbor" || providers[4].ID != "vercel" || providers[5].ID != "opendesign" {
+		t.Fatalf("expected openkodo, tokenharbor, vercel then opendesign appended to providers, got %+v", providers)
 	}
 	plans := models.DefaultPlans()
-	if len(plans) != 7 || plans[4].ID != "ok-lite" || plans[5].ID != "th-agent" || plans[6].ID != "vc-pass" {
-		t.Fatalf("expected ok-lite, th-agent then vc-pass appended to plans, got %+v", plans)
+	if len(plans) != 8 || plans[4].ID != "ok-lite" || plans[5].ID != "th-agent" || plans[6].ID != "vc-pass" || plans[7].ID != "od-go" {
+		t.Fatalf("expected ok-lite, th-agent, vc-pass then od-go appended to plans, got %+v", plans)
 	}
 }
 
@@ -197,6 +197,26 @@ func TestDefaultVercelTokenPassSeedRows(t *testing.T) {
 	}
 }
 
+func TestDefaultOpenDesignGoSeedRows(t *testing.T) {
+	provider := models.DefaultOpenDesignProvider()
+	if provider.ID != "opendesign" || provider.Name != "OpenDesign" {
+		t.Fatalf("unexpected provider: %+v", provider)
+	}
+	plan := models.DefaultOpenDesignGoPlan()
+	if plan.ID != "od-go" || plan.ProviderID != "opendesign" || plan.Name != "OpenDesign Go" {
+		t.Fatalf("unexpected plan identity: %+v", plan)
+	}
+	if plan.MonthlyPriceUSD != 10 || plan.MonthlyCreditUSD != 220 || !plan.HasAPIAccess || plan.LimitMonthlyUSD != 220 {
+		t.Fatalf("unexpected plan pricing/limits: %+v", plan)
+	}
+	if plan.Limit5hUSD == nil || *plan.Limit5hUSD != 18 || plan.LimitWeeklyUSD == nil || *plan.LimitWeeklyUSD != 55 {
+		t.Fatalf("unexpected plan dollar limits: %+v", plan)
+	}
+	if plan.Limit5hPercent == nil || *plan.Limit5hPercent != 8.18 || plan.LimitWeeklyPercent == nil || *plan.LimitWeeklyPercent != 25 || plan.LimitMonthlyPercent == nil || *plan.LimitMonthlyPercent != 100 {
+		t.Fatalf("unexpected plan percents: %+v", plan)
+	}
+}
+
 func TestDefaultCommandCodeGoatSeedRows(t *testing.T) {
 	plan := models.DefaultCommandCodeGoatPlan()
 	if plan.ID != "cmd-goat" || plan.ProviderID != "command-code" || plan.Name != "GOAT" {
@@ -213,8 +233,8 @@ func TestDefaultCommandCodeGoatSeedRows(t *testing.T) {
 	}
 
 	plans := models.DefaultPlans()
-	if len(plans) != 7 || plans[3].ID != "cmd-goat" || plans[4].ID != "ok-lite" || plans[5].ID != "th-agent" || plans[6].ID != "vc-pass" {
-		t.Fatalf("expected cmd-goat after cmd-go, then ok-lite, th-agent, vc-pass, got %+v", plans)
+	if len(plans) != 8 || plans[3].ID != "cmd-goat" || plans[4].ID != "ok-lite" || plans[5].ID != "th-agent" || plans[6].ID != "vc-pass" || plans[7].ID != "od-go" {
+		t.Fatalf("expected cmd-goat after cmd-go, then ok-lite, th-agent, vc-pass, od-go, got %+v", plans)
 	}
 }
 

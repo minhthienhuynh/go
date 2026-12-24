@@ -78,16 +78,16 @@ func TestEnsureSeededIsIdempotent(t *testing.T) {
 	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_providers").Scan(&providerCount); err != nil {
 		t.Fatalf("count providers: %v", err)
 	}
-	if providerCount != 5 {
-		t.Fatalf("expected 5 providers, got %d", providerCount)
+	if providerCount != 6 {
+		t.Fatalf("expected 6 providers, got %d", providerCount)
 	}
 
 	var planCount int
 	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_plans").Scan(&planCount); err != nil {
 		t.Fatalf("count plans: %v", err)
 	}
-	if planCount != 7 {
-		t.Fatalf("expected 7 plans, got %d", planCount)
+	if planCount != 8 {
+		t.Fatalf("expected 8 plans, got %d", planCount)
 	}
 
 	payload, snap, err := (store.Store{}).LoadDatabase(ctx)
@@ -97,16 +97,17 @@ func TestEnsureSeededIsIdempotent(t *testing.T) {
 	if snap != nil {
 		t.Fatalf("expected nil snapshot, got %+v", snap)
 	}
-	if len(payload.Providers) != 5 ||
+	if len(payload.Providers) != 6 ||
 		payload.Providers[0].ID != "command-code" || payload.Providers[0].Name != "Command Code" ||
 		payload.Providers[1].ID != "opencode" || payload.Providers[1].Name != "OpenCode Go" ||
-		payload.Providers[2].ID != "openkodo" || payload.Providers[2].Name != "OpenKodo" ||
-		payload.Providers[3].ID != "tokenharbor" || payload.Providers[3].Name != "Token Harbor" ||
-		payload.Providers[4].ID != "vercel" || payload.Providers[4].Name != "Vercel" {
+		payload.Providers[2].ID != "opendesign" || payload.Providers[2].Name != "OpenDesign" ||
+		payload.Providers[3].ID != "openkodo" || payload.Providers[3].Name != "OpenKodo" ||
+		payload.Providers[4].ID != "tokenharbor" || payload.Providers[4].Name != "Token Harbor" ||
+		payload.Providers[5].ID != "vercel" || payload.Providers[5].Name != "Vercel" {
 		t.Fatalf("unexpected providers: %+v", payload.Providers)
 	}
-	if len(payload.Plans) != 7 {
-		t.Fatalf("expected 7 plans, got %d", len(payload.Plans))
+	if len(payload.Plans) != 8 {
+		t.Fatalf("expected 8 plans, got %d", len(payload.Plans))
 	}
 
 	cmdPlan := payload.Plans[0]
@@ -160,7 +161,21 @@ func TestEnsureSeededIsIdempotent(t *testing.T) {
 		t.Fatalf("unexpected go-plus limits: %+v", plusPlan)
 	}
 
-	vercelPlan := payload.Plans[6]
+	odPlan := payload.Plans[4]
+	if odPlan.ID != "od-go" || odPlan.ProviderID != "opendesign" || odPlan.Name != "OpenDesign Go" {
+		t.Fatalf("unexpected od-go identity: %+v", odPlan)
+	}
+	if odPlan.MonthlyPriceUSD != 10 || odPlan.MonthlyCreditUSD != 220 || !odPlan.HasAPIAccess || odPlan.LimitMonthlyUSD != 220 {
+		t.Fatalf("unexpected od-go pricing/limits: %+v", odPlan)
+	}
+	if odPlan.Limit5hUSD == nil || *odPlan.Limit5hUSD != 18 || odPlan.LimitWeeklyUSD == nil || *odPlan.LimitWeeklyUSD != 55 {
+		t.Fatalf("unexpected od-go dollar limits: %+v", odPlan)
+	}
+	if odPlan.Limit5hPercent == nil || *odPlan.Limit5hPercent != 8.18 || odPlan.LimitWeeklyPercent == nil || *odPlan.LimitWeeklyPercent != 25 || odPlan.LimitMonthlyPercent == nil || *odPlan.LimitMonthlyPercent != 100 {
+		t.Fatalf("unexpected od-go percents: %+v", odPlan)
+	}
+
+	vercelPlan := payload.Plans[7]
 	if vercelPlan.ID != "vc-pass" || vercelPlan.ProviderID != "vercel" || vercelPlan.Name != "Vercel Token Pass" {
 		t.Fatalf("unexpected vc-pass identity: %+v", vercelPlan)
 	}
@@ -170,6 +185,7 @@ func TestEnsureSeededIsIdempotent(t *testing.T) {
 	if vercelPlan.Limit5hPercent == nil || *vercelPlan.Limit5hPercent != 20 || vercelPlan.LimitMonthlyPercent == nil || *vercelPlan.LimitMonthlyPercent != 100 {
 		t.Fatalf("unexpected vc-pass percents: %+v", vercelPlan)
 	}
+
 }
 
 func TestHasEstimates(t *testing.T) {
@@ -670,11 +686,11 @@ func TestRestoreLatestSnapshotLegacyPayloadFallback(t *testing.T) {
 	if snap == nil || !snap.RolledBack {
 		t.Fatalf("expected rolled_back=true snapshot, got %+v", snap)
 	}
-	if len(restored.Providers) != 5 || restored.Providers[0].ID != "command-code" || restored.Providers[1].ID != "opencode" || restored.Providers[2].ID != "openkodo" || restored.Providers[3].ID != "tokenharbor" || restored.Providers[4].ID != "vercel" {
-		t.Fatalf("expected fallback command-code, opencode, openkodo, tokenharbor and vercel providers, got %+v", restored.Providers)
+	if len(restored.Providers) != 6 || restored.Providers[0].ID != "command-code" || restored.Providers[1].ID != "opencode" || restored.Providers[2].ID != "opendesign" || restored.Providers[3].ID != "openkodo" || restored.Providers[4].ID != "tokenharbor" || restored.Providers[5].ID != "vercel" {
+		t.Fatalf("expected fallback command-code, opencode, opendesign, openkodo, tokenharbor and vercel providers, got %+v", restored.Providers)
 	}
-	if len(restored.Plans) != 7 || restored.Plans[0].ID != "cmd-go" || restored.Plans[1].ID != "cmd-goat" || restored.Plans[2].ID != "oc-go" || restored.Plans[3].ID != "oc-go-plus" || restored.Plans[4].ID != "ok-lite" || restored.Plans[5].ID != "th-agent" || restored.Plans[6].ID != "vc-pass" {
-		t.Fatalf("expected fallback cmd-go, cmd-goat, oc-go, oc-go-plus, ok-lite, th-agent and vc-pass plans, got %+v", restored.Plans)
+	if len(restored.Plans) != 8 || restored.Plans[0].ID != "cmd-go" || restored.Plans[1].ID != "cmd-goat" || restored.Plans[2].ID != "oc-go" || restored.Plans[3].ID != "oc-go-plus" || restored.Plans[4].ID != "od-go" || restored.Plans[5].ID != "ok-lite" || restored.Plans[6].ID != "th-agent" || restored.Plans[7].ID != "vc-pass" {
+		t.Fatalf("expected fallback cmd-go, cmd-goat, oc-go, oc-go-plus, od-go, ok-lite, th-agent and vc-pass plans, got %+v", restored.Plans)
 	}
 	if len(restored.Models) != 1 || restored.Models[0].ID != "legacy-m" {
 		t.Fatalf("expected restored legacy-m model, got %+v", restored.Models)
