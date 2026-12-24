@@ -18,6 +18,7 @@ import (
 	"plancomparison/crawl"
 	crawlcommandcode "plancomparison/crawl/commandcode"
 	crawlopencode "plancomparison/crawl/opencode"
+	crawlopendesign "plancomparison/crawl/opendesign"
 	crawlopenkodo "plancomparison/crawl/openkodo"
 	crawltokenharbor "plancomparison/crawl/tokenharbor"
 	crawlvercel "plancomparison/crawl/vercel"
@@ -150,6 +151,7 @@ func newSyncService() *service.Service {
 			crawlopenkodo.New(fetcher),
 			crawltokenharbor.New(fetcher),
 			crawlvercel.New(fetcher),
+			crawlopendesign.New(fetcher),
 		},
 		NewEnricher: func(ctx context.Context) service.Enricher {
 			return crawl.NewEnricher(ctx, fetcher)

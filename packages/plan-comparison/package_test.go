@@ -130,6 +130,8 @@ func fixtureV1() map[string]stubResponse {
 		crawl.TokenHarborPricingURL: {status: http.StatusOK, body: stubTokenHarborPricingBody()},
 		crawl.TokenHarborModelsURL:  {status: http.StatusOK, body: stubTokenHarborModelsBody()},
 		crawl.VercelTokenPassURL:    {status: http.StatusOK, body: stubVercelTokenPassBody()},
+		crawl.OpenDesignGoURL:       {status: http.StatusOK, body: stubOpenDesignUsageBody()},
+		crawl.OpenDesignModelsURL:   {status: http.StatusOK, body: stubOpenDesignModelsBody()},
 		crawl.AALeaderboardURL:      {status: http.StatusOK, body: `{}`},
 		crawl.ModelsDevURL:          {status: http.StatusOK, body: `{}`},
 	}
@@ -184,9 +186,79 @@ func fixtureV2() map[string]stubResponse {
 		crawl.TokenHarborPricingURL: {status: http.StatusOK, body: stubTokenHarborPricingBody()},
 		crawl.TokenHarborModelsURL:  {status: http.StatusOK, body: stubTokenHarborModelsBody()},
 		crawl.VercelTokenPassURL:    {status: http.StatusOK, body: stubVercelTokenPassBody()},
+		crawl.OpenDesignGoURL:       {status: http.StatusOK, body: stubOpenDesignUsageBody()},
+		crawl.OpenDesignModelsURL:   {status: http.StatusOK, body: stubOpenDesignModelsBody()},
 		crawl.AALeaderboardURL:      {status: http.StatusOK, body: `{}`},
 		crawl.ModelsDevURL:          {status: http.StatusOK, body: `{}`},
 	}
+}
+
+type openDesignFixtureRow struct {
+	usageKey  string
+	name      string
+	routerID  string
+	credits   string
+	input     string
+	output    string
+	cache     string
+	context   string
+	reasoning string
+	inputMods string
+	discount  bool
+}
+
+var openDesignFixtureRows = []openDesignFixtureRow{
+	{"deepseek-v4-pro", "DeepSeek V4 Pro", "deepseek-v4-pro", "60", "0.264", "0.792", "0.0088", "1048000", "1", "text", true},
+	{"kimi-k2-7-code", "Kimi K2.7 Code", "kimi-k2.7-code", "60", "0.9025", "3.8", "0.1805", "262000", "1", "text,image", true},
+	{"hy4-flash", "Hunyuan 4 Flash", "hy4-flash", "60", "0.0665", "0.26695", "0.00285", "1048576", "1", "text,image", true},
+	{"hy4-preview", "Hy4 Preview", "hy4-preview", "60", "0.7923", "2.37595", "0.0399", "1048576", "1", "text", true},
+	{"claude-haiku-5-5", "Claude Haiku 5.5", "claude-haiku-5.5", "15", "0.095", "0.475", "0.0095", "1000000", "1", "text,image,file", true},
+	{"mimo-v2-6-pro", "MiMo V2.6 Pro", "mimo-v2.6-pro", "15", "0.435", "0.87", "0.0036", "1048576", "1", "text,image,audio,video", false},
+	{"gpt-6-luna", "GPT-6 Luna", "gpt-6-luna", "15", "0.095", "0.475", "0.0095", "1050000", "1", "text,image,file", true},
+	{"minimax-m4", "MiniMax M4", "minimax-m4", "60", "0.8", "3.1", "0.05", "1000000", "0", "text", false},
+	{"minimax-m3-1-flash", "MiniMax M3.1 Flash", "minimax-m3.1-flash", "60", "0.1425", "0.57", "0.01425", "1000000", "1", "text,image,video", true},
+	{"glm-5-3-flash", "GLM-5.3 Flash", "glm-5.3-flash", "60", "0.075", "0.25", "0.015", "1048000", "1", "text,image,video", false},
+	{"deepseek-v4-flash-vision-exp", "DeepSeek V4 Flash Vision Exp", "deepseek-v4-flash-vision-exp", "60", "0.176", "0.528", "0.0056", "1048576", "1", "text,image", true},
+	{"mimo-v2-6-flash", "MiMo V2.6 Flash", "mimo-v2.6-flash", "15", "0.14", "0.28", "0.0028", "1048576", "1", "text,image,audio,video", false},
+	{"deepseek-v4-flash", "DeepSeek V4 Flash", "deepseek-v4-flash", "60", "0.176", "0.528", "0.0056", "1048576", "1", "text", true},
+	{"kimi-k3-2-flash", "Kimi K3.2 Flash", "kimi-k3.2-flash", "80", "0.3", "1.2", "0.006", "1048000", "1", "text", false},
+	{"deepseek-v4-1-flash", "DeepSeek V4.1 Flash 1214", "deepseek-v4.1-flash-1214", "140", "0.06", "0.24", "0.0012", "1048576", "1", "text,image", true},
+	{"deepseek-v4-1-flash-eco", "DeepSeek V4.1 Flash Eco", "deepseek-v4.1-flash-eco", "220", "0.105", "0.42", "0.0021", "1048576", "1", "text,image", true},
+}
+
+func stubOpenDesignUsageBody() string {
+	var b strings.Builder
+	b.WriteString(`<html><body><section class="design-plan-usage" data-design-plan-usage data-tier="go" data-usage-axis="regular" data-eco-all-tiers>`)
+	for _, r := range openDesignFixtureRows {
+		if r.usageKey == "deepseek-v4-1-flash-eco" {
+			b.WriteString(`<div class="dpu-row" role="row" data-eco-usage-row><span class="dpu-model"><strong>DeepSeek V4.1 Flash Eco</strong></span><span class="dpu-number"><span data-usage-value="go">266,933</span></span><span class="dpu-number"><span data-usage-value="go">$220</span></span></div>`)
+			continue
+		}
+		b.WriteString(`<div class="dpu-row" role="row" data-usage-model="` + r.usageKey + `:regular"><span class="dpu-model"><strong>` + r.name + `</strong></span><span class="dpu-number"><span data-usage-value="go">1,234</span></span><span class="dpu-number"><span data-usage-value="go">$` + r.credits + `</span></span></div>`)
+	}
+	b.WriteString(`<div class="dpu-row" role="row" data-usage-model="deepseek-v4-1-flash:valley" data-deepseek-valley-row hidden><span class="dpu-model"><strong>DeepSeek V4.1 Flash 1214</strong></span><span class="dpu-number"><span data-usage-value="go">346,666</span></span><span class="dpu-number"><span data-usage-value="go">$71.43 / week</span></span></div>`)
+	b.WriteString(`<div class="dpu-row dpu-axis" aria-hidden="true"><span>100</span></div></section></body></html>`)
+	return b.String()
+}
+
+func stubOpenDesignModelsBody() string {
+	var b strings.Builder
+	b.WriteString(`<html><body>`)
+	for _, r := range openDesignFixtureRows {
+		b.WriteString(`<article class="model-row" data-model-row data-id="` + r.routerID + `" data-name="` + r.name + `" data-type="llm" data-input-mods="` + r.inputMods + `" data-input="` + r.input + `" data-cache-price="` + r.cache + `" data-context="` + r.context + `" data-reasoning="` + r.reasoning + `"><div class="model-row-meta">`)
+		if r.discount {
+			b.WriteString(`<span class="mono-val"><s class="price-orig">$9</s><span class="price-eff">$` + r.input + `/M</span> in</span>`)
+			b.WriteString(`<span class="mono-val"><s class="price-orig">$9</s><span class="price-eff">$` + r.output + `/M</span> out</span>`)
+			b.WriteString(`<span class="mono-val"><s class="price-orig">$9</s><span class="price-eff">$` + r.cache + `/M</span> cache</span>`)
+		} else {
+			b.WriteString(`<span class="mono-val"><span class="price-plain">$` + r.input + `/M</span> in</span>`)
+			b.WriteString(`<span class="mono-val"><span class="price-plain">$` + r.output + `/M</span> out</span>`)
+			b.WriteString(`<span class="mono-val"><span class="price-plain">$` + r.cache + `/M</span> cache</span>`)
+		}
+		b.WriteString(`</div></article>`)
+	}
+	b.WriteString(`</body></html>`)
+	return b.String()
 }
 
 func stubOpenKodoModelsBody() string {
@@ -241,6 +313,8 @@ func failingFixture() map[string]stubResponse {
 		crawl.TokenHarborPricingURL: {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.TokenHarborModelsURL:  {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.VercelTokenPassURL:    {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenDesignGoURL:       {status: http.StatusBadGateway, body: "bad gateway"},
+		crawl.OpenDesignModelsURL:   {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.AALeaderboardURL:      {status: http.StatusBadGateway, body: "bad gateway"},
 		crawl.ModelsDevURL:          {status: http.StatusBadGateway, body: "bad gateway"},
 	}
@@ -319,14 +393,23 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	if props.SyncError != nil {
 		t.Fatalf("unexpected SyncError: %q", *props.SyncError)
 	}
-	if len(props.Database.Models) != 1 || props.Database.Models[0].ID != "glm-5" {
-		t.Fatalf("unexpected models in props: %+v", props.Database.Models)
+	if len(props.Database.Models) != 17 {
+		t.Fatalf("unexpected models in props: got %d", len(props.Database.Models))
 	}
-	if len(props.Database.Pricing) != 5 {
-		t.Fatalf("unexpected pricing in props: %+v", props.Database.Pricing)
+	foundGLM := false
+	for _, m := range props.Database.Models {
+		if m.ID == "glm-5" {
+			foundGLM = true
+		}
 	}
-	if len(props.Database.PlanModels) != 6 || props.Database.PlanModels[0].ModelID != "glm-5" {
-		t.Fatalf("unexpected plan_models in props: %+v", props.Database.PlanModels)
+	if !foundGLM {
+		t.Fatalf("expected glm-5 in models: %+v", props.Database.Models)
+	}
+	if len(props.Database.Pricing) != 21 {
+		t.Fatalf("unexpected pricing in props: got %d", len(props.Database.Pricing))
+	}
+	if len(props.Database.PlanModels) != 22 || props.Database.PlanModels[0].ModelID != "glm-5" {
+		t.Fatalf("unexpected plan_models in props: got %d", len(props.Database.PlanModels))
 	}
 	cmdPM := props.Database.PlanModels[0]
 	if cmdPM.PlanID != "cmd-go" || cmdPM.EstPerMonth == nil || *cmdPM.EstPerMonth != 887 {
@@ -344,8 +427,14 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 		plusPM.EstPerMonth == nil || *plusPM.EstPerMonth != 16400 {
 		t.Fatalf("expected oc-go-plus API-derived estimates (3290, 8220, 16400), got %+v", plusPM)
 	}
-	vcPM := props.Database.PlanModels[5]
-	if vcPM.PlanID != "vc-pass" || vcPM.MonthlyCreditsUSD != 100 || vcPM.EstPerMonth != nil || vcPM.EstPer5h != nil {
+	var vcPM *models.PlanModelEstimate
+	for i := range props.Database.PlanModels {
+		if props.Database.PlanModels[i].PlanID == "vc-pass" {
+			vcPM = &props.Database.PlanModels[i]
+			break
+		}
+	}
+	if vcPM == nil || vcPM.MonthlyCreditsUSD != 100 || vcPM.EstPerMonth != nil || vcPM.EstPer5h != nil {
 		t.Fatalf("unexpected vc-pass estimate: %+v", vcPM)
 	}
 	foundVercelPricing := false
@@ -356,6 +445,30 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	}
 	if !foundVercelPricing {
 		t.Fatalf("missing vercel:glm-5 pricing in %+v", props.Database.Pricing)
+	}
+	foundOpenDesign := false
+	for _, pm := range props.Database.PlanModels {
+		if pm.PlanID == "od-go" && pm.ModelID == "deepseek-v4.1-flash-eco" {
+			if pm.MonthlyCreditsUSD != 220 || pm.EstPerMonth != nil || pm.EstPer5h != nil || pm.EstPerWeek != nil || pm.BoostMultiple != nil || pm.BaseEstPerMonth != nil {
+				t.Fatalf("unexpected od-go eco estimate: %+v", pm)
+			}
+			if pm.SourceURL == nil || *pm.SourceURL != crawl.OpenDesignGoURL {
+				t.Fatalf("od-go eco source_url = %v", pm.SourceURL)
+			}
+			foundOpenDesign = true
+		}
+	}
+	if !foundOpenDesign {
+		t.Fatalf("missing od-go deepseek-v4.1-flash-eco estimate")
+	}
+	foundOpenDesignPricing := false
+	for _, pr := range props.Database.Pricing {
+		if pr.ProviderID == "opendesign" && pr.ModelID == "deepseek-v4.1-flash-eco" && pr.Input == 0.105 && pr.Output == 0.42 && pr.CacheRead == 0.0021 {
+			foundOpenDesignPricing = true
+		}
+	}
+	if !foundOpenDesignPricing {
+		t.Fatalf("missing opendesign eco pricing")
 	}
 }
 
@@ -372,7 +485,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if res.SyncError != nil {
 		t.Fatalf("unexpected SyncError: %q", *res.SyncError)
 	}
-	if len(res.Database.Models) != 1 || len(res.Database.PlanModels) != 6 {
+	if len(res.Database.Models) != 17 || len(res.Database.PlanModels) != 22 {
 		t.Fatalf("unexpected sync result: models=%d planModels=%d", len(res.Database.Models), len(res.Database.PlanModels))
 	}
 
@@ -380,7 +493,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Package.LoadPageData via From: %v", err)
 	}
-	if len(loaded.Database.Models) != 1 || len(loaded.Database.PlanModels) != 6 {
+	if len(loaded.Database.Models) != 17 || len(loaded.Database.PlanModels) != 22 {
 		t.Fatalf("unexpected loaded result: models=%d planModels=%d", len(loaded.Database.Models), len(loaded.Database.PlanModels))
 	}
 }
@@ -423,8 +536,8 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 	if refreshed.SyncError != nil {
 		t.Fatalf("unexpected SyncError on refresh: %q", *refreshed.SyncError)
 	}
-	if len(refreshed.Database.Models) != 2 {
-		t.Fatalf("len(Database.Models) = %d, want 2", len(refreshed.Database.Models))
+	if len(refreshed.Database.Models) != 17 {
+		t.Fatalf("len(Database.Models) = %d, want 17", len(refreshed.Database.Models))
 	}
 	pricingByKey := make(map[string]models.ModelPricing, len(refreshed.Database.Pricing))
 	for _, p := range refreshed.Database.Pricing {
@@ -479,8 +592,8 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 	if preserved.SyncError == nil || !strings.Contains(*preserved.SyncError, "502") {
 		t.Fatalf("expected SyncError containing 502, got %v", preserved.SyncError)
 	}
-	if len(preserved.Database.Models) != 2 {
-		t.Fatalf("expected 2 preserved models, got %d", len(preserved.Database.Models))
+	if len(preserved.Database.Models) != 17 {
+		t.Fatalf("expected 17 preserved models, got %d", len(preserved.Database.Models))
 	}
 
 	// Clear model/estimate tables while snapshot remains, advance 61s, failing API -> rolls back snapshot and returns rolledBack: true.
@@ -505,8 +618,8 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 	if rolledBack.SyncError != nil {
 		t.Fatalf("expected SyncError = nil after rollback, got %q", *rolledBack.SyncError)
 	}
-	if len(rolledBack.Database.Models) != 2 {
-		t.Fatalf("expected 2 restored models, got %d", len(rolledBack.Database.Models))
+	if len(rolledBack.Database.Models) != 17 {
+		t.Fatalf("expected 17 restored models, got %d", len(rolledBack.Database.Models))
 	}
 
 	// Verify 3-snapshot retention after 2 more successful syncs (total 4 syncs -> max 3 rows).
@@ -580,8 +693,8 @@ func TestPackageRegisterIsIdempotentAndRunsSyncCommand(t *testing.T) {
 
 		res2 := client2.Get("/p2").AssertOK().AssertInertia("PlanComparison/Index")
 		props2 := extractPageProps(t, res2)
-		if props2.RefreshURL != "/p2/refresh" || len(props2.Database.Models) != 1 {
-			t.Fatalf("client2 props = %+v, want RefreshURL=/p2/refresh and 1 model", props2)
+		if props2.RefreshURL != "/p2/refresh" || len(props2.Database.Models) != 17 {
+			t.Fatalf("client2 props = %+v, want RefreshURL=/p2/refresh and 17 models", props2)
 		}
 		client2.Get("/p1").AssertNotFound()
 	})
@@ -594,7 +707,7 @@ func TestPackageRegisterIsIdempotentAndRunsSyncCommand(t *testing.T) {
 
 		client.Command("plancomparison:sync").
 			AssertSuccessful().
-			AssertErrorOutputContains("Synced 1 models")
+			AssertErrorOutputContains("Synced 17 models")
 		client.AssertDatabaseHas("plan_comparison_models", db.Values{"id": "glm-5"})
 	})
 
@@ -635,7 +748,7 @@ func TestPackageSharedInstanceIsSafeInParallel(t *testing.T) {
 		wantLen  int
 	}{
 		{name: "alpha", path: "/alpha", autoSync: "false", wantLen: 0},
-		{name: "beta", path: "/beta", autoSync: "true", wantLen: 1},
+		{name: "beta", path: "/beta", autoSync: "true", wantLen: 17},
 	}
 
 	for _, tc := range cases {
@@ -707,8 +820,17 @@ func TestRefreshWithPartialFailureReturns200WithSyncError(t *testing.T) {
 	if refreshed.SyncError == nil || !strings.Contains(*refreshed.SyncError, "502") {
 		t.Fatalf("expected SyncError containing 502 on partial failure, got %v", refreshed.SyncError)
 	}
-	if len(refreshed.Database.Models) != 1 || refreshed.Database.Models[0].ID != "glm-5" {
-		t.Fatalf("expected opencode model glm-5 persisted despite command-code failure, got %+v", refreshed.Database.Models)
+	if len(refreshed.Database.Models) != 17 {
+		t.Fatalf("expected opencode glm-5 plus 16 OpenDesign models persisted despite command-code failure, got %d", len(refreshed.Database.Models))
+	}
+	foundGLM := false
+	for _, m := range refreshed.Database.Models {
+		if m.ID == "glm-5" {
+			foundGLM = true
+		}
+	}
+	if !foundGLM {
+		t.Fatalf("expected opencode model glm-5 persisted, got %+v", refreshed.Database.Models)
 	}
 }
 
