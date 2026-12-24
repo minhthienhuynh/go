@@ -227,6 +227,21 @@ describe('tokenharbor profile', () => {
         ).toEqual({ request: 24038, baseRequest: 24038 });
     });
 
+    it('recomputes an OpenDesign plan under the Token Harbor profile without Token Harbor boosts', () => {
+        expect(
+            estimateProfileValues(
+                'tokenharbor',
+                60,
+                { input: 0.075, output: 0.25, cache_read: 0.015, cache_write: null },
+                null,
+                'glm-5.3-flash',
+                NOW,
+                'opendesign',
+                null,
+            ),
+        ).toEqual({ request: 115384, baseRequest: 115384 });
+    });
+
     it('evaluates windowed deals at the script instants [from, until)', () => {
         expect(activeDealMultiple('qwen3.8-flash', new Date('2026-09-20T12:59:59Z'))).toBeNull();
         expect(activeDealMultiple('qwen3.8-flash', new Date('2026-09-20T13:00:00Z'))).toBe(2);

@@ -317,6 +317,86 @@ function vercelTokenPassDb(): DatabasePayload {
     };
 }
 
+function openDesignGoDb(): DatabasePayload {
+    const models: Array<[string, string, number, number, number]> = [
+        ['deepseek-v4-pro', 'DeepSeek V4 Pro', 0.264, 0.792, 0.0088],
+        ['kimi-k2.7-code', 'Kimi K2.7 Code', 0.9025, 3.8, 0.1805],
+        ['hy4-flash', 'Hunyuan 4 Flash', 0.0665, 0.26695, 0.00285],
+        ['hy4-preview', 'Hy4 Preview', 0.7923, 2.37595, 0.0399],
+        ['claude-haiku-5.5', 'Claude Haiku 5.5', 0.095, 0.475, 0.0095],
+        ['mimo-v2.6-pro', 'MiMo V2.6 Pro', 0.435, 0.87, 0.0036],
+        ['gpt-6-luna', 'GPT-6 Luna', 0.095, 0.475, 0.0095],
+        ['minimax-m4', 'MiniMax M4', 0.8, 3.1, 0.05],
+        ['minimax-m3.1-flash', 'MiniMax M3.1 Flash', 0.1425, 0.57, 0.01425],
+        ['glm-5.3-flash', 'GLM-5.3 Flash', 0.075, 0.25, 0.015],
+        ['deepseek-v4-flash-vision-exp', 'DeepSeek V4 Flash Vision Exp', 0.176, 0.528, 0.0056],
+        ['mimo-v2.6-flash', 'MiMo V2.6 Flash', 0.14, 0.28, 0.0028],
+        ['deepseek-v4-flash', 'DeepSeek V4 Flash', 0.176, 0.528, 0.0056],
+        ['kimi-k3.2-flash', 'Kimi K3.2 Flash', 0.3, 1.2, 0.006],
+        ['deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash 1214', 0.06, 0.24, 0.0012],
+        ['deepseek-v4.1-flash-eco', 'DeepSeek V4.1 Flash Eco', 0.105, 0.42, 0.0021],
+    ];
+    const credits: Record<string, number> = {
+        'deepseek-v4-pro': 60,
+        'kimi-k2.7-code': 60,
+        'hy4-flash': 60,
+        'hy4-preview': 60,
+        'claude-haiku-5.5': 15,
+        'mimo-v2.6-pro': 15,
+        'gpt-6-luna': 15,
+        'minimax-m4': 60,
+        'minimax-m3.1-flash': 60,
+        'glm-5.3-flash': 60,
+        'deepseek-v4-flash-vision-exp': 60,
+        'mimo-v2.6-flash': 15,
+        'deepseek-v4-flash': 60,
+        'kimi-k3.2-flash': 80,
+        'deepseek-v4.1-flash-1214': 140,
+        'deepseek-v4.1-flash-eco': 220,
+    };
+    return {
+        providers: [{ id: 'opendesign', name: 'OpenDesign' }],
+        plans: [
+            {
+                id: 'od-go',
+                provider_id: 'opendesign',
+                name: 'OpenDesign Go',
+                monthly_price_usd: 10,
+                monthly_credit_usd: 220,
+                has_api_access: true,
+                limit_5h_usd: 18,
+                limit_weekly_usd: 55,
+                limit_monthly_usd: 220,
+                limit_5h_percent: 8.18,
+                limit_weekly_percent: 25,
+                limit_monthly_percent: 100,
+            },
+        ],
+        models: models.map(([id, name]) => ({
+            id,
+            name,
+            supports_text: true,
+            supports_vision: false,
+            supports_reasoning: true,
+            intelligence_index: 30,
+            release_date: '2026-10-01',
+        })),
+        pricing: models.map(([id, , input, output, cacheRead]) => ({
+            provider_id: 'opendesign',
+            model_id: id,
+            tier: 'standard',
+            input,
+            output,
+            cache_read: cacheRead,
+        })),
+        plan_models: models.map(([id]) => ({
+            plan_id: 'od-go',
+            model_id: id,
+            monthly_credits_usd: credits[id]!,
+        })),
+    };
+}
+
 describe('defaults & formatters', () => {
     it('uses the spec cutoff defaults', () => {
         expect(DEFAULT_OLD_BEFORE).toBe('2026-09-02');
@@ -2734,6 +2814,103 @@ describe('Vercel Token Pass', () => {
                     profile,
                 ).creditRows.find((r) => r.model.id === modelId)!;
                 expect(row.funding['vc-pass']).toMatchObject({
+                    request: requests[index],
+                    baseRequest: requests[index],
+                    boostMultiple: null,
+                });
+            });
+        }
+    });
+});
+
+describe('OpenDesign Go', () => {
+    const openDesignFilters = {
+        hideOldModels: true,
+        oldBefore: DEFAULT_OLD_BEFORE,
+        hideLowIntel: false,
+        intelThreshold: DEFAULT_INTEL_THRESHOLD,
+    };
+
+    it('registers OpenDesign Go plan metadata and color', () => {
+        const plan = resolvePlanMeta(openDesignGoDb().plans[0]!);
+        expect(plan).toEqual({
+            planId: 'od-go',
+            providerId: 'opendesign',
+            label: 'OpenDesign Go',
+            color: 'var(--pc-plan-od-go)',
+        });
+    });
+
+    it('shows the OpenDesign plan card with 5h percent and effective credit range', () => {
+        const normalized = normalizePlanComparisonDatabase(openDesignGoDb(), openDesignFilters);
+        const card = normalized.planCards.find((c) => c.id === 'od-go')!;
+        expect(card.limitPercent).toEqual({ '5h': 8.18, weekly: 25, monthly: 100 });
+        expect(card.creditRange).toEqual({ min: 15, max: 220 });
+        expect(card.modelCount).toBe(16);
+        const html = renderToStaticMarkup(
+            createElement(PlanComparisonPlanCards, {
+                planCards: normalized.planCards,
+                selection: {},
+                onToggle: () => {},
+            }),
+        );
+        expect(html).toContain('5h 8.18%');
+        expect(html).toContain('Weekly 25%');
+        expect(html).toContain('$15–$220');
+    });
+
+    it('keeps OpenDesign funded in credit rows with no native request estimates', () => {
+        const normalized = normalizePlanComparisonDatabase(openDesignGoDb(), openDesignFilters);
+        expect(normalized.creditRows).toHaveLength(16);
+        expect(normalized.dotRows).toEqual([]);
+        expect(normalized.noRequestModelNames).toEqual([
+            'DeepSeek V4 Pro',
+            'Kimi K2.7 Code',
+            'Hunyuan 4 Flash',
+            'Hy4 Preview',
+            'Claude Haiku 5.5',
+            'MiMo V2.6 Pro',
+            'GPT-6 Luna',
+            'MiniMax M4',
+            'MiniMax M3.1 Flash',
+            'GLM-5.3 Flash',
+            'DeepSeek V4 Flash Vision Exp',
+            'MiMo V2.6 Flash',
+            'DeepSeek V4 Flash',
+            'Kimi K3.2 Flash',
+            'DeepSeek V4.1 Flash 1214',
+            'DeepSeek V4.1 Flash Eco',
+        ]);
+        for (const row of normalized.creditRows) {
+            expect(row.funding['od-go']).toEqual({
+                credit: row.funding['od-go']!.credit,
+                request: null,
+                boostMultiple: null,
+                baseRequest: null,
+            });
+        }
+        const eco = normalized.creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-eco')!;
+        expect(eco.funding['od-go']!.credit).toBe(220);
+    });
+
+    it('recomputes the OpenDesign plan across profiles without Token Harbor boosts', () => {
+        const expected: Array<[string, number, number, number, number]> = [
+            // modelId, opencode, commandcode, openkodo, tokenharbor
+            ['deepseek-v4-pro', 52000, 74100, 15000, 43153],
+            ['glm-5.3-flash', 63000, 70800, 26000, 115384],
+            ['deepseek-v4.1-flash-1214', 760000, 897000, 160000, 378787],
+            ['deepseek-v4.1-flash-eco', 675000, 806000, 150000, 340136],
+        ];
+        const profiles = ['opencode', 'commandcode', 'openkodo', 'tokenharbor'] as const;
+        for (const [modelId, ...requests] of expected) {
+            profiles.forEach((profile, index) => {
+                const row = normalizePlanComparisonDatabase(
+                    openDesignGoDb(),
+                    openDesignFilters,
+                    undefined,
+                    profile,
+                ).creditRows.find((r) => r.model.id === modelId)!;
+                expect(row.funding['od-go']).toMatchObject({
                     request: requests[index],
                     baseRequest: requests[index],
                     boostMultiple: null,
