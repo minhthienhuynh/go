@@ -1,11 +1,14 @@
 package crawl_test
 
 import (
+	"context"
 	"math"
 	"strings"
 	"testing"
 
 	"plancomparison/crawl"
+	"plancomparison/internal/testutil"
+	"plancomparison/models"
 )
 
 func TestAALeaderboardAndModelsDev(t *testing.T) {
@@ -92,7 +95,7 @@ func TestAALeaderboardAndModelsDev(t *testing.T) {
 	})
 }
 
-func TestAAModelSlugsAndReleaseDateOverrides(t *testing.T) {
+func TestAAModelSlugs(t *testing.T) {
 	const q = `\"`
 	html := `<script>[{` + q + `initialModels` + q + `:[` +
 		`{` + q + `slug` + q + `:` + q + `qwen3-8-flash-next` + q + `,` + q + `name` + q + `:` + q + `Qwen3.8-Flash-Next` + q + `,` + q + `intelligenceIndex` + q + `:28.5,` + q + `intelligenceIndexIsEstimated` + q + `:false},` +
@@ -127,13 +130,35 @@ func TestAAModelSlugsAndReleaseDateOverrides(t *testing.T) {
 		}
 	}
 
-	if got := crawl.LookupReleaseDateOverride("glm-5.2-fast"); got == nil || *got != "2026-06-23" {
-		t.Fatalf("LookupReleaseDateOverride(glm-5.2-fast) = %v, want 2026-06-23", got)
+}
+
+func TestEnrichReleaseDateComesOnlyFromModelsDev(t *testing.T) {
+	providerDate := "1999-01-01"
+	mdJSON := []byte(`{
+		"prov1": { "models": {
+			"deepseek-v4-pro": { "name": "DeepSeek V4 Pro", "release_date": "2026-11-15" },
+			"glm-5.2-fast":    { "name": "GLM 5.2 Fast",    "release_date": "2026-07-13" }
+		} }
+	}`)
+	enricher := crawl.NewEnricher(context.Background(), testutil.FakeFetcher{Bodies: map[string][]byte{
+		crawl.ModelsDevURL: mdJSON,
+	}})
+	data := models.ProviderSyncData{
+		Models: []models.AIModel{
+			{ID: "deepseek-v4-pro", Name: "DeepSeek V4 Pro", ReleaseDate: &providerDate},
+			{ID: "glm-5.2-fast", Name: "GLM 5.2 Fast", ReleaseDate: nil},
+			{ID: "no-models-dev-entry", Name: "No ModelsDev Entry", ReleaseDate: &providerDate},
+		},
 	}
-	if got := crawl.LookupReleaseDateOverride("deepseek-v4-flash-fast"); got == nil || *got != "2026-07-31" {
-		t.Fatalf("LookupReleaseDateOverride(deepseek-v4-flash-fast) = %v, want 2026-07-31", got)
+
+	enriched := enricher.Enrich(data)
+	if enriched.Models[0].ReleaseDate == nil || *enriched.Models[0].ReleaseDate != "2026-11-15" {
+		t.Fatalf("deepseek-v4-pro ReleaseDate = %v, want models.dev 2026-11-15 over provider 1999-01-01", enriched.Models[0].ReleaseDate)
 	}
-	if got := crawl.LookupReleaseDateOverride("unknown-model"); got != nil {
-		t.Fatalf("LookupReleaseDateOverride(unknown-model) = %v, want nil", *got)
+	if enriched.Models[1].ReleaseDate == nil || *enriched.Models[1].ReleaseDate != "2026-07-13" {
+		t.Fatalf("glm-5.2-fast ReleaseDate = %v, want models.dev 2026-07-13 (manual override 2026-06-23 must not apply)", enriched.Models[1].ReleaseDate)
+	}
+	if enriched.Models[2].ReleaseDate != nil {
+		t.Fatalf("no-models-dev-entry ReleaseDate = %v, want nil when models.dev has no entry", *enriched.Models[2].ReleaseDate)
 	}
 }

@@ -129,8 +129,8 @@ func TestParseOpenCodeAPIPaidOnlyAndMultipliers(t *testing.T) {
 	if deepseek.OutputLimit == nil || *deepseek.OutputLimit != 16384 {
 		t.Fatalf("deepseek.OutputLimit = %v, want 16384", deepseek.OutputLimit)
 	}
-	if deepseek.ReleaseDate == nil || *deepseek.ReleaseDate != "2026-10-01" {
-		t.Fatalf("deepseek.ReleaseDate = %v, want 2026-10-01", deepseek.ReleaseDate)
+	if deepseek.ReleaseDate != nil {
+		t.Fatalf("deepseek.ReleaseDate = %v, want nil (provider release_date must be ignored)", *deepseek.ReleaseDate)
 	}
 
 	if glm == nil {
@@ -298,7 +298,7 @@ func TestParseOpenCodeAPIIgnoresDegenerateMultipliers(t *testing.T) {
 	}
 }
 
-func TestParseOpenCodeAPINormalizesReleaseDate(t *testing.T) {
+func TestParseOpenCodeAPIIgnoresProviderReleaseDate(t *testing.T) {
 	payload := []byte(`{
 		"object": "list",
 		"data": [
@@ -311,18 +311,10 @@ func TestParseOpenCodeAPINormalizesReleaseDate(t *testing.T) {
 				"go": { "monthly_usage": { "go": 60 } }
 			},
 			{
-				"id": "invalid-date-model",
+				"id": "plain-date-model",
 				"type": "chat",
-				"name": "Invalid Date Model",
-				"release_date": "TBD-soon-maybe",
-				"cost": { "text": { "input": { "price": 0.2 }, "output": { "price": 0.8 } } },
-				"go": { "monthly_usage": { "go": 60 } }
-			},
-			{
-				"id": "short-date-model",
-				"type": "chat",
-				"name": "Short Date Model",
-				"release_date": "2026-10",
+				"name": "Plain Date Model",
+				"release_date": "2026-11-05",
 				"cost": { "text": { "input": { "price": 0.2 }, "output": { "price": 0.8 } } },
 				"go": { "monthly_usage": { "go": 60 } }
 			}
@@ -333,22 +325,13 @@ func TestParseOpenCodeAPINormalizesReleaseDate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseOpenCodeAPI error: %v", err)
 	}
-	if len(res.Models) != 3 {
-		t.Fatalf("len(Models) = %d, want 3", len(res.Models))
+	if len(res.Models) != 2 {
+		t.Fatalf("len(Models) = %d, want 2", len(res.Models))
 	}
-
-	got := make(map[string]*string, len(res.Models))
 	for _, m := range res.Models {
-		got[m.ID] = m.ReleaseDate
-	}
-	if got["iso-timestamp-model"] == nil || *got["iso-timestamp-model"] != "2026-10-01" {
-		t.Fatalf("iso-timestamp-model ReleaseDate = %v, want %q", got["iso-timestamp-model"], "2026-10-01")
-	}
-	if got["invalid-date-model"] != nil {
-		t.Fatalf("invalid-date-model ReleaseDate = %q, want nil", *got["invalid-date-model"])
-	}
-	if got["short-date-model"] != nil {
-		t.Fatalf("short-date-model ReleaseDate = %q, want nil", *got["short-date-model"])
+		if m.ReleaseDate != nil {
+			t.Fatalf("%s ReleaseDate = %v, want nil (release dates come only from models.dev)", m.ID, *m.ReleaseDate)
+		}
 	}
 }
 

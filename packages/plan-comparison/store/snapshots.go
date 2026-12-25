@@ -12,8 +12,9 @@ import (
 	"plancomparison/models"
 )
 
-// ApplyBaseModelFallbacks copies missing IntelligenceIndex and ReleaseDate values
-// onto variant models from sibling base models in the DB using BaseModelCandidates.
+// ApplyBaseModelFallbacks copies missing IntelligenceIndex values onto variant
+// models from sibling base models in the DB using BaseModelCandidates.
+// ReleaseDate is never inherited; it comes solely from models.dev via Enricher.
 func (s Store) ApplyBaseModelFallbacks(ctx context.Context, now time.Time) error {
 	now = normalizeNow(ctx, now)
 
@@ -28,7 +29,7 @@ func (s Store) ApplyBaseModelFallbacks(ctx context.Context, now time.Time) error
 
 	var updates []models.AIModel
 	for _, m := range dbModels {
-		if m.IntelligenceIndex != nil && m.ReleaseDate != nil {
+		if m.IntelligenceIndex != nil {
 			continue
 		}
 		changed := false
@@ -37,17 +38,10 @@ func (s Store) ApplyBaseModelFallbacks(ctx context.Context, now time.Time) error
 			if !ok {
 				continue
 			}
-			if m.IntelligenceIndex == nil && base.IntelligenceIndex != nil {
+			if base.IntelligenceIndex != nil {
 				v := *base.IntelligenceIndex
 				m.IntelligenceIndex = &v
 				changed = true
-			}
-			if m.ReleaseDate == nil && base.ReleaseDate != nil {
-				d := *base.ReleaseDate
-				m.ReleaseDate = &d
-				changed = true
-			}
-			if m.IntelligenceIndex != nil && m.ReleaseDate != nil {
 				break
 			}
 		}

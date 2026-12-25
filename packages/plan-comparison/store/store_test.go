@@ -804,7 +804,7 @@ func TestSaveProviderPayloadMatchesExistingDBModelsAndPreservesMetadata(t *testi
 	}
 }
 
-func TestApplyBaseModelFallbacksInheritsAAAndReleaseDate(t *testing.T) {
+func TestApplyBaseModelFallbacksInheritsAAOnly(t *testing.T) {
 	_, ctx := openTestDB(t)
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 
@@ -851,8 +851,8 @@ func TestApplyBaseModelFallbacksInheritsAAAndReleaseDate(t *testing.T) {
 	if byID["hy4-preview"].IntelligenceIndex == nil || *byID["hy4-preview"].IntelligenceIndex != 34.6 {
 		t.Fatalf("hy4-preview IntelligenceIndex = %v, want 34.6", byID["hy4-preview"].IntelligenceIndex)
 	}
-	if byID["hy4-preview"].ReleaseDate == nil || *byID["hy4-preview"].ReleaseDate != "2026-11-04" {
-		t.Fatalf("hy4-preview ReleaseDate = %v, want 2026-11-04", byID["hy4-preview"].ReleaseDate)
+	if byID["hy4-preview"].ReleaseDate != nil {
+		t.Fatalf("hy4-preview ReleaseDate = %v, want nil (release dates must not be inherited from base models)", *byID["hy4-preview"].ReleaseDate)
 	}
 	if byID["qwen3.8-flash"].IntelligenceIndex != nil {
 		t.Fatalf("qwen3.8-flash must NOT inherit qwen3.8 AA score, got %v", *byID["qwen3.8-flash"].IntelligenceIndex)

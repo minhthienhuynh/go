@@ -93,22 +93,6 @@ func IndexModelsDev(raw []byte) ModelsDevIndex {
 	return idx
 }
 
-// ReleaseDateOverrides holds curated YYYY-MM-DD release dates for fast/serving
-// variants whose upstream models.dev entries inherit the base model's older date.
-var ReleaseDateOverrides = map[string]string{
-	"glm-5.2-fast":           "2026-06-23",
-	"deepseek-v4-flash-fast": "2026-07-31",
-}
-
-// LookupReleaseDateOverride returns the curated YYYY-MM-DD release date for a model ID, if any.
-func LookupReleaseDateOverride(modelID string) *string {
-	if date, ok := ReleaseDateOverrides[strings.ToLower(strings.TrimSpace(modelID))]; ok {
-		d := date
-		return &d
-	}
-	return nil
-}
-
 // ModelsDevReleaseDate returns the consensus release date (majority vote across
 // providers, breaking ties in favor of the newest date) for the provided keys.
 func ModelsDevReleaseDate(idx ModelsDevIndex, keys ...string) *string {

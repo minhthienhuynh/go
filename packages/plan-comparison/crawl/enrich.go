@@ -43,8 +43,8 @@ func fetchEnrichers(ctx context.Context, f Fetcher) (aaHTML string, modelsDevJSO
 	return aaHTML, modelsDevJSON
 }
 
-// Enrich decorates each model's IntelligenceIndex (from AA v5) and
-// ReleaseDate (override map then models.dev when nil).
+// Enrich decorates each model's IntelligenceIndex (from AA v5) and sets
+// ReleaseDate strictly from models.dev (overriding any provider-reported date).
 func (e *Enricher) Enrich(data models.ProviderSyncData) models.ProviderSyncData {
 	if len(data.Models) == 0 {
 		return data
@@ -57,13 +57,7 @@ func (e *Enricher) Enrich(data models.ProviderSyncData) models.ProviderSyncData 
 				enriched[i].IntelligenceIndex = score
 			}
 		}
-		if enriched[i].ReleaseDate == nil {
-			if date := LookupReleaseDateOverride(enriched[i].ID); date != nil {
-				enriched[i].ReleaseDate = date
-			} else if date := ModelsDevReleaseDate(e.md, enriched[i].ID, enriched[i].Name); date != nil {
-				enriched[i].ReleaseDate = date
-			}
-		}
+		enriched[i].ReleaseDate = ModelsDevReleaseDate(e.md, enriched[i].ID, enriched[i].Name)
 	}
 	data.Models = enriched
 	return data

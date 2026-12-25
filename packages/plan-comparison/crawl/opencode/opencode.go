@@ -54,7 +54,6 @@ type openCodeAPIItem struct {
 	ID           string                `json:"id"`
 	Type         string                `json:"type"`
 	Name         string                `json:"name"`
-	ReleaseDate  *string               `json:"release_date"`
 	Modalities   *openCodeModalities   `json:"modalities"`
 	Capabilities *openCodeCapabilities `json:"capabilities"`
 	Limit        *openCodeLimit        `json:"limit"`
@@ -344,7 +343,6 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 			SupportsText:      true,
 			SupportsVision:    supportsVision,
 			SupportsReasoning: supportsReasoning,
-			ReleaseDate:       models.NormalizeReleaseDate(item.ReleaseDate),
 		})
 	}
 

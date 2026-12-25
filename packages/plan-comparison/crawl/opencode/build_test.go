@@ -176,12 +176,11 @@ func TestBuildOpenCodeProviderDataAPIOnly(t *testing.T) {
 		`{` + q + `slug` + q + `:` + q + `glm-5-3` + q + `,` + q + `name` + q + `:` + q + `GLM-5.3 (Max)` + q + `,` + q + `intelligenceIndex` + q + `:31.7,` + q + `intelligenceIndexIsEstimated` + q + `:false}` +
 		`]}]</script>`
 
-	// models.dev tries to override deepseek-v4.1-flash (must NOT overwrite 2026-10-01),
-	// and fills nil ReleaseDate on glm-5.3.
+	// Release dates come solely from models.dev; provider release_date (2026-10-01) is ignored.
 	modelsDevJSON := []byte(`{
 		"prov1": { "models": {
-			"deepseek-v4.1-flash": { "name": "DeepSeek V4.1 Flash", "release_date": "1999-01-01" },
-			"glm-5.3":             { "name": "GLM-5.3",             "release_date": "2026-10-15" }
+			"deepseek-v4.1-flash-1214": { "name": "DeepSeek V4.1 Flash 1214", "release_date": "2026-12-14" },
+			"glm-5.3":                  { "name": "GLM-5.3",                  "release_date": "2026-10-15" }
 		} }
 	}`)
 
@@ -222,8 +221,8 @@ func TestBuildOpenCodeProviderDataAPIOnly(t *testing.T) {
 	if dsModel.Name != "DeepSeek V4.1 Flash 1214" {
 		t.Fatalf("deepseek name = %q, want DeepSeek V4.1 Flash 1214", dsModel.Name)
 	}
-	if dsModel.ReleaseDate == nil || *dsModel.ReleaseDate != "2026-10-01" {
-		t.Fatalf("deepseek ReleaseDate = %v, want 2026-10-01 (must not be overwritten by models.dev)", dsModel.ReleaseDate)
+	if dsModel.ReleaseDate == nil || *dsModel.ReleaseDate != "2026-12-14" {
+		t.Fatalf("deepseek ReleaseDate = %v, want 2026-12-14 (from models.dev, not provider 2026-10-01)", dsModel.ReleaseDate)
 	}
 
 	glmModel := modelsByID["glm-5.3"]

@@ -122,7 +122,7 @@ func TestParseCommandCodeGo(t *testing.T) {
 		t.Fatalf("unexpected deepseek-v4.1-flash model: %+v", ds)
 	}
 	glm, ok := modelsByID["glm-5.3-flashx"]
-	if !ok || glm.ctx != nil || glm.rd == nil || *glm.rd != "2026-08-15" || !glm.rsn {
+	if !ok || glm.ctx != nil || glm.rd != nil || !glm.rsn {
 		t.Fatalf("unexpected glm-5.3-flashx model (expired free deal must be kept): %+v", glm)
 	}
 	if _, ok := modelsByID["qwen3.7-flash"]; !ok {

@@ -440,7 +440,6 @@ func filterAndBuildCommandCodeModels(items []ccModelItem, providerID string, now
 			SupportsText:      supportsText,
 			SupportsVision:    supportsVision,
 			SupportsReasoning: supportsReasoning,
-			ReleaseDate:       releaseDate,
 		}
 		parsedModels = append(parsedModels, ccParsedModel{
 			model:    m,
