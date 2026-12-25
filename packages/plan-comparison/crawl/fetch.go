@@ -25,7 +25,7 @@ const (
 	OpenDesignGoURL       = "https://router.open-design.ai/go/"
 	OpenDesignModelsURL   = "https://router.open-design.ai/models/"
 	AALeaderboardURL      = "https://artificialanalysis.ai/leaderboards/models"
-	ModelsDevURL          = "https://models.dev/api.json?type=all"
+	ModelsDevURL          = "https://models.dev/api.json"
 )
 
 // ErrEmptyCrawlResult indicates that a crawl yielded zero valid paid models or plan rows.

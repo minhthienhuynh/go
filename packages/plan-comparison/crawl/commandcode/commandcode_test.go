@@ -242,8 +242,7 @@ func goatTestGoatHTML(t *testing.T) []byte {
 	t.Helper()
 	flight := `5:["$","$L10",null,{"rows":[` +
 		`{"name":"DeepSeek V4.1 Flash","budgetUsd":100,"rates":{"inputCost":0.15,"outputCost":0.60,"cacheReadCost":0.003},"shape":{"inputTokens":800,"outputTokens":200,"cacheReadTokens":50000},"timeOfDay":"$undefined"},` +
-		`{"name":"Claude GOAT","budgetUsd":20,"rates":{"inputCost":3,"outputCost":15,"cacheReadCost":0.3},"shape":{"inputTokens":800,"outputTokens":180,"cacheReadTokens":50000},"timeOfDay":"$undefined"},` +
-		`{"name":"Jev 1.14.0","budgetUsd":20,"rates":{"inputCost":0.042,"outputCost":0,"cacheReadCost":0},"shape":{"inputTokens":800,"outputTokens":200,"cacheReadTokens":50000},"timeOfDay":"$undefined"}` +
+		`{"name":"Claude GOAT","budgetUsd":20,"rates":{"inputCost":3,"outputCost":15,"cacheReadCost":0.3},"shape":{"inputTokens":800,"outputTokens":180,"cacheReadTokens":50000},"timeOfDay":"$undefined"}` +
 		`],"fiveHourFraction":0.2,"weeklyFraction":0.5}]` +
 		`6:{"className":"p-4","id":"older-models","children":["x","y","z",{"rows":[` +
 		`{"name":"Qwen 3.7 Flash (≤ 32K)","rates":{"input":0.20,"output":1.00,"cacheRead":0.02},"credits":"$$20"}` +

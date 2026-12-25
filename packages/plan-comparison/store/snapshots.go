@@ -32,21 +32,15 @@ func (s Store) ApplyBaseModelFallbacks(ctx context.Context, now time.Time) error
 		if m.IntelligenceIndex != nil {
 			continue
 		}
-		changed := false
 		for _, candidate := range models.BaseModelCandidates(m.ID) {
 			base, ok := byID[strings.ToLower(candidate)]
-			if !ok {
+			if !ok || base.IntelligenceIndex == nil {
 				continue
 			}
-			if base.IntelligenceIndex != nil {
-				v := *base.IntelligenceIndex
-				m.IntelligenceIndex = &v
-				changed = true
-				break
-			}
-		}
-		if changed {
+			v := *base.IntelligenceIndex
+			m.IntelligenceIndex = &v
 			updates = append(updates, m)
+			break
 		}
 	}
 

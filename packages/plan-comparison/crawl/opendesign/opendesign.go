@@ -47,11 +47,6 @@ var usageKeyToID = map[string]string{
 	"deepseek-v4-1-flash-eco": "deepseek-v4.1-flash-eco",
 }
 
-type usageRow struct {
-	modelID string
-	credits float64
-}
-
 type routerModel struct {
 	name      string
 	input     float64
@@ -96,9 +91,9 @@ func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, source
 	estimates := make([]models.PlanModelEstimate, 0, len(goModelOrder))
 
 	for _, id := range goModelOrder {
-		usage, hasUsage := usageRows[id]
+		credits, hasUsage := usageRows[id]
 		router, hasRouter := routerRows[id]
-		if !hasUsage || usage.credits <= 0 || !hasRouter {
+		if !hasUsage || credits <= 0 || !hasRouter {
 			return models.ProviderSyncData{}, emptyResult()
 		}
 
@@ -130,7 +125,7 @@ func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, source
 		estimates = append(estimates, models.PlanModelEstimate{
 			PlanID:            plan.ID,
 			ModelID:           id,
-			MonthlyCreditsUSD: usage.credits,
+			MonthlyCreditsUSD: credits,
 			SourceURL:         &src,
 			FetchedAt:         &tsCopy,
 		})
@@ -145,7 +140,7 @@ func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, source
 	}, nil
 }
 
-func parseUsageRows(usageHTML []byte) (map[string]usageRow, error) {
+func parseUsageRows(usageHTML []byte) (map[string]float64, error) {
 	doc, err := html.Parse(bytes.NewReader(usageHTML))
 	if err != nil {
 		return nil, emptyResult()
@@ -155,7 +150,7 @@ func parseUsageRows(usageHTML []byte) (map[string]usageRow, error) {
 		return nil, emptyResult()
 	}
 
-	rows := map[string]usageRow{}
+	rows := map[string]float64{}
 	var rowNodes []*html.Node
 	walk(section, func(n *html.Node) {
 		if n.Type == html.ElementNode && n.Data == "div" && hasClass(n, "dpu-row") {
@@ -228,16 +223,11 @@ func parseUsageRows(usageHTML []byte) (map[string]usageRow, error) {
 		if err != nil || credits <= 0 {
 			return nil, emptyResult()
 		}
-		rows[modelID] = usageRow{modelID: modelID, credits: credits}
+		rows[modelID] = credits
 	}
 
 	if len(rows) != len(goModelOrder) {
 		return nil, emptyResult()
-	}
-	for _, id := range goModelOrder {
-		if _, ok := rows[id]; !ok {
-			return nil, emptyResult()
-		}
 	}
 	return rows, nil
 }
@@ -317,10 +307,8 @@ func parseRouterModels(modelsHTML []byte) (map[string]routerModel, error) {
 		}
 	})
 
-	for _, id := range goModelOrder {
-		if _, ok := out[id]; !ok {
-			return nil, emptyResult()
-		}
+	if len(out) != len(goModelOrder) {
+		return nil, emptyResult()
 	}
 	return out, nil
 }

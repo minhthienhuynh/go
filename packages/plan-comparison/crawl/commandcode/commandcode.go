@@ -217,9 +217,8 @@ func ParseCommandCodeGo(htmlStr string, now time.Time, sourceURL string) (Comman
 // buildEstimatesForPlan runs the estimates-table -> older-models -> fallback
 // pipeline for one plan against one docs page's corpora. It also returns how
 // many table rows produced an estimate, so callers can tell a collapsed table
-// (zero matches) apart from a healthy one. Table rows with explicitly zero
-// output/cache rates are marked covered without an estimate; rows with no
-// rates tuple at all stay uncovered and fall through.
+// (zero matches) apart from a healthy one; rows with no rates tuple at all stay
+// uncovered and fall through.
 func buildEstimatesForPlan(corpora []string, subset []ccParsedModel, planID string, fallbackCredit, fiveHourDefault, weeklyDefault float64, srcURL string, fetchedAt time.Time) ([]models.PlanModelEstimate, int) {
 	byMatchName := make(map[string]ccParsedModel, len(subset))
 	for _, pm := range subset {
@@ -261,9 +260,6 @@ func buildEstimatesForPlan(corpora []string, subset []ccParsedModel, planID stri
 				continue
 			}
 			covered[pm.model.ID] = true
-			if rates.output <= 0 && rates.cacheRead <= 0 {
-				continue
-			}
 			tableMatched++
 			inTok, outTok, cacheTok := resolveGoatShape(row.Shape.Val, pm.vendor)
 			estimates = append(estimates, buildCCEstimate(

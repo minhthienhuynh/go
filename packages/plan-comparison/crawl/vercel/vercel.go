@@ -123,12 +123,11 @@ func parseUSD(raw string) (float64, error) {
 // parseTokenPassUSD reads the leading "$<amount>" token from a Token Pass
 // cell, allowing a trailing rate note such as "off-peak ($100 at on-peak rates)".
 func parseTokenPassUSD(raw string) (float64, error) {
-	s := strings.TrimSpace(raw)
-	fields := strings.Fields(s)
+	fields := strings.Fields(raw)
 	if len(fields) == 0 || !strings.HasPrefix(fields[0], "$") {
 		return 0, fmt.Errorf("invalid Token Pass USD value %q", raw)
 	}
-	token := strings.TrimSpace(strings.TrimPrefix(fields[0], "$"))
+	token := strings.TrimPrefix(fields[0], "$")
 	if token == "" {
 		return 0, fmt.Errorf("invalid Token Pass USD value %q", raw)
 	}
