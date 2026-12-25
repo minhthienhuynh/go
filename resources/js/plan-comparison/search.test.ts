@@ -68,6 +68,35 @@ describe('rankModels', () => {
         expect(rankModels(models, 'luna')[0]?.name).toBe('GPT-6 Luna');
     });
 
+    it('matches decimal version queries with or without the letter v and dots', () => {
+        const models = [
+            { id: 'glm-5.4', name: 'GLM-5.4' },
+            { id: 'glm-5.4-flash', name: 'GLM-5.4 Flash' },
+            { id: 'hy4.1-flash', name: 'Hy4.1 flash' },
+            { id: 'deepseek-v4.1-flash-1214', name: 'DeepSeek V4.1 Flash 1214' },
+            { id: 'minimax-m3.1-flash', name: 'MiniMax M3.1 Flash' },
+            { id: 'deepseek-v4-flash', name: 'DeepSeek V4 Flash' },
+        ];
+        expect(rankModels(models, '4.1').map((m) => m.name)).toEqual(['Hy4.1 flash', 'DeepSeek V4.1 Flash 1214']);
+        expect(
+            rankModels(models, '4.1 flash')
+                .map((m) => m.name)
+                .sort(),
+        ).toEqual(['DeepSeek V4.1 Flash 1214', 'Hy4.1 flash']);
+        expect(rankModels(models, '41').map((m) => m.name)).toContain('DeepSeek V4.1 Flash 1214');
+        expect(
+            rankModels(models, '5.4')
+                .map((m) => m.name)
+                .sort(),
+        ).toEqual(['GLM-5.4', 'GLM-5.4 Flash']);
+        expect(rankModels(models, '5.4 flash').map((m) => m.name)).toEqual(['GLM-5.4 Flash']);
+    });
+
+    it('ignores punctuation-only query words instead of matching everything', () => {
+        expect(scoreModelName('.', 'GLM-5.4')).toBeLessThanOrEqual(0);
+        expect(scoreModelName('4.1 .', 'GLM-5.4')).toBeLessThanOrEqual(0);
+    });
+
     it('is case insensitive', () => {
         expect(topName('GLM')).toBe('GLM-5.4');
     });

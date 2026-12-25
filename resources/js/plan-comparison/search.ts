@@ -3,7 +3,8 @@
  *
  * Model names mix words and version numbers with or without separators
  * (`GLM-5.3-Flash`, `Qwen3.8 Max`), so both sides are reduced to ordered
- * ordinal tokens: letters stay whole, numbers split on dots.
+ * ordinal tokens: letters stay whole, versions keep both their full dotted token
+ * (`4.1`) and its dot-split parts (`4`, `1`).
  */
 export interface SearchableModel {
     id: string;
@@ -20,7 +21,12 @@ function ordinalTokens(value: string): string[] {
         .toLowerCase()
         .split(WORD_SPLIT_RE)
         .flatMap((chunk) => chunk.match(ORDINAL_SPLIT_RE) ?? [])
-        .flatMap((part) => (/^[a-z]+$/.test(part) ? [part] : part.split('.').filter(Boolean)));
+        .flatMap((part) => {
+            if (/^[a-z]+$/.test(part)) return [part];
+            const parts = part.split('.').filter(Boolean);
+            // Keep the full version token ("4.1") alongside its parts ("4", "1").
+            return parts.length > 1 ? [part, ...parts] : parts;
+        });
 }
 
 function wordsOf(value: string): string[] {
@@ -57,12 +63,25 @@ function joinedScore(query: string, nameCompact: string): number {
     return nameCompact.includes(query) ? 15 : 0;
 }
 
-/** A word plus the version spellings it may stand for: "v41" -> ["v41", "41", "v4.1"]. */
+function digitVersionForms(digits: string): string[] | null {
+    if (!/^\d+(?:\.\d+)*$/.test(digits)) return null;
+    const compactDigits = digits.replace(/\./g, '');
+    if (digits.includes('.')) return Array.from(new Set([compactDigits, digits]));
+    if (compactDigits.length === 2)
+        return Array.from(new Set([compactDigits, `${compactDigits[0]}.${compactDigits[1]}`]));
+    return [compactDigits];
+}
+
+/** A word plus the version spellings it may stand for: "4.1" -> ["41", "4.1"], "v41" -> ["v41", "41", "4.1"]. */
 function wordForms(word: string): string[] {
-    if (!/^v\d/.test(word)) return [word];
-    const forms = [word, word.slice(1)];
-    if (/^v\d+$/.test(word)) forms.push(`v${word.slice(1).split('').join('.')}`);
-    return forms;
+    const clean = word.toLowerCase().replace(/^\.+|\.+$/g, '');
+    if (!/[a-z0-9]/.test(clean)) return [];
+    if (clean.startsWith('v')) {
+        const vf = digitVersionForms(clean.slice(1));
+        if (vf) return Array.from(new Set([clean, ...vf, ...vf.map((form) => `v${form}`)]));
+        return [clean];
+    }
+    return digitVersionForms(clean) ?? [clean];
 }
 
 /**
@@ -81,11 +100,12 @@ export function scoreModelName(query: string, name: string): number {
     if (nameCompact === queryCompact) return 1000;
 
     const nameTokens = ordinalTokens(name);
-    const words = wordsOf(query);
+    const words = wordsOf(query).filter((word) => /[a-z0-9]/.test(word));
+    if (words.length === 0) return 0;
 
     let total = 0;
     for (const word of words) {
-        const forms = wordForms(compact(word));
+        const forms = wordForms(word);
         let best = 0;
         for (const form of forms) {
             for (const token of nameTokens) {
@@ -94,7 +114,7 @@ export function scoreModelName(query: string, name: string): number {
             }
             // Joined fallback, capped below every token match so it can never
             // outrank a real word hit ("luna" must beat "Lunalight" only via a word).
-            best = Math.max(best, Math.min(joinedScore(form, nameCompact), best > 0 ? best : 20));
+            best = Math.max(best, Math.min(joinedScore(compact(form), nameCompact), best > 0 ? best : 20));
         }
         if (best === 0) return 0;
         total += best;
