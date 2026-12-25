@@ -226,7 +226,7 @@ func goatTestGoHTML(t *testing.T) []byte {
 	flight := `5:["$","$L10",null,{"models":[` +
 		`{"id":"deepseek/deepseek-v4.1-flash","slug":"deepseek-v4-1-flash","name":"DeepSeek V4.1 Flash","vendor":"DeepSeek","minPlanName":"Go","contextWindow":128000,"caps":{"text":true,"vision":false,"reasoning":true},"releaseDate":"$undefined","intelligenceIndex":"$undefined","deal":"$undefined","tiers":[{"rates":{"input":0.20,"output":0.80,"cacheRead":0.02}}],"timeOfDay":"$undefined"},` +
 		`{"id":"anthropic/claude-goat","slug":"claude-goat","name":"Claude GOAT","vendor":"Anthropic","minPlanName":"GOAT","contextWindow":200000,"caps":{"text":true},"releaseDate":"2026-11-01","intelligenceIndex":45.0,"deal":"$undefined","tiers":[{"rates":{"input":3,"output":15,"cacheRead":0.3}}],"timeOfDay":"$undefined"},` +
-		`{"id":"typesafe/jev-1.14.0","slug":"jev-1.14.0","name":"Jev 1.14.0","vendor":"Typesafe","minPlanName":"GOAT","contextWindow":262000,"caps":{"text":true},"releaseDate":"2026-11-30","intelligenceIndex":40.0,"deal":"$undefined","tiers":[{"rates":{"input":0.042,"output":0,"cacheRead":0}}],"timeOfDay":"$undefined"},` +
+		`{"id":"typesafe/jev-1.14.0","slug":"jev-1.14.0","name":"Jev 1.14.0","vendor":"Typesafe","minPlanName":"GOAT","decision":true,"contextWindow":262000,"caps":{"text":true},"releaseDate":"2026-11-30","intelligenceIndex":40.0,"deal":"$undefined","tiers":[{"rates":{"input":0.042,"output":0,"cacheRead":0}}],"timeOfDay":"$undefined"},` +
 		`{"id":"alibaba/qwen3.7-flash","slug":"qwen3.7-flash","name":"Qwen 3.7 Flash","vendor":"Alibaba","minPlanName":"Go","contextWindow":65536,"caps":{"text":true},"releaseDate":"2026-03-01","intelligenceIndex":20.0,"deal":"$undefined","tiers":[{"rates":{"input":0.20,"output":1.00,"cacheRead":0.02}}],"timeOfDay":"$undefined"}` +
 		`]}]` +
 		`6:["$","$L11",null,{"rows":[` +
@@ -249,6 +249,39 @@ func goatTestGoatHTML(t *testing.T) []byte {
 		`{"name":"Qwen 3.7 Flash (≤ 32K)","rates":{"input":0.20,"output":1.00,"cacheRead":0.02},"credits":"$$20"}` +
 		`]}]}`
 	return []byte(`<html><script>self.__next_f.push([1,` + mustJSONQuote(t, flight) + `])</script></html>`)
+}
+
+func TestParseCommandCodeGoSkipsDecisionModels(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	flight := `5:["$","$L10",null,{"models":[` +
+		`{"id":"deepseek/chat-a","slug":"chat-a","name":"Chat A","vendor":"DeepSeek","minPlanName":"Go","contextWindow":128000,"caps":{"text":true},"releaseDate":"2026-12-01","decision":false,"tiers":[{"rates":{"input":0.2,"output":0.8,"cacheRead":0.02}}]},` +
+		`{"id":"deepseek/chat-b","slug":"chat-b","name":"Chat B","vendor":"DeepSeek","minPlanName":"Go","contextWindow":128000,"caps":{"text":true},"releaseDate":"2026-12-01","tiers":[{"rates":{"input":0.2,"output":0.8,"cacheRead":0.02}}]},` +
+		`{"id":"typesafe/jev","slug":"jev","name":"Jev","vendor":"Typesafe","minPlanName":"Go","contextWindow":32000,"caps":{"text":true},"releaseDate":"2026-09-15","decision":true,"tiers":[{"rates":{"input":0.042,"output":0,"cacheRead":0}}]}` +
+		`]}]
+`
+	html := `<html><script>self.__next_f.push([1,` + mustJSONQuote(t, flight) + `])</script></html>`
+
+	res, err := commandcode.ParseCommandCodeGo(html, now, crawl.CommandCodeGoURL)
+	if err != nil {
+		t.Fatalf("ParseCommandCodeGo unexpected error: %v", err)
+	}
+	gotModels := map[string]bool{}
+	for _, m := range res.Models {
+		gotModels[m.ID] = true
+	}
+	if len(res.Models) != 2 || !gotModels["chat-a"] || !gotModels["chat-b"] || gotModels["jev"] {
+		t.Fatalf("Models = %+v, want only chat models chat-a and chat-b", res.Models)
+	}
+	for _, pr := range res.Pricing {
+		if pr.ModelID == "jev" {
+			t.Fatalf("decision model must have no pricing row: %+v", pr)
+		}
+	}
+	for _, est := range res.Estimates {
+		if est.ModelID == "jev" {
+			t.Fatalf("decision model must have no estimate row: %+v", est)
+		}
+	}
 }
 
 func TestParseCommandCodeGoResolvesCatalogPropRefs(t *testing.T) {
@@ -383,10 +416,13 @@ func TestBuildProviderDataWithGoatPage(t *testing.T) {
 	for _, m := range data.Models {
 		modelIDs[m.ID] = true
 	}
-	for _, want := range []string{"deepseek-v4.1-flash-1214", "claude-goat", "jev-1.14.0", "qwen3.7-flash"} {
+	for _, want := range []string{"deepseek-v4.1-flash-1214", "claude-goat", "qwen3.7-flash"} {
 		if !modelIDs[want] {
 			t.Fatalf("missing union model %q in %+v", want, data.Models)
 		}
+	}
+	if modelIDs["jev-1.14.0"] {
+		t.Fatalf("decision model jev-1.14.0 must be excluded: %+v", data.Models)
 	}
 	hasClaudePricing := false
 	for _, pr := range data.Pricing {
@@ -430,11 +466,15 @@ func TestBuildProviderDataWithGoatPage(t *testing.T) {
 	if est["cmd-goat|qwen3.7-flash"] != 14700 {
 		t.Fatalf("Qwen cmd-goat est = %v, want 14700", est["cmd-goat|qwen3.7-flash"])
 	}
-	// Jev: zero output/cache rates -> no estimate row on either plan (direct
-	// row-absence check, including any nil-field rows the map above skips)
+	// Jev: decision model -> excluded from pricing and estimates too.
 	for _, e := range data.PlanModels {
 		if e.ModelID == "jev-1.14.0" {
-			t.Fatalf("Jev must have no estimate rows at all: %+v", e)
+			t.Fatalf("decision model Jev must have no estimate rows: %+v", e)
+		}
+	}
+	for _, pr := range data.Pricing {
+		if pr.ModelID == "jev-1.14.0" {
+			t.Fatalf("decision model Jev must have no pricing rows: %+v", pr)
 		}
 	}
 }

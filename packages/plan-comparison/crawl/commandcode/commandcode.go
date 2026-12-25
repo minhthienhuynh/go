@@ -113,6 +113,7 @@ type ccModelItem struct {
 	Name              string                     `json:"name"`
 	Vendor            string                     `json:"vendor"`
 	MinPlanName       string                     `json:"minPlanName"`
+	Decision          ccOpt[bool]                `json:"decision"`
 	ContextWindow     ccOpt[float64]             `json:"contextWindow"`
 	Vision            ccOpt[bool]                `json:"vision"`
 	Reasoning         ccOpt[bool]                `json:"reasoning"`
@@ -217,8 +218,8 @@ func ParseCommandCodeGo(htmlStr string, now time.Time, sourceURL string) (Comman
 // pipeline for one plan against one docs page's corpora. It also returns how
 // many table rows produced an estimate, so callers can tell a collapsed table
 // (zero matches) apart from a healthy one. Table rows with explicitly zero
-// output/cache rates (e.g. Jev) are marked covered without an estimate; rows
-// with no rates tuple at all stay uncovered and fall through.
+// output/cache rates are marked covered without an estimate; rows with no
+// rates tuple at all stay uncovered and fall through.
 func buildEstimatesForPlan(corpora []string, subset []ccParsedModel, planID string, fallbackCredit, fiveHourDefault, weeklyDefault float64, srcURL string, fetchedAt time.Time) ([]models.PlanModelEstimate, int) {
 	byMatchName := make(map[string]ccParsedModel, len(subset))
 	for _, pm := range subset {
@@ -352,6 +353,9 @@ func filterAndBuildCommandCodeModels(items []ccModelItem, providerID string, now
 	seen := make(map[string]bool, len(items))
 
 	for _, item := range items {
+		if item.Decision.Val != nil && *item.Decision.Val {
+			continue
+		}
 		minPlan := strings.ToLower(strings.TrimSpace(item.MinPlanName))
 		if minPlan != "" && minPlan != "go" && !(includeGoat && minPlan == "goat") {
 			continue
