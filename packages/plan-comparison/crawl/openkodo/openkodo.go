@@ -98,6 +98,8 @@ func bareOpenKodoID(code string) string {
 	switch code {
 	case "deepseek-v4-pro-0813":
 		return "deepseek-v4-pro"
+	case "tencent/hy4.1-flash":
+		return "hy4.1-flash"
 	default:
 		return code
 	}

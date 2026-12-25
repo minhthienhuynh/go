@@ -24,6 +24,7 @@ func openKodoModelsFixture() string {
 		{"code":"glm-5.3-flash","name":"GLM-5.3 Flash","kind":"chat","is_active":true,"provider":"glm","context_window":1000000,"max_output":131072,"capabilities":["text","reasoning","tools"],"input_price_micros_per_mtok":150000,"output_price_micros_per_mtok":500000,"cached_input_price_micros_per_mtok":30000},
 		{"code":"hy4","name":"Hunyuan 4","kind":"chat","is_active":true,"provider":"tencent","context_window":1000000,"max_output":65536,"capabilities":["text","reasoning","tools"],"input_price_micros_per_mtok":834000,"output_price_micros_per_mtok":2501000,"cached_input_price_micros_per_mtok":42000},
 		{"code":"deepseek-v4.1-flash-economy","name":"DeepSeek V4.1 Flash Eco","kind":"chat","is_active":true,"provider":"deepseek","context_window":1000000,"max_output":65536,"capabilities":["text","reasoning","vision"],"input_price_micros_per_mtok":300000,"output_price_micros_per_mtok":1200000,"cached_input_price_micros_per_mtok":6000,"offpeak_input_price_micros_per_mtok":150000,"offpeak_output_price_micros_per_mtok":600000,"offpeak_cached_input_price_micros_per_mtok":3000},
+		{"code":"tencent/hy4.1-flash","name":"Hunyuan 4.1 Flash","kind":"chat","is_active":true,"provider":"tencent","context_window":1048000,"max_output":65536,"capabilities":["text","reasoning","vision"],"input_price_micros_per_mtok":70000,"output_price_micros_per_mtok":280000,"cached_input_price_micros_per_mtok":3000},
 		{"code":"kling-3.0","name":"Kling 3.0","kind":"video","is_active":true,"provider":"kling","context_window":0,"max_output":0,"capabilities":[]}
 	]}`
 }
@@ -35,6 +36,7 @@ func openKodoPlansFixture() string {
 			"deepseek-v4.1-flash-1017":40000000,
 			"glm-5.3":25000000,
 			"hy4-flash":40000000,
+			"tencent/hy4.1-flash":15000000,
 			"subq-savant-1.4":40000000,
 			"deepseek-v4-pro-0813":25000000,
 			"glm-5.3-flash":25000000,
@@ -69,6 +71,7 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 		"glm-5.3-flash":            true,
 		"hy4":                      true,
 		"hy4-flash":                true,
+		"hy4.1-flash":              true,
 		"subq-savant-1.4":          true,
 	}
 	if len(data.Models) != len(wantModels) {
@@ -85,8 +88,8 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 		t.Fatalf("deepseek-v4.1-flash capabilities not detected: %+v", byID["deepseek-v4.1-flash-1017"])
 	}
 
-	if len(data.Pricing) != 9 {
-		t.Fatalf("pricing rows = %d, want 9 (7 standard + 2 DeepSeek peak)", len(data.Pricing))
+	if len(data.Pricing) != 10 {
+		t.Fatalf("pricing rows = %d, want 10 (8 standard + 2 DeepSeek peak)", len(data.Pricing))
 	}
 	pricingByKey := map[string]models.ModelPricing{}
 	for _, p := range data.Pricing {
@@ -128,6 +131,7 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 		"glm-5.3-flash":            {5600, 2200, 4400},
 		"hy4":                      {1800, 740, 1400},
 		"hy4-flash":                {36000, 9000, 18000},
+		"hy4.1-flash":              {13000, 9000, 13000},
 		"subq-savant-1.4":          {18000, 4600, 9300},
 	}
 	if len(data.PlanModels) != len(wantEst) {
@@ -153,6 +157,8 @@ func TestBuildOpenKodoProviderDataLiteModelsAndEstimates(t *testing.T) {
 		wantCredit := 25.0
 		if pm.ModelID == "deepseek-v4.1-flash-1017" || pm.ModelID == "hy4-flash" || pm.ModelID == "subq-savant-1.4" {
 			wantCredit = 40
+		} else if pm.ModelID == "hy4.1-flash" {
+			wantCredit = 15
 		}
 		if !approxEqual(pm.MonthlyCreditsUSD, wantCredit) {
 			t.Fatalf("%s MonthlyCreditsUSD = %v, want %v", pm.ModelID, pm.MonthlyCreditsUSD, wantCredit)
@@ -208,8 +214,8 @@ func TestOpenKodoSourceFetchSemantics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build unexpected error: %v", err)
 	}
-	if len(data.Models) != 7 {
-		t.Fatalf("models = %d, want 7", len(data.Models))
+	if len(data.Models) != 8 {
+		t.Fatalf("models = %d, want 8", len(data.Models))
 	}
 
 	failing := openkodo.New(testutil.FakeFetcher{Errs: map[string]error{crawl.OpenKodoPlansURL: errors.New("plans down")}})
