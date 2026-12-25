@@ -93,6 +93,13 @@ func IndexModelsDev(raw []byte) ModelsDevIndex {
 	return idx
 }
 
+// modelsDevCompactAliases maps provider-specific model IDs to the concrete
+// versioned entry they serve on models.dev. OpenDesign's DeepSeek V4.1 Flash
+// Eco is the 1214 release.
+var modelsDevCompactAliases = map[string]string{
+	"deepseekv41flasheco": "deepseekv41flasheconomy261214",
+}
+
 // ModelsDevReleaseDate returns the consensus release date (majority vote across
 // providers, breaking ties in favor of the newest date) for the provided keys.
 func ModelsDevReleaseDate(idx ModelsDevIndex, keys ...string) *string {
@@ -103,6 +110,9 @@ func ModelsDevReleaseDate(idx ModelsDevIndex, keys ...string) *string {
 	votes := make(map[string]map[string]struct{})
 	for _, key := range keys {
 		compact := compactModelsDevKey(key)
+		if canonical, ok := modelsDevCompactAliases[compact]; ok {
+			compact = canonical
+		}
 		if compact == "" {
 			continue
 		}

@@ -195,3 +195,31 @@ func TestEnrichFetchesModelsDevWithTypeAllForDecisionModels(t *testing.T) {
 		}
 	}
 }
+
+func TestEnrichMapsOpenDesignDeepSeekV41FlashEcoTo1214ReleaseDate(t *testing.T) {
+	mdJSON := []byte(`{
+		"tencent-tokenhub": { "models": {
+			"deepseek-v4.1-flash-economy": { "name": "DeepSeek V4.1 Flash Economy", "release_date": "2026-09-10" }
+		} },
+		"volcengine": { "models": {
+			"deepseek-v4-1-flash-economy-261214": { "name": "DeepSeek V4.1 Flash 1214 Economy", "release_date": "2026-12-14" }
+		} },
+		"volcengine-coding-plan": { "models": {
+			"deepseek-v4.1-flash-economy": { "name": "DeepSeek V4.1 Flash 1214", "release_date": "2026-12-14" }
+		} },
+		"hyper": { "models": {
+			"deepseek-v4.1-flash-1214-economy": { "name": "DeepSeek V4.1 Flash 1214 (Economy)", "release_date": "1970-01-01" }
+		} }
+	}`)
+	enricher := crawl.NewEnricher(context.Background(), testutil.FakeFetcher{Bodies: map[string][]byte{
+		crawl.ModelsDevURL: mdJSON,
+	}})
+	enriched := enricher.Enrich(models.ProviderSyncData{
+		Models: []models.AIModel{
+			{ID: "deepseek-v4.1-flash-eco", Name: "DeepSeek V4.1 Flash Eco"},
+		},
+	})
+	if got := enriched.Models[0].ReleaseDate; got == nil || *got != "2026-12-14" {
+		t.Fatalf("deepseek-v4.1-flash-eco ReleaseDate = %v, want 2026-12-14 from models.dev 1214 entry", got)
+	}
+}
