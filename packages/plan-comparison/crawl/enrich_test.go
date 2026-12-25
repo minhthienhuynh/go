@@ -162,3 +162,36 @@ func TestEnrichReleaseDateComesOnlyFromModelsDev(t *testing.T) {
 		t.Fatalf("no-models-dev-entry ReleaseDate = %v, want nil when models.dev has no entry", *enriched.Models[2].ReleaseDate)
 	}
 }
+
+func TestEnrichFetchesModelsDevWithTypeAllForDecisionModels(t *testing.T) {
+	mdJSON := []byte(`{
+		"vercel": { "models": {
+			"typesafe-ai/jev":          { "name": "Jev", "type": "decision", "release_date": "2026-09-15" },
+			"typesafe-ai/jev-1.14.0":   { "name": "Jev 1.14.0", "type": "decision", "release_date": "2026-10-14" },
+			"subquadratic/subq-snap-1.3": { "name": "SubQ Snap 1.3", "type": "decision", "release_date": "2026-12-07" }
+		} }
+	}`)
+	// Literal URL with type=all so production must fetch the unfiltered endpoint.
+	enricher := crawl.NewEnricher(context.Background(), testutil.FakeFetcher{Bodies: map[string][]byte{
+		"https://models.dev/api.json?type=all": mdJSON,
+	}})
+
+	enriched := enricher.Enrich(models.ProviderSyncData{
+		Models: []models.AIModel{
+			{ID: "jev", Name: "Jev"},
+			{ID: "jev-1.14.0", Name: "Jev 1.14.0"},
+			{ID: "subq-snap-1.3", Name: "SubQ Snap 1.3"},
+		},
+	})
+	want := map[string]string{
+		"jev":           "2026-09-15",
+		"jev-1.14.0":    "2026-10-14",
+		"subq-snap-1.3": "2026-12-07",
+	}
+	for _, m := range enriched.Models {
+		w := want[m.ID]
+		if m.ReleaseDate == nil || *m.ReleaseDate != w {
+			t.Fatalf("%s ReleaseDate = %v, want %q from models.dev?type=all", m.ID, m.ReleaseDate, w)
+		}
+	}
+}
