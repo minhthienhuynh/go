@@ -405,3 +405,57 @@ func TestBuildOpenCodeProviderDataKeepsFastVariantEstimates(t *testing.T) {
 		t.Fatalf("fast oc-go-plus credits = %v, want 80", pm.MonthlyCreditsUSD)
 	}
 }
+
+func TestBuildOpenCodeProviderDataMapsHy4FlashIDToHy41Flash(t *testing.T) {
+	fetchedAt := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	apiJSON := []byte(`{
+		"object": "list",
+		"data": [
+			{
+				"id": "hy4-flash",
+				"type": "chat",
+				"name": "Hy4.1 flash",
+				"canonical_id": "tencent/hy4-flash",
+				"cost": {
+					"text": {
+						"input": { "price": 0.07, "cache": { "read": 0.003 } },
+						"output": { "price": 0.281 }
+					}
+				},
+				"go": { "monthly_usage": { "go": 100, "go-plus": 200 } }
+			}
+		]
+	}`)
+
+	data, err := buildProviderData(apiJSON, fetchedAt, "")
+	if err != nil {
+		t.Fatalf("buildProviderData error: %v", err)
+	}
+	if len(data.Models) != 1 || data.Models[0].ID != "hy4.1-flash" || data.Models[0].Slug != "hy4-1-flash" {
+		t.Fatalf("models = %+v, want single model hy4.1-flash (slug hy4-1-flash)", data.Models)
+	}
+	if len(data.Pricing) != 1 || data.Pricing[0].ModelID != "hy4.1-flash" || data.Pricing[0].ProviderID != "opencode" ||
+		data.Pricing[0].Input != 0.07 || data.Pricing[0].Output != 0.281 || data.Pricing[0].CacheRead != 0.003 {
+		t.Fatalf("pricing = %+v, want opencode hy4.1-flash 0.07/0.281/0.003", data.Pricing)
+	}
+
+	byKey := make(map[string]models.PlanModelEstimate)
+	for _, pm := range data.PlanModels {
+		byKey[pm.PlanID+":"+pm.ModelID] = pm
+	}
+	if len(byKey) != 2 {
+		t.Fatalf("plan models = %+v, want 2 estimates on hy4.1-flash", data.PlanModels)
+	}
+	if p5, wk, mo := estTriple(t, byKey["oc-go:hy4.1-flash"]); p5 != 60700 || wk != 152000 || mo != 304000 {
+		t.Fatalf("hy4.1-flash oc-go = %v/%v/%v, want 60700/152000/304000 (hy4-flash API shape)", p5, wk, mo)
+	}
+	if pm := byKey["oc-go:hy4.1-flash"]; pm.MonthlyCreditsUSD != 100 {
+		t.Fatalf("oc-go credits = %v, want 100", pm.MonthlyCreditsUSD)
+	}
+	if p5, wk, mo := estTriple(t, byKey["oc-go-plus:hy4.1-flash"]); p5 != 121000 || wk != 302000 || mo != 605000 {
+		t.Fatalf("hy4.1-flash oc-go-plus = %v/%v/%v, want 121000/302000/605000 (hy4-flash API shape)", p5, wk, mo)
+	}
+	if pm := byKey["oc-go-plus:hy4.1-flash"]; pm.MonthlyCreditsUSD != 200 {
+		t.Fatalf("oc-go-plus credits = %v, want 200", pm.MonthlyCreditsUSD)
+	}
+}

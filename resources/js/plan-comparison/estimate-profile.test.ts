@@ -297,6 +297,22 @@ describe('opencode profile (Console script shapes)', () => {
         ).toBe(227000);
     });
 
+    it('resolves hy4.1-flash through the hy4-flash OpenCode shape alias', () => {
+        // hy4.1-flash -> hy4-flash shape (410/71300/310):
+        // hy4-flash shape cost = 0.00032971 -> roundSig(0.2*60/cost) = 36400 * 5 = 182000 (default shape gives 187000)
+        expect(
+            estimateRequests(
+                'opencode',
+                60,
+                { input: 0.07, output: 0.281, cache_read: 0.003 },
+                null,
+                'hy4.1-flash',
+                undefined,
+                'commandcode',
+            ),
+        ).toBe(182000);
+    });
+
     it('anchors OpenCode own plans on the backend native estimate', () => {
         expect(
             estimateProfileValues(

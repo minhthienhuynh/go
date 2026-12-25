@@ -59,6 +59,7 @@ function toMicros(usd: number): number {
 const OPENCODE_SHAPE_ALIASES: Record<string, string> = {
     'deepseek-v4.1-flash-1017': 'deepseek-v4.1-flash',
     'deepseek-v4.1-flash-1214': 'deepseek-v4.1-flash',
+    'hy4.1-flash': 'hy4-flash',
     'muse-spark-1.2': 'muse-spark-1.2-contributor',
     'muse-spark-1.3': 'muse-spark-1.3-contributor',
 };
