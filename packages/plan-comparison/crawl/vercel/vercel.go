@@ -120,6 +120,21 @@ func parseUSD(raw string) (float64, error) {
 	return v, nil
 }
 
+// parseTokenPassUSD reads the leading "$<amount>" token from a Token Pass
+// cell, allowing a trailing rate note such as "off-peak ($100 at on-peak rates)".
+func parseTokenPassUSD(raw string) (float64, error) {
+	s := strings.TrimSpace(raw)
+	fields := strings.Fields(s)
+	if len(fields) == 0 || !strings.HasPrefix(fields[0], "$") {
+		return 0, fmt.Errorf("invalid Token Pass USD value %q", raw)
+	}
+	token := strings.TrimSpace(strings.TrimPrefix(fields[0], "$"))
+	if token == "" {
+		return 0, fmt.Errorf("invalid Token Pass USD value %q", raw)
+	}
+	return parseUSD(token)
+}
+
 func stripBackticks(s string) string {
 	return strings.Trim(strings.TrimSpace(s), "`")
 }
@@ -237,7 +252,7 @@ func buildProviderData(markdown string, fetchedAt time.Time, sourceURL string) (
 			continue
 		}
 		label := strings.TrimSpace(row[multModelCol])
-		credits, err := parseUSD(row[multPassCol])
+		credits, err := parseTokenPassUSD(row[multPassCol])
 		if err != nil || credits <= 0 {
 			return models.ProviderSyncData{}, fmt.Errorf("vercel: %w", crawl.ErrEmptyCrawlResult)
 		}

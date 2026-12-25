@@ -238,3 +238,72 @@ func TestVercelSourceFetchSemantics(t *testing.T) {
 		t.Fatalf("malformed featured row err = %v, want ErrEmptyCrawlResult", err)
 	}
 }
+
+func vercelTokenPassMarkdownWithGLM54() string {
+	md := vercelTokenPassMarkdown()
+	md = strings.Replace(md,
+		"| DeepSeek V4.1 Flash (including 1017 / 1214) | $50 | $100 |\n",
+		"| DeepSeek V4.1 Flash (including 1017 / 1214) | $50 off-peak ($100 at on-peak rates) | $100 off-peak ($200 at on-peak rates) |\n", 1)
+	md = strings.Replace(md,
+		"| GLM 5.3 | $100 | $200 |\n",
+		"| GLM 5.3 | $100 | $200 |\n| GLM 5.4 | $75 | $150 |\n", 1)
+	md = strings.Replace(md,
+		"| GLM 5.3 Flash | `zai/glm-5.3-flash` |\n",
+		"| GLM 5.3 Flash | `zai/glm-5.3-flash` |\n| GLM 5.4 | `zai/glm-5.4` |\n", 1)
+	md = strings.Replace(md,
+		"| GLM 5.3 Flash | $0.15 | $0.03 | $0.50 |\n",
+		"| GLM 5.3 Flash | $0.15 | $0.03 | $0.50 |\n| GLM 5.4 | $1.20 | $0.22 | $4.00 |\n", 1)
+	return md
+}
+
+func TestBuildVercelTokenPassGLM54AndOffPeakCell(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	data, err := buildViaSource(vercelTokenPassMarkdownWithGLM54(), now)
+	if err != nil {
+		t.Fatalf("Build with GLM 5.4 and off-peak annotation: %v", err)
+	}
+
+	if len(data.Models) != 9 || len(data.Pricing) != 9 || len(data.PlanModels) != 9 {
+		t.Fatalf("counts = models:%d pricing:%d planModels:%d, want 9 each", len(data.Models), len(data.Pricing), len(data.PlanModels))
+	}
+
+	wantCredits := map[string]float64{
+		"kimi-k3":                  25,
+		"kimi-k3.1-pro":            25,
+		"glm-5.3":                  100,
+		"glm-5.3-flash":            25,
+		"glm-5.4":                  75,
+		"deepseek-v4.1-flash":      50,
+		"deepseek-v4.1-flash-1017": 50,
+		"deepseek-v4.1-flash-1214": 50,
+		"ergo-1.0":                 25,
+	}
+	for _, pm := range data.PlanModels {
+		want, ok := wantCredits[pm.ModelID]
+		if !ok || !approxEqual(pm.MonthlyCreditsUSD, want) {
+			t.Fatalf("%s credits = %v, want %v", pm.ModelID, pm.MonthlyCreditsUSD, want)
+		}
+	}
+
+	var glmPricing *models.ModelPricing
+	for i := range data.Pricing {
+		p := &data.Pricing[i]
+		if p.ModelID == "glm-5.4" {
+			glmPricing = p
+			break
+		}
+	}
+	if glmPricing == nil || !approxEqual(glmPricing.Input, 1.20) || !approxEqual(glmPricing.Output, 4.00) || !approxEqual(glmPricing.CacheRead, 0.22) {
+		t.Fatalf("glm-5.4 pricing = %+v, want input 1.2 output 4 cache 0.22", glmPricing)
+	}
+
+	// Credit cell without a leading "$<amount>" token must still fail closed.
+	badCell := strings.Replace(vercelTokenPassMarkdownWithGLM54(),
+		"| GLM 5.4 | $75 | $150 |\n", "| GLM 5.4 | off-peak $75 |\n", 1)
+	if badCell == vercelTokenPassMarkdownWithGLM54() {
+		t.Fatal("test fixture: bad credit cell was not applied")
+	}
+	if _, err := buildViaSource(badCell, now); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
+		t.Fatalf("non-leading dollar credit err = %v, want ErrEmptyCrawlResult", err)
+	}
+}

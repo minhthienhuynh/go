@@ -218,6 +218,7 @@ var openDesignFixtureRows = []openDesignFixtureRow{
 	{"minimax-m4", "MiniMax M4", "minimax-m4", "60", "0.8", "3.1", "0.05", "1000000", "0", "text", false},
 	{"minimax-m3-1-flash", "MiniMax M3.1 Flash", "minimax-m3.1-flash", "60", "0.1425", "0.57", "0.01425", "1000000", "1", "text,image,video", true},
 	{"glm-5-3-flash", "GLM-5.3 Flash", "glm-5.3-flash", "60", "0.075", "0.25", "0.015", "1048000", "1", "text,image,video", false},
+	{"hy4-1-flash", "hy4.1-flash", "hy4.1-flash", "60", "0.035", "0.1405", "0.0015", "1048576", "0", "text,image", false},
 	{"deepseek-v4-flash-vision-exp", "DeepSeek V4 Flash Vision Exp", "deepseek-v4-flash-vision-exp", "60", "0.176", "0.528", "0.0056", "1048576", "1", "text,image", true},
 	{"mimo-v2-6-flash", "MiMo V2.6 Flash", "mimo-v2.6-flash", "15", "0.14", "0.28", "0.0028", "1048576", "1", "text,image,audio,video", false},
 	{"deepseek-v4-flash", "DeepSeek V4 Flash", "deepseek-v4-flash", "60", "0.176", "0.528", "0.0056", "1048576", "1", "text", true},
@@ -393,7 +394,7 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	if props.SyncError != nil {
 		t.Fatalf("unexpected SyncError: %q", *props.SyncError)
 	}
-	if len(props.Database.Models) != 17 {
+	if len(props.Database.Models) != 18 {
 		t.Fatalf("unexpected models in props: got %d", len(props.Database.Models))
 	}
 	foundGLM := false
@@ -405,10 +406,10 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	if !foundGLM {
 		t.Fatalf("expected glm-5 in models: %+v", props.Database.Models)
 	}
-	if len(props.Database.Pricing) != 21 {
+	if len(props.Database.Pricing) != 22 {
 		t.Fatalf("unexpected pricing in props: got %d", len(props.Database.Pricing))
 	}
-	if len(props.Database.PlanModels) != 22 || props.Database.PlanModels[0].ModelID != "glm-5" {
+	if len(props.Database.PlanModels) != 23 || props.Database.PlanModels[0].ModelID != "glm-5" {
 		t.Fatalf("unexpected plan_models in props: got %d", len(props.Database.PlanModels))
 	}
 	cmdPM := props.Database.PlanModels[0]
@@ -485,7 +486,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if res.SyncError != nil {
 		t.Fatalf("unexpected SyncError: %q", *res.SyncError)
 	}
-	if len(res.Database.Models) != 17 || len(res.Database.PlanModels) != 22 {
+	if len(res.Database.Models) != 18 || len(res.Database.PlanModels) != 23 {
 		t.Fatalf("unexpected sync result: models=%d planModels=%d", len(res.Database.Models), len(res.Database.PlanModels))
 	}
 
@@ -493,7 +494,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Package.LoadPageData via From: %v", err)
 	}
-	if len(loaded.Database.Models) != 17 || len(loaded.Database.PlanModels) != 22 {
+	if len(loaded.Database.Models) != 18 || len(loaded.Database.PlanModels) != 23 {
 		t.Fatalf("unexpected loaded result: models=%d planModels=%d", len(loaded.Database.Models), len(loaded.Database.PlanModels))
 	}
 }
@@ -536,8 +537,8 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 	if refreshed.SyncError != nil {
 		t.Fatalf("unexpected SyncError on refresh: %q", *refreshed.SyncError)
 	}
-	if len(refreshed.Database.Models) != 17 {
-		t.Fatalf("len(Database.Models) = %d, want 17", len(refreshed.Database.Models))
+	if len(refreshed.Database.Models) != 18 {
+		t.Fatalf("len(Database.Models) = %d, want 18", len(refreshed.Database.Models))
 	}
 	pricingByKey := make(map[string]models.ModelPricing, len(refreshed.Database.Pricing))
 	for _, p := range refreshed.Database.Pricing {
@@ -599,8 +600,8 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 	if preserved.SyncError == nil || !strings.Contains(*preserved.SyncError, "502") {
 		t.Fatalf("expected SyncError containing 502, got %v", preserved.SyncError)
 	}
-	if len(preserved.Database.Models) != 17 {
-		t.Fatalf("expected 17 preserved models, got %d", len(preserved.Database.Models))
+	if len(preserved.Database.Models) != 18 {
+		t.Fatalf("expected 18 preserved models, got %d", len(preserved.Database.Models))
 	}
 
 	// Clear model/estimate tables while snapshot remains, advance 61s, failing API -> rolls back snapshot and returns rolledBack: true.
@@ -625,8 +626,8 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 	if rolledBack.SyncError != nil {
 		t.Fatalf("expected SyncError = nil after rollback, got %q", *rolledBack.SyncError)
 	}
-	if len(rolledBack.Database.Models) != 17 {
-		t.Fatalf("expected 17 restored models, got %d", len(rolledBack.Database.Models))
+	if len(rolledBack.Database.Models) != 18 {
+		t.Fatalf("expected 18 restored models, got %d", len(rolledBack.Database.Models))
 	}
 
 	// Verify 3-snapshot retention after 2 more successful syncs (total 4 syncs -> max 3 rows).
@@ -700,8 +701,8 @@ func TestPackageRegisterIsIdempotentAndRunsSyncCommand(t *testing.T) {
 
 		res2 := client2.Get("/p2").AssertOK().AssertInertia("PlanComparison/Index")
 		props2 := extractPageProps(t, res2)
-		if props2.RefreshURL != "/p2/refresh" || len(props2.Database.Models) != 17 {
-			t.Fatalf("client2 props = %+v, want RefreshURL=/p2/refresh and 17 models", props2)
+		if props2.RefreshURL != "/p2/refresh" || len(props2.Database.Models) != 18 {
+			t.Fatalf("client2 props = %+v, want RefreshURL=/p2/refresh and 18 models", props2)
 		}
 		client2.Get("/p1").AssertNotFound()
 	})
@@ -714,7 +715,7 @@ func TestPackageRegisterIsIdempotentAndRunsSyncCommand(t *testing.T) {
 
 		client.Command("plancomparison:sync").
 			AssertSuccessful().
-			AssertErrorOutputContains("Synced 17 models")
+			AssertErrorOutputContains("Synced 18 models")
 		client.AssertDatabaseHas("plan_comparison_models", db.Values{"id": "glm-5"})
 	})
 
@@ -755,7 +756,7 @@ func TestPackageSharedInstanceIsSafeInParallel(t *testing.T) {
 		wantLen  int
 	}{
 		{name: "alpha", path: "/alpha", autoSync: "false", wantLen: 0},
-		{name: "beta", path: "/beta", autoSync: "true", wantLen: 17},
+		{name: "beta", path: "/beta", autoSync: "true", wantLen: 18},
 	}
 
 	for _, tc := range cases {
@@ -827,8 +828,8 @@ func TestRefreshWithPartialFailureReturns200WithSyncError(t *testing.T) {
 	if refreshed.SyncError == nil || !strings.Contains(*refreshed.SyncError, "502") {
 		t.Fatalf("expected SyncError containing 502 on partial failure, got %v", refreshed.SyncError)
 	}
-	if len(refreshed.Database.Models) != 17 {
-		t.Fatalf("expected opencode glm-5 plus 16 OpenDesign models persisted despite command-code failure, got %d", len(refreshed.Database.Models))
+	if len(refreshed.Database.Models) != 18 {
+		t.Fatalf("expected opencode glm-5 plus 17 OpenDesign models persisted despite command-code failure, got %d", len(refreshed.Database.Models))
 	}
 	foundGLM := false
 	for _, m := range refreshed.Database.Models {

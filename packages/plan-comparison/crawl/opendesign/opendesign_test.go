@@ -40,6 +40,7 @@ var odFixtureRows = []odFixtureRow{
 	{"minimax-m4", "MiniMax M4", "minimax-m4", "60", "0.8", "3.1", "0.05", "1000000", "0", "text", false},
 	{"minimax-m3-1-flash", "MiniMax M3.1 Flash", "minimax-m3.1-flash", "60", "0.1425", "0.57", "0.01425", "1000000", "1", "text,image,video", true},
 	{"glm-5-3-flash", "GLM-5.3 Flash", "glm-5.3-flash", "60", "0.075", "0.25", "0.015", "1048000", "1", "text,image,video", false},
+	{"hy4-1-flash", "hy4.1-flash", "hy4.1-flash", "60", "0.035", "0.1405", "0.0015", "1048576", "0", "text,image", false},
 	{"deepseek-v4-flash-vision-exp", "DeepSeek V4 Flash Vision Exp", "deepseek-v4-flash-vision-exp", "60", "0.176", "0.528", "0.0056", "1048576", "1", "text,image", true},
 	{"mimo-v2-6-flash", "MiMo V2.6 Flash", "mimo-v2.6-flash", "15", "0.14", "0.28", "0.0028", "1048576", "1", "text,image,audio,video", false},
 	{"deepseek-v4-flash", "DeepSeek V4 Flash", "deepseek-v4-flash", "60", "0.176", "0.528", "0.0056", "1048576", "1", "text", true},
@@ -145,6 +146,7 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 		"minimax-m4",
 		"minimax-m3.1-flash",
 		"glm-5.3-flash",
+		"hy4.1-flash",
 		"deepseek-v4-flash-vision-exp",
 		"mimo-v2.6-flash",
 		"deepseek-v4-flash",
@@ -170,6 +172,9 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 	}
 	if !byID["deepseek-v4.1-flash-1214"].SupportsVision || !byID["deepseek-v4.1-flash-1214"].SupportsReasoning {
 		t.Fatalf("unexpected deepseek-v4.1-flash-1214 capabilities: %+v", byID["deepseek-v4.1-flash-1214"])
+	}
+	if !byID["hy4.1-flash"].SupportsVision || byID["hy4.1-flash"].SupportsReasoning {
+		t.Fatalf("unexpected hy4.1-flash capabilities: %+v", byID["hy4.1-flash"])
 	}
 	if byID["minimax-m4"].SupportsVision || byID["minimax-m4"].SupportsReasoning {
 		t.Fatalf("unexpected minimax-m4 capabilities: %+v", byID["minimax-m4"])
@@ -200,6 +205,7 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 		"deepseek-v4.1-flash-eco":      {0.105, 0.42, 0.0021},
 		"kimi-k3.2-flash":              {0.3, 1.2, 0.006},
 		"glm-5.3-flash":                {0.075, 0.25, 0.015},
+		"hy4.1-flash":                  {0.035, 0.1405, 0.0015},
 		"kimi-k2.7-code":               {0.9025, 3.8, 0.1805},
 		"hy4-flash":                    {0.0665, 0.26695, 0.00285},
 		"hy4-preview":                  {0.7923, 2.37595, 0.0399},
@@ -233,6 +239,7 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 		"minimax-m4":                   60,
 		"minimax-m3.1-flash":           60,
 		"glm-5.3-flash":                60,
+		"hy4.1-flash":                  60,
 		"deepseek-v4-flash-vision-exp": 60,
 		"mimo-v2.6-flash":              15,
 		"deepseek-v4-flash":            60,
