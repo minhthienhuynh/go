@@ -172,8 +172,24 @@ func TestDefaultOpenKodoSeedRows(t *testing.T) {
 		t.Fatalf("expected openkodo, tokenharbor, vercel then opendesign appended to providers, got %+v", providers)
 	}
 	plans := models.DefaultPlans()
-	if len(plans) != 8 || plans[4].ID != "ok-lite" || plans[5].ID != "th-agent" || plans[6].ID != "vc-pass" || plans[7].ID != "od-go" {
-		t.Fatalf("expected ok-lite, th-agent, vc-pass then od-go appended to plans, got %+v", plans)
+	if len(plans) != 9 || plans[4].ID != "ok-lite" || plans[5].ID != "ok-go" || plans[6].ID != "th-agent" || plans[7].ID != "vc-pass" || plans[8].ID != "od-go" {
+		t.Fatalf("expected ok-lite, ok-go, th-agent, vc-pass then od-go appended to plans, got %+v", plans)
+	}
+}
+
+func TestDefaultOpenKodoGoSeedRows(t *testing.T) {
+	plan := models.DefaultOpenKodoGoPlan()
+	if plan.ID != "ok-go" || plan.ProviderID != "openkodo" || plan.Name != "Go" {
+		t.Fatalf("unexpected plan identity: %+v", plan)
+	}
+	if plan.MonthlyPriceUSD != 9.9 || plan.MonthlyCreditUSD != 120 || !plan.HasAPIAccess || plan.LimitMonthlyUSD != 120 {
+		t.Fatalf("unexpected plan pricing/limits: %+v", plan)
+	}
+	if plan.Limit5hUSD == nil || *plan.Limit5hUSD != 18 || plan.LimitWeeklyUSD == nil || *plan.LimitWeeklyUSD != 36 {
+		t.Fatalf("unexpected plan dollar limits: %+v", plan)
+	}
+	if plan.Limit5hPercent == nil || *plan.Limit5hPercent != 15 || plan.LimitWeeklyPercent == nil || *plan.LimitWeeklyPercent != 30 || plan.LimitMonthlyPercent == nil || *plan.LimitMonthlyPercent != 100 {
+		t.Fatalf("unexpected plan percents: %+v", plan)
 	}
 }
 
@@ -233,8 +249,8 @@ func TestDefaultCommandCodeGoatSeedRows(t *testing.T) {
 	}
 
 	plans := models.DefaultPlans()
-	if len(plans) != 8 || plans[3].ID != "cmd-goat" || plans[4].ID != "ok-lite" || plans[5].ID != "th-agent" || plans[6].ID != "vc-pass" || plans[7].ID != "od-go" {
-		t.Fatalf("expected cmd-goat after cmd-go, then ok-lite, th-agent, vc-pass, od-go, got %+v", plans)
+	if len(plans) != 9 || plans[3].ID != "cmd-goat" || plans[4].ID != "ok-lite" || plans[5].ID != "ok-go" || plans[6].ID != "th-agent" || plans[7].ID != "vc-pass" || plans[8].ID != "od-go" {
+		t.Fatalf("expected cmd-goat after cmd-go, then ok-lite, ok-go, th-agent, vc-pass, od-go, got %+v", plans)
 	}
 }
 

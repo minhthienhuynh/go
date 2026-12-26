@@ -142,6 +142,30 @@ func DefaultOpenKodoLitePlan() Plan {
 	}
 }
 
+// DefaultOpenKodoGoPlan returns the canonical OpenKodo Go subscription plan row.
+func DefaultOpenKodoGoPlan() Plan {
+	limit5h := 18.0
+	limitWeekly := 36.0
+	p5h := 15.0
+	pWeekly := 30.0
+	pMonthly := 100.0
+
+	return Plan{
+		ID:                  "ok-go",
+		ProviderID:          "openkodo",
+		Name:                "Go",
+		MonthlyPriceUSD:     9.9,
+		MonthlyCreditUSD:    120,
+		HasAPIAccess:        true,
+		Limit5hUSD:          &limit5h,
+		LimitWeeklyUSD:      &limitWeekly,
+		LimitMonthlyUSD:     120,
+		Limit5hPercent:      &p5h,
+		LimitWeeklyPercent:  &pWeekly,
+		LimitMonthlyPercent: &pMonthly,
+	}
+}
+
 // DefaultTokenHarborAgentPlan returns the canonical Token Harbor Agent Pass plan row.
 func DefaultTokenHarborAgentPlan() Plan {
 	limitWeekly := 2.5
@@ -212,6 +236,7 @@ func DefaultPlans() []Plan {
 		DefaultCommandCodeGoPlan(),
 		DefaultCommandCodeGoatPlan(),
 		DefaultOpenKodoLitePlan(),
+		DefaultOpenKodoGoPlan(),
 		DefaultTokenHarborAgentPlan(),
 		DefaultVercelTokenPassPlan(),
 		DefaultOpenDesignGoPlan(),
