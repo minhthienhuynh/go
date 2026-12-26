@@ -392,6 +392,9 @@ func resolveModelByName(
 		if _, isClaimed := claimed[dbm.ID]; isClaimed {
 			continue
 		}
+		if incoming.Slug != "" && dbm.Slug != "" && !strings.EqualFold(incoming.Slug, dbm.Slug) {
+			continue
+		}
 		if models.MatchName(dbm.Name) == targetName {
 			found = dbm
 			matches++

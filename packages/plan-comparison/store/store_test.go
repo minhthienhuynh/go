@@ -977,6 +977,75 @@ func TestSaveProviderPayloadResolvesBySlug(t *testing.T) {
 	}
 }
 
+func TestSaveProviderPayloadDoesNotNameMatchAcrossDifferentSlugs(t *testing.T) {
+	_, ctx := openTestDB(t)
+	now := time.Date(2026, 12, 26, 8, 0, 0, 0, time.UTC)
+
+	if err := (store.Store{}).EnsureSeeded(ctx, now); err != nil {
+		t.Fatalf("EnsureSeeded: %v", err)
+	}
+
+	legacy := models.DatabasePayload{
+		Providers: []models.Provider{models.DefaultOpenDesignProvider()},
+		Plans:     []models.Plan{models.DefaultOpenDesignGoPlan()},
+		Models: []models.AIModel{
+			{ID: "deepseek-v4.1-flash-eco", Slug: "deepseek-v4-1-flash-eco", Name: "DeepSeek V4.1 Flash Eco 1214", SupportsText: true},
+		},
+		Pricing: []models.ModelPricing{
+			{ProviderID: "opendesign", ModelID: "deepseek-v4.1-flash-eco", Tier: models.TierStandard, Input: 0.105, Output: 0.42, CacheRead: 0.0021},
+		},
+		PlanModels: []models.PlanModelEstimate{
+			{PlanID: "od-go", ModelID: "deepseek-v4.1-flash-eco", MonthlyCreditsUSD: 220},
+		},
+	}
+	if err := (store.Store{}).SaveProviderPayload(ctx, legacy, false, now); err != nil {
+		t.Fatalf("SaveProviderPayload legacy: %v", err)
+	}
+
+	next := models.DatabasePayload{
+		Providers: []models.Provider{models.DefaultOpenKodoProvider()},
+		Plans:     []models.Plan{models.DefaultOpenKodoGoPlan()},
+		Models: []models.AIModel{
+			{ID: "deepseek-v4.1-flash-economy-1214", Slug: "deepseek-v4-1-flash-economy-1214", Name: "DeepSeek V4.1 Flash Eco 1214", SupportsText: true},
+		},
+		Pricing: []models.ModelPricing{
+			{ProviderID: "openkodo", ModelID: "deepseek-v4.1-flash-economy-1214", Tier: models.TierStandard, Input: 0.12, Output: 0.48, CacheRead: 0.002},
+		},
+		PlanModels: []models.PlanModelEstimate{
+			{PlanID: "ok-go", ModelID: "deepseek-v4.1-flash-economy-1214", MonthlyCreditsUSD: 40},
+		},
+	}
+	if err := (store.Store{}).SaveProviderPayload(ctx, next, false, now.Add(time.Second)); err != nil {
+		t.Fatalf("SaveProviderPayload next: %v", err)
+	}
+
+	loaded, _, err := (store.Store{}).LoadDatabase(ctx)
+	if err != nil {
+		t.Fatalf("LoadDatabase: %v", err)
+	}
+	foundNewModel := false
+	for _, m := range loaded.Models {
+		if m.ID == "deepseek-v4.1-flash-economy-1214" {
+			foundNewModel = true
+		}
+	}
+	if !foundNewModel {
+		t.Fatalf("expected distinct slug model deepseek-v4.1-flash-economy-1214, got %+v", loaded.Models)
+	}
+	foundNewPricing := false
+	for _, p := range loaded.Pricing {
+		if p.ProviderID == "openkodo" && p.ModelID == "deepseek-v4.1-flash-economy-1214" {
+			foundNewPricing = true
+		}
+		if p.ProviderID == "openkodo" && p.ModelID == "deepseek-v4.1-flash-eco" {
+			t.Fatalf("openkodo pricing was incorrectly name-matched onto legacy model: %+v", p)
+		}
+	}
+	if !foundNewPricing {
+		t.Fatalf("missing openkodo pricing for deepseek-v4.1-flash-economy-1214: %+v", loaded.Pricing)
+	}
+}
+
 func TestSaveProviderPayloadDoesNotNameCollapseDistinctModels(t *testing.T) {
 	_, ctx := openTestDB(t)
 	now := time.Date(2026, 12, 26, 7, 0, 0, 0, time.UTC)
