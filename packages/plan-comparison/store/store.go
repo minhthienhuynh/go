@@ -261,6 +261,47 @@ func resolveProviderPayload(
 		resolvedModels = append(resolvedModels, merged)
 	}
 
+	resolvedNames := make(map[string]int, len(resolvedModels))
+	for _, m := range resolvedModels {
+		if name := strings.TrimSpace(m.Name); name != "" {
+			resolvedNames[name]++
+		}
+	}
+	incomingNames := make(map[string][]string, len(payload.Models))
+	for _, incoming := range payload.Models {
+		targetID := remap[incoming.ID]
+		name := strings.TrimSpace(incoming.Name)
+		if name == "" {
+			continue
+		}
+		seenName := false
+		for _, existing := range incomingNames[targetID] {
+			if existing == name {
+				seenName = true
+				break
+			}
+		}
+		if !seenName {
+			incomingNames[targetID] = append(incomingNames[targetID], name)
+		}
+	}
+	for i := range resolvedModels {
+		m := &resolvedModels[i]
+		current := strings.TrimSpace(m.Name)
+		if current == "" || resolvedNames[current] <= 1 {
+			continue
+		}
+		for _, candidate := range incomingNames[m.ID] {
+			if candidate == current || resolvedNames[candidate] > 0 {
+				continue
+			}
+			resolvedNames[current]--
+			m.Name = candidate
+			resolvedNames[candidate]++
+			break
+		}
+	}
+
 	seenPricing := make(map[string]struct{}, len(payload.Pricing))
 	resolvedPricing := make([]models.ModelPricing, 0, len(payload.Pricing))
 	for _, pr := range payload.Pricing {

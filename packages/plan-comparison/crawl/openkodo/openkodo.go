@@ -111,6 +111,10 @@ func bareOpenKodoID(code string) string {
 	}
 }
 
+var openKodoShortNames = map[string]string{
+	"deepseek-v4.1-flash-economy-1214": "DeepSeek V4.1 Flash Eco 1214",
+}
+
 func okFail(format string, args ...any) error {
 	return fmt.Errorf("openkodo: %s: %w", fmt.Sprintf(format, args...), crawl.ErrEmptyCrawlResult)
 }
@@ -235,6 +239,9 @@ func buildProviderData(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time,
 		name := strings.TrimSpace(m.Name)
 		if name == "" {
 			return models.ProviderSyncData{}, okFail("model %q has empty name", m.Code)
+		}
+		if shortName, ok := openKodoShortNames[m.Code]; ok {
+			name = shortName
 		}
 
 		bareID := bareOpenKodoID(m.Code)

@@ -1007,7 +1007,7 @@ func TestSaveProviderPayloadDoesNotNameCollapseDistinctModels(t *testing.T) {
 		Plans:     []models.Plan{models.DefaultOpenKodoGoPlan()},
 		Models: []models.AIModel{
 			{ID: "deepseek-v4.1-flash-economy", Slug: "deepseek-v4-1-flash-economy", Name: "DeepSeek V4.1 Flash Eco", SupportsText: true},
-			{ID: "deepseek-v4.1-flash-eco", Slug: "deepseek-v4-1-flash-eco", Name: "DeepSeek V4.1 Flash Economy 1214", SupportsText: true},
+			{ID: "deepseek-v4.1-flash-eco", Slug: "deepseek-v4-1-flash-eco", Name: "DeepSeek V4.1 Flash Eco 1214", SupportsText: true},
 		},
 		Pricing: []models.ModelPricing{
 			{ProviderID: "openkodo", ModelID: "deepseek-v4.1-flash-economy", Tier: models.TierStandard, Input: 0.15, Output: 0.6, CacheRead: 0.003},
@@ -1039,6 +1039,12 @@ func TestSaveProviderPayloadDoesNotNameCollapseDistinctModels(t *testing.T) {
 		if _, ok := modelsByID[id]; !ok {
 			t.Fatalf("missing model %q in %+v", id, loaded.Models)
 		}
+	}
+	if got := modelsByID["deepseek-v4.1-flash-economy"].Name; got != "DeepSeek V4.1 Flash Eco" {
+		t.Fatalf("economy model name = %q, want DeepSeek V4.1 Flash Eco", got)
+	}
+	if got := modelsByID["deepseek-v4.1-flash-eco"].Name; got != "DeepSeek V4.1 Flash Eco 1214" {
+		t.Fatalf("eco model name = %q, want DeepSeek V4.1 Flash Eco 1214", got)
 	}
 
 	pricingByKey := make(map[string]models.ModelPricing, len(loaded.Pricing))
