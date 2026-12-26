@@ -989,7 +989,7 @@ func TestSaveProviderPayloadDoesNotNameMatchAcrossDifferentSlugs(t *testing.T) {
 		Providers: []models.Provider{models.DefaultOpenDesignProvider()},
 		Plans:     []models.Plan{models.DefaultOpenDesignGoPlan()},
 		Models: []models.AIModel{
-			{ID: "deepseek-v4.1-flash-eco", Slug: "deepseek-v4-1-flash-eco", Name: "DeepSeek V4.1 Flash Eco 1214", SupportsText: true},
+			{ID: "deepseek-v4.1-flash-eco", Slug: "deepseek-v4-1-flash-eco", Name: "DeepSeek V4.1 Flash Economy 1214", SupportsText: true},
 		},
 		Pricing: []models.ModelPricing{
 			{ProviderID: "opendesign", ModelID: "deepseek-v4.1-flash-eco", Tier: models.TierStandard, Input: 0.105, Output: 0.42, CacheRead: 0.0021},
@@ -1006,7 +1006,7 @@ func TestSaveProviderPayloadDoesNotNameMatchAcrossDifferentSlugs(t *testing.T) {
 		Providers: []models.Provider{models.DefaultOpenKodoProvider()},
 		Plans:     []models.Plan{models.DefaultOpenKodoGoPlan()},
 		Models: []models.AIModel{
-			{ID: "deepseek-v4.1-flash-economy-1214", Slug: "deepseek-v4-1-flash-economy-1214", Name: "DeepSeek V4.1 Flash Eco 1214", SupportsText: true},
+			{ID: "deepseek-v4.1-flash-economy-1214", Slug: "deepseek-v4-1-flash-economy-1214", Name: "DeepSeek V4.1 Flash Economy 1214", SupportsText: true},
 		},
 		Pricing: []models.ModelPricing{
 			{ProviderID: "openkodo", ModelID: "deepseek-v4.1-flash-economy-1214", Tier: models.TierStandard, Input: 0.12, Output: 0.48, CacheRead: 0.002},
@@ -1076,7 +1076,7 @@ func TestSaveProviderPayloadDoesNotNameCollapseDistinctModels(t *testing.T) {
 		Plans:     []models.Plan{models.DefaultOpenKodoGoPlan()},
 		Models: []models.AIModel{
 			{ID: "deepseek-v4.1-flash-economy", Slug: "deepseek-v4-1-flash-economy", Name: "DeepSeek V4.1 Flash Eco", SupportsText: true},
-			{ID: "deepseek-v4.1-flash-economy-1214", Slug: "deepseek-v4-1-flash-economy-1214", Name: "DeepSeek V4.1 Flash Eco 1214", SupportsText: true},
+			{ID: "deepseek-v4.1-flash-economy-1214", Slug: "deepseek-v4-1-flash-economy-1214", Name: "DeepSeek V4.1 Flash Economy 1214", SupportsText: true},
 		},
 		Pricing: []models.ModelPricing{
 			{ProviderID: "openkodo", ModelID: "deepseek-v4.1-flash-economy", Tier: models.TierStandard, Input: 0.15, Output: 0.6, CacheRead: 0.003},
@@ -1112,8 +1112,8 @@ func TestSaveProviderPayloadDoesNotNameCollapseDistinctModels(t *testing.T) {
 	if got := modelsByID["deepseek-v4.1-flash-economy"].Name; got != "DeepSeek V4.1 Flash Eco" {
 		t.Fatalf("economy model name = %q, want DeepSeek V4.1 Flash Eco", got)
 	}
-	if got := modelsByID["deepseek-v4.1-flash-economy-1214"].Name; got != "DeepSeek V4.1 Flash Eco 1214" {
-		t.Fatalf("eco model name = %q, want DeepSeek V4.1 Flash Eco 1214", got)
+	if got := modelsByID["deepseek-v4.1-flash-economy-1214"].Name; got != "DeepSeek V4.1 Flash Economy 1214" {
+		t.Fatalf("eco model name = %q, want DeepSeek V4.1 Flash Economy 1214", got)
 	}
 
 	pricingByKey := make(map[string]models.ModelPricing, len(loaded.Pricing))

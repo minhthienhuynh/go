@@ -116,7 +116,7 @@ func TestBuildOpenKodoProviderDataLiteAndGoModelsAndEstimates(t *testing.T) {
 		{"deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash 1214", true, 1000000, 393216},
 		{"deepseek-v4.1-flash-economy", "DeepSeek V4.1 Flash Eco", true, 1000000, 393216},
 		{"claude-haiku-5.5", "Claude Haiku 5.5", true, 1000000, 64000},
-		{"deepseek-v4.1-flash-economy-1214", "DeepSeek V4.1 Flash Eco 1214", true, 1000000, 393216},
+		{"deepseek-v4.1-flash-economy-1214", "DeepSeek V4.1 Flash Economy 1214", true, 1000000, 393216},
 		{"deepseek-v4-pro", "DeepSeek V4 Pro 0813", false, 1000000, 131072},
 		{"glm-5.3", "GLM-5.3", true, 1000000, 131072},
 		{"minimax-m4", "MiniMax M4", true, 1000000, 131072},
