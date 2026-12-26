@@ -189,43 +189,8 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 		t.Fatalf("expected nil enriched fields: %+v", byID["deepseek-v4-pro"])
 	}
 
-	if len(data.Pricing) != len(wantOrder) {
-		t.Fatalf("pricing rows = %d, want %d", len(data.Pricing), len(wantOrder))
-	}
-	pricingByID := map[string]models.ModelPricing{}
-	for _, p := range data.Pricing {
-		if p.ProviderID != "opendesign" || p.Tier != models.TierStandard || p.CacheWrite != nil {
-			t.Fatalf("unexpected pricing metadata: %+v", p)
-		}
-		pricingByID[p.ModelID] = p
-	}
-	priceChecks := map[string][3]float64{ // input, output, cache
-		"deepseek-v4-pro":              {0.264, 0.792, 0.0088},
-		"deepseek-v4.1-flash-1214":     {0.06, 0.24, 0.0012},
-		"deepseek-v4.1-flash-economy":  {0.105, 0.42, 0.0021},
-		"kimi-k3.2-flash":              {0.3, 1.2, 0.006},
-		"glm-5.3-flash":                {0.075, 0.25, 0.015},
-		"hy4.1-flash":                  {0.035, 0.1405, 0.0015},
-		"kimi-k2.7-code":               {0.9025, 3.8, 0.1805},
-		"hy4-flash":                    {0.0665, 0.26695, 0.00285},
-		"hy4-preview":                  {0.7923, 2.37595, 0.0399},
-		"claude-haiku-5-5":             {0.095, 0.475, 0.0095},
-		"mimo-v2.6-pro":                {0.435, 0.87, 0.0036},
-		"gpt-6-luna":                   {0.095, 0.475, 0.0095},
-		"minimax-m4":                   {0.8, 3.1, 0.05},
-		"minimax-m3.1-flash":           {0.1425, 0.57, 0.01425},
-		"deepseek-v4-flash-vision-exp": {0.176, 0.528, 0.0056},
-		"mimo-v2.6-flash":              {0.14, 0.28, 0.0028},
-		"deepseek-v4-flash":            {0.176, 0.528, 0.0056},
-	}
-	for id, want := range priceChecks {
-		p, ok := pricingByID[id]
-		if !ok {
-			t.Fatalf("missing pricing for %q", id)
-		}
-		if !approxEqual(p.Input, want[0]) || !approxEqual(p.Output, want[1]) || !approxEqual(p.CacheRead, want[2]) {
-			t.Fatalf("%s pricing = %+v, want %v", id, p, want)
-		}
+	if len(data.Pricing) != 0 {
+		t.Fatalf("pricing rows = %d, want 0: OpenDesign Go has no per-model token pricing", len(data.Pricing))
 	}
 
 	wantCredits := map[string]float64{
@@ -368,7 +333,7 @@ func TestOpenDesignSourceFetchSemantics(t *testing.T) {
 	if zeroOutput == modelsHTML {
 		t.Fatal("test fixture: zero output was not inserted")
 	}
-	if _, err := buildViaSource(usage, zeroOutput, now); !errors.Is(err, crawl.ErrEmptyCrawlResult) {
-		t.Fatalf("zero output price err = %v, want ErrEmptyCrawlResult", err)
+	if _, err := buildViaSource(usage, zeroOutput, now); err != nil {
+		t.Fatalf("router prices must be ignored, got err: %v", err)
 	}
 }

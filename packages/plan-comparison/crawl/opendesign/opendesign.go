@@ -50,9 +50,6 @@ var usageKeyToID = map[string]string{
 
 type routerModel struct {
 	name      string
-	input     float64
-	output    float64
-	cacheRead float64
 	context   *int64
 	vision    bool
 	reasoning bool
@@ -63,8 +60,9 @@ func emptyResult() error {
 }
 
 // buildProviderData parses OpenDesign's Go usage table and Router models
-// catalog into od-go models, pricing rows, and monthly credits. OpenDesign
-// publishes no request estimator, so native request estimates stay nil.
+// catalog into od-go models and monthly credits. The Go plan publishes no
+// per-model token pricing or request estimator, so pricing rows and native
+// request estimates stay absent.
 func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, sourceURL string) (models.ProviderSyncData, error) {
 	usageRows, usageGaps, err := parseUsageRows(usageHTML)
 	if err != nil {
@@ -88,7 +86,6 @@ func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, source
 	plan := models.DefaultOpenDesignGoPlan()
 
 	outModels := make([]models.AIModel, 0, len(goModelOrder))
-	pricing := make([]models.ModelPricing, 0, len(goModelOrder))
 	estimates := make([]models.PlanModelEstimate, 0, len(goModelOrder))
 	gaps := usageGaps
 
@@ -113,15 +110,6 @@ func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, source
 		}
 		outModels = append(outModels, aiModel)
 
-		pricing = append(pricing, models.ModelPricing{
-			ProviderID: provider.ID,
-			ModelID:    id,
-			Tier:       models.TierStandard,
-			Input:      router.input,
-			Output:     router.output,
-			CacheRead:  router.cacheRead,
-		})
-
 		src := sourceURL
 		tsCopy := ts
 		estimates = append(estimates, models.PlanModelEstimate{
@@ -137,7 +125,6 @@ func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, source
 		Provider:    provider,
 		Plans:       []models.Plan{plan},
 		Models:      outModels,
-		Pricing:     pricing,
 		PlanModels:  estimates,
 		MappingGaps: dedupeGaps(gaps),
 	}, nil
@@ -284,21 +271,6 @@ func parseRouterModels(modelsHTML []byte) (map[string]routerModel, error) {
 		if name == "" {
 			return
 		}
-		inputRaw, _ := attrVal(n, "data-input")
-		cacheRaw, _ := attrVal(n, "data-cache-price")
-		input, errIn := parsePrice(inputRaw)
-		cacheRead, errCache := parsePrice(cacheRaw)
-		if errIn != nil || errCache != nil || input <= 0 || cacheRead <= 0 {
-			return
-		}
-		outputRaw, ok := extractOutputPrice(n)
-		if !ok {
-			return
-		}
-		output, errOut := parsePrice(outputRaw)
-		if errOut != nil || output <= 0 {
-			return
-		}
 
 		var contextWindow *int64
 		if rawCtx, ok := attrVal(n, "data-context"); ok && strings.TrimSpace(rawCtx) != "" {
@@ -322,9 +294,6 @@ func parseRouterModels(modelsHTML []byte) (map[string]routerModel, error) {
 
 		out[id] = routerModel{
 			name:      name,
-			input:     input,
-			output:    output,
-			cacheRead: cacheRead,
 			context:   contextWindow,
 			vision:    vision,
 			reasoning: strings.TrimSpace(reasoningRaw) == "1",
@@ -352,56 +321,6 @@ func findUsageSection(doc *html.Node) *html.Node {
 		found = n
 	})
 	return found
-}
-
-func extractOutputPrice(row *html.Node) (string, bool) {
-	if meta := findDescendantWithClass(row, "model-row-meta"); meta != nil {
-		var outNode *html.Node
-		walk(meta, func(n *html.Node) {
-			if outNode != nil || n.Type != html.ElementNode || n.Data != "span" || !hasClass(n, "mono-val") {
-				return
-			}
-			txt := strings.Join(strings.Fields(textOf(n)), " ")
-			if strings.HasSuffix(txt, " out") {
-				outNode = n
-			}
-		})
-		if outNode != nil {
-			for _, cls := range []string{"price-eff", "price-plain"} {
-				if node := findDescendantWithClass(outNode, cls); node != nil {
-					return strings.TrimSpace(textOf(node)), true
-				}
-			}
-			txt := strings.Join(strings.Fields(textOf(outNode)), " ")
-			if idx := strings.LastIndex(txt, "$"); idx >= 0 {
-				return strings.TrimSpace(txt[idx:]), true
-			}
-			return strings.TrimSpace(txt), true
-		}
-	}
-
-	var result string
-	walk(row, func(n *html.Node) {
-		if result != "" || n.Type != html.ElementNode || !hasClass(n, "price-stack") {
-			return
-		}
-		for _, cls := range []string{"price-eff", "price-plain"} {
-			node := findDescendantWithClass(n, cls)
-			if node == nil {
-				continue
-			}
-			txt := strings.TrimSpace(textOf(node))
-			parts := strings.Split(txt, "/")
-			if len(parts) == 2 && strings.TrimSpace(parts[1]) != "" {
-				result = strings.TrimSpace(parts[1])
-				return
-			}
-		}
-	})
-	if result != "" {
-		return result, true
-	}
-	return "", false
 }
 
 func parsePrice(raw string) (float64, error) {
@@ -458,19 +377,6 @@ func hasClass(n *html.Node, class string) bool {
 		}
 	}
 	return false
-}
-
-func findDescendantWithClass(root *html.Node, class string) *html.Node {
-	var found *html.Node
-	walk(root, func(n *html.Node) {
-		if found != nil || n == root || n.Type != html.ElementNode {
-			return
-		}
-		if hasClass(n, class) {
-			found = n
-		}
-	})
-	return found
 }
 
 func textOf(n *html.Node) string {

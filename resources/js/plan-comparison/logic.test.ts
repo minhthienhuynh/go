@@ -382,14 +382,7 @@ function openDesignGoDb(): DatabasePayload {
             intelligence_index: 30,
             release_date: '2026-10-01',
         })),
-        pricing: models.map(([id, , input, output, cacheRead]) => ({
-            provider_id: 'opendesign',
-            model_id: id,
-            tier: 'standard',
-            input,
-            output,
-            cache_read: cacheRead,
-        })),
+        pricing: [],
         plan_models: models.map(([id]) => ({
             plan_id: 'od-go',
             model_id: id,
@@ -3215,29 +3208,20 @@ describe('OpenDesign Go', () => {
         expect(eco.funding['od-go']!.credit).toBe(220);
     });
 
-    it('recomputes the OpenDesign plan across profiles without Token Harbor boosts', () => {
-        const expected: Array<[string, number, number, number, number]> = [
-            // modelId, opencode, commandcode, openkodo, tokenharbor
-            ['deepseek-v4-pro', 52000, 74100, 15000, 43153],
-            ['glm-5.3-flash', 63000, 70800, 26000, 115384],
-            ['deepseek-v4.1-flash-1214', 760000, 897000, 160000, 378787],
-            ['deepseek-v4.1-flash-economy', 675000, 806000, 150000, 340136],
-        ];
+    it('keeps OpenDesign requests unavailable across profiles without per-model pricing', () => {
+        const db = openDesignGoDb();
+        expect(db.pricing).toEqual([]);
         const profiles = ['opencode', 'commandcode', 'openkodo', 'tokenharbor'] as const;
-        for (const [modelId, ...requests] of expected) {
-            profiles.forEach((profile, index) => {
-                const row = normalizePlanComparisonDatabase(
-                    openDesignGoDb(),
-                    openDesignFilters,
-                    undefined,
-                    profile,
-                ).creditRows.find((r) => r.model.id === modelId)!;
+        for (const profile of profiles) {
+            const normalized = normalizePlanComparisonDatabase(db, openDesignFilters, undefined, profile);
+            for (const row of normalized.creditRows) {
+                expect(row.pricingByProvider['opendesign']).toBeUndefined();
                 expect(row.funding['od-go']).toMatchObject({
-                    request: requests[index],
-                    baseRequest: requests[index],
+                    request: null,
+                    baseRequest: null,
                     boostMultiple: null,
                 });
-            });
+            }
         }
     });
 });

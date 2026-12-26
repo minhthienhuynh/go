@@ -187,7 +187,7 @@ func fixtureV2() map[string]stubResponse {
 		crawl.TokenHarborModelsURL:  {status: http.StatusOK, body: stubTokenHarborModelsBody()},
 		crawl.VercelTokenPassURL:    {status: http.StatusOK, body: stubVercelTokenPassBody()},
 		crawl.OpenDesignGoURL:       {status: http.StatusOK, body: strings.Replace(stubOpenDesignUsageBody(), `$220</span>`, `$225</span>`, 1)},
-		crawl.OpenDesignModelsURL:   {status: http.StatusOK, body: strings.Replace(stubOpenDesignModelsBody(), `data-id="deepseek-v4.1-flash-eco" data-name="DeepSeek V4.1 Flash Eco" data-type="llm" data-input-mods="text,image" data-input="0.105"`, `data-id="deepseek-v4.1-flash-eco" data-name="DeepSeek V4.1 Flash Eco" data-type="llm" data-input-mods="text,image" data-input="0.11"`, 1)},
+		crawl.OpenDesignModelsURL:   {status: http.StatusOK, body: stubOpenDesignModelsBody()},
 		crawl.AALeaderboardURL:      {status: http.StatusOK, body: `{}`},
 		crawl.ModelsDevURL:          {status: http.StatusOK, body: `{}`},
 	}
@@ -453,7 +453,7 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	if !foundGLM {
 		t.Fatalf("expected glm-5 in models: %+v", props.Database.Models)
 	}
-	if len(props.Database.Pricing) != 22 {
+	if len(props.Database.Pricing) != 5 {
 		t.Fatalf("unexpected pricing in props: got %d", len(props.Database.Pricing))
 	}
 	if len(props.Database.PlanModels) != 23 || props.Database.PlanModels[0].ModelID != "glm-5" {
@@ -527,14 +527,10 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 		okLitePM.EstPerWeek == nil || *okLitePM.EstPerWeek != 670 {
 		t.Fatalf("unexpected ok-lite glm-5 estimate: %+v", okLitePM)
 	}
-	foundOpenDesignPricing := false
 	for _, pr := range props.Database.Pricing {
-		if pr.ProviderID == "opendesign" && pr.ModelID == "deepseek-v4.1-flash-economy" && pr.Input == 0.105 && pr.Output == 0.42 && pr.CacheRead == 0.0021 {
-			foundOpenDesignPricing = true
+		if pr.ProviderID == "opendesign" {
+			t.Fatalf("unexpected opendesign pricing row: %+v", pr)
 		}
-	}
-	if !foundOpenDesignPricing {
-		t.Fatalf("missing opendesign eco pricing")
 	}
 }
 
@@ -633,8 +629,10 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 		odEco.MonthlyCreditsUSD != 225 || odEco.EstPerMonth != nil || odEco.EstPer5h != nil || odEco.EstPerWeek != nil {
 		t.Fatalf("expected refreshed od-go eco credit 225 with nil native estimates, got %+v", odEco)
 	}
-	if odEcoPricing, ok := pricingByKey["opendesign:deepseek-v4.1-flash-economy"]; !ok || odEcoPricing.Input != 0.11 {
-		t.Fatalf("expected refreshed opendesign eco input pricing 0.11, got %+v", odEcoPricing)
+	for _, pr := range refreshed.Database.Pricing {
+		if pr.ProviderID == "opendesign" {
+			t.Fatalf("unexpected opendesign pricing row after refresh: %+v", pr)
+		}
 	}
 
 	version, err := db.SelectOne[uint64](client.Context(), "SELECT MAX(version) FROM plan_comparison_plan_snapshots")

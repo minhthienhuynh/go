@@ -227,19 +227,11 @@ describe('tokenharbor profile', () => {
         ).toEqual({ request: 24038, baseRequest: 24038 });
     });
 
-    it('recomputes an OpenDesign plan under the Token Harbor profile without Token Harbor boosts', () => {
-        expect(
-            estimateProfileValues(
-                'tokenharbor',
-                60,
-                { input: 0.075, output: 0.25, cache_read: 0.015, cache_write: null },
-                null,
-                'glm-5.3-flash',
-                NOW,
-                'opendesign',
-                null,
-            ),
-        ).toEqual({ request: 115384, baseRequest: 115384 });
+    it('falls back to native for an OpenDesign plan with no per-model pricing', () => {
+        expect(estimateProfileValues('tokenharbor', 60, null, null, 'glm-5.3-flash', NOW, 'opendesign', null)).toEqual({
+            request: null,
+            baseRequest: null,
+        });
     });
 
     it('recomputes an OpenKodo Go plan without Token Harbor boosts', () => {
