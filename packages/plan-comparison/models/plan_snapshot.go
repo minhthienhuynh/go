@@ -60,8 +60,9 @@ func (PlanSnapshot) TableName() string {
 
 // SyncResult represents the outcome of a sync or page-load operation.
 type SyncResult struct {
-	Database   DatabasePayload `json:"database"`
-	FetchedAt  string          `json:"fetchedAt"`
-	RolledBack bool            `json:"rolledBack"`
-	SyncError  *string         `json:"syncError,omitempty"`
+	Database    DatabasePayload `json:"database"`
+	FetchedAt   string          `json:"fetchedAt"`
+	RolledBack  bool            `json:"rolledBack"`
+	SyncError   *string         `json:"syncError,omitempty"`
+	MappingGaps []ModelMapGap   `json:"mappingGaps,omitempty"`
 }

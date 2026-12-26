@@ -254,6 +254,17 @@ func TestDefaultCommandCodeGoatSeedRows(t *testing.T) {
 	}
 }
 
+func TestMappingGapsJSONField(t *testing.T) {
+	res := models.SyncResult{MappingGaps: []models.ModelMapGap{{Provider: "openkodo", RawID: "new-model-123"}}}
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(raw), `"mappingGaps":[{"provider":"openkodo","rawId":"new-model-123"}]`) {
+		t.Fatalf("unexpected SyncResult JSON: %s", raw)
+	}
+}
+
 func TestPricingTierJSONValues(t *testing.T) {
 	for tier, want := range map[models.PricingTier]string{
 		models.TierStandard: `"standard"`,
