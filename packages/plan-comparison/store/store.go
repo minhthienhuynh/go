@@ -219,14 +219,36 @@ func resolveProviderPayload(
 	dbModels []models.AIModel,
 	authoritative bool,
 ) models.DatabasePayload {
+	matchedModels := make([]models.AIModel, len(payload.Models))
+	hasMatch := make([]bool, len(payload.Models))
+	claimed := make(map[string]struct{}, len(payload.Models))
+
+	for i, incoming := range payload.Models {
+		if matched, ok := resolveModelStrong(incoming, dbModels); ok {
+			matchedModels[i] = matched
+			hasMatch[i] = true
+			claimed[matched.ID] = struct{}{}
+		}
+	}
+	for i, incoming := range payload.Models {
+		if hasMatch[i] {
+			continue
+		}
+		if matched, ok := resolveModelByName(incoming, dbModels, claimed); ok {
+			matchedModels[i] = matched
+			hasMatch[i] = true
+			claimed[matched.ID] = struct{}{}
+		}
+	}
+
 	remap := make(map[string]string, len(payload.Models))
 	mergedIdx := make(map[string]int, len(payload.Models))
 	resolvedModels := make([]models.AIModel, 0, len(payload.Models))
 
-	for _, incoming := range payload.Models {
+	for i, incoming := range payload.Models {
 		var merged models.AIModel
-		if matched, ok := resolveModelAgainstDB(incoming, dbModels); ok {
-			merged = mergeModelMetadata(matched, incoming, authoritative)
+		if hasMatch[i] {
+			merged = mergeModelMetadata(matchedModels[i], incoming, authoritative)
 		} else {
 			merged = incoming
 		}
@@ -275,7 +297,7 @@ func resolveProviderPayload(
 		PlanModels: resolvedEstimates,
 	}
 }
-func resolveModelAgainstDB(incoming models.AIModel, dbModels []models.AIModel) (models.AIModel, bool) {
+func resolveModelStrong(incoming models.AIModel, dbModels []models.AIModel) (models.AIModel, bool) {
 	for _, dbm := range dbModels {
 		if strings.EqualFold(dbm.ID, incoming.ID) {
 			return dbm, true
@@ -311,21 +333,32 @@ func resolveModelAgainstDB(incoming models.AIModel, dbModels []models.AIModel) (
 		}
 	}
 
+	return models.AIModel{}, false
+}
+func resolveModelByName(
+	incoming models.AIModel,
+	dbModels []models.AIModel,
+	claimed map[string]struct{},
+) (models.AIModel, bool) {
 	targetName := models.MatchName(incoming.Name)
-	if targetName != "" {
-		var found models.AIModel
-		matches := 0
-		for _, dbm := range dbModels {
-			if models.MatchName(dbm.Name) == targetName {
-				found = dbm
-				matches++
-			}
-		}
-		if matches == 1 {
-			return found, true
-		}
+	if targetName == "" {
+		return models.AIModel{}, false
 	}
 
+	var found models.AIModel
+	matches := 0
+	for _, dbm := range dbModels {
+		if _, isClaimed := claimed[dbm.ID]; isClaimed {
+			continue
+		}
+		if models.MatchName(dbm.Name) == targetName {
+			found = dbm
+			matches++
+		}
+	}
+	if matches == 1 {
+		return found, true
+	}
 	return models.AIModel{}, false
 }
 func mergeModelMetadata(base, incoming models.AIModel, authoritative bool) models.AIModel {

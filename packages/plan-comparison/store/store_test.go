@@ -976,3 +976,103 @@ func TestSaveProviderPayloadResolvesBySlug(t *testing.T) {
 		t.Fatalf("expected cmd-go estimate remapped by slug to deepseek-v4.1-flash-1017: %+v", loaded.PlanModels)
 	}
 }
+
+func TestSaveProviderPayloadDoesNotNameCollapseDistinctModels(t *testing.T) {
+	_, ctx := openTestDB(t)
+	now := time.Date(2026, 12, 26, 7, 0, 0, 0, time.UTC)
+
+	if err := (store.Store{}).EnsureSeeded(ctx, now); err != nil {
+		t.Fatalf("EnsureSeeded: %v", err)
+	}
+
+	openDesignPayload := models.DatabasePayload{
+		Providers: []models.Provider{models.DefaultOpenDesignProvider()},
+		Plans:     []models.Plan{models.DefaultOpenDesignGoPlan()},
+		Models: []models.AIModel{
+			{ID: "deepseek-v4.1-flash-eco", Slug: "deepseek-v4-1-flash-eco", Name: "DeepSeek V4.1 Flash Eco", SupportsText: true},
+		},
+		Pricing: []models.ModelPricing{
+			{ProviderID: "opendesign", ModelID: "deepseek-v4.1-flash-eco", Tier: models.TierStandard, Input: 0.105, Output: 0.42, CacheRead: 0.0021},
+		},
+		PlanModels: []models.PlanModelEstimate{
+			{PlanID: "od-go", ModelID: "deepseek-v4.1-flash-eco", MonthlyCreditsUSD: 220},
+		},
+	}
+	if err := (store.Store{}).SaveProviderPayload(ctx, openDesignPayload, false, now); err != nil {
+		t.Fatalf("SaveProviderPayload opendesign: %v", err)
+	}
+
+	openKodoPayload := models.DatabasePayload{
+		Providers: []models.Provider{models.DefaultOpenKodoProvider()},
+		Plans:     []models.Plan{models.DefaultOpenKodoGoPlan()},
+		Models: []models.AIModel{
+			{ID: "deepseek-v4.1-flash-economy", Slug: "deepseek-v4-1-flash-economy", Name: "DeepSeek V4.1 Flash Eco", SupportsText: true},
+			{ID: "deepseek-v4.1-flash-eco", Slug: "deepseek-v4-1-flash-eco", Name: "DeepSeek V4.1 Flash Economy 1214", SupportsText: true},
+		},
+		Pricing: []models.ModelPricing{
+			{ProviderID: "openkodo", ModelID: "deepseek-v4.1-flash-economy", Tier: models.TierStandard, Input: 0.15, Output: 0.6, CacheRead: 0.003},
+			{ProviderID: "openkodo", ModelID: "deepseek-v4.1-flash-economy", Tier: models.TierPeak, Input: 0.3, Output: 1.2, CacheRead: 0.006},
+			{ProviderID: "openkodo", ModelID: "deepseek-v4.1-flash-eco", Tier: models.TierStandard, Input: 0.12, Output: 0.48, CacheRead: 0.002},
+			{ProviderID: "openkodo", ModelID: "deepseek-v4.1-flash-eco", Tier: models.TierPeak, Input: 0.24, Output: 0.96, CacheRead: 0.005},
+		},
+		PlanModels: []models.PlanModelEstimate{
+			{PlanID: "ok-go", ModelID: "deepseek-v4.1-flash-economy", MonthlyCreditsUSD: 20, EstPerMonth: ptrFloat(9600)},
+			{PlanID: "ok-go", ModelID: "deepseek-v4.1-flash-eco", MonthlyCreditsUSD: 40, EstPerMonth: ptrFloat(24000)},
+		},
+	}
+	if err := (store.Store{}).SaveProviderPayload(ctx, openKodoPayload, false, now.Add(time.Second)); err != nil {
+		t.Fatalf("SaveProviderPayload openkodo: %v", err)
+	}
+
+	loaded, _, err := (store.Store{}).LoadDatabase(ctx)
+	if err != nil {
+		t.Fatalf("LoadDatabase: %v", err)
+	}
+	if len(loaded.Models) != 2 {
+		t.Fatalf("expected both distinct models, got %d: %+v", len(loaded.Models), loaded.Models)
+	}
+	modelsByID := make(map[string]models.AIModel, len(loaded.Models))
+	for _, m := range loaded.Models {
+		modelsByID[m.ID] = m
+	}
+	for _, id := range []string{"deepseek-v4.1-flash-economy", "deepseek-v4.1-flash-eco"} {
+		if _, ok := modelsByID[id]; !ok {
+			t.Fatalf("missing model %q in %+v", id, loaded.Models)
+		}
+	}
+
+	pricingByKey := make(map[string]models.ModelPricing, len(loaded.Pricing))
+	for _, p := range loaded.Pricing {
+		pricingByKey[p.ProviderID+":"+p.ModelID+":"+string(p.Tier)] = p
+	}
+	wantPricing := map[string][3]float64{
+		"openkodo:deepseek-v4.1-flash-economy:standard": {0.15, 0.6, 0.003},
+		"openkodo:deepseek-v4.1-flash-economy:peak":     {0.3, 1.2, 0.006},
+		"openkodo:deepseek-v4.1-flash-eco:standard":     {0.12, 0.48, 0.002},
+		"openkodo:deepseek-v4.1-flash-eco:peak":         {0.24, 0.96, 0.005},
+	}
+	for key, want := range wantPricing {
+		got, ok := pricingByKey[key]
+		if !ok || got.Input != want[0] || got.Output != want[1] || got.CacheRead != want[2] {
+			t.Fatalf("pricing %s = %+v, want %v", key, got, want)
+		}
+	}
+
+	estimatesByKey := make(map[string]models.PlanModelEstimate, len(loaded.PlanModels))
+	for _, pm := range loaded.PlanModels {
+		estimatesByKey[pm.PlanID+":"+pm.ModelID] = pm
+	}
+	wantEstimates := map[string]struct {
+		credit float64
+		month  float64
+	}{
+		"ok-go:deepseek-v4.1-flash-economy": {20, 9600},
+		"ok-go:deepseek-v4.1-flash-eco":     {40, 24000},
+	}
+	for key, want := range wantEstimates {
+		got, ok := estimatesByKey[key]
+		if !ok || got.MonthlyCreditsUSD != want.credit || got.EstPerMonth == nil || *got.EstPerMonth != want.month {
+			t.Fatalf("estimate %s = %+v, want credit %v month %v", key, got, want.credit, want.month)
+		}
+	}
+}
