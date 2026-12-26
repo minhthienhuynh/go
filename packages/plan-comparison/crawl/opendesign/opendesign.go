@@ -35,8 +35,7 @@ var goModelOrder = []string{
 }
 
 var routerModelIDToCanonical = map[string]string{
-	"deepseek-v4.1-flash-eco":      "deepseek-v4.1-flash-economy",
-	"deepseek-v4.1-flash-eco-1214": "deepseek-v4.1-flash-economy-1214",
+	"deepseek-v4.1-flash-eco": "deepseek-v4.1-flash-economy",
 }
 
 var usageKeyToID = map[string]string{

@@ -163,7 +163,7 @@ func TestEnrichReleaseDateComesOnlyFromModelsDev(t *testing.T) {
 	}
 }
 
-func TestEnrichMapsOpenDesignDeepSeekV41FlashEcoTo1214ReleaseDate(t *testing.T) {
+func TestEnrichMapsDeepSeekV41FlashEconomyReleaseDate(t *testing.T) {
 	mdJSON := []byte(`{
 		"tencent-tokenhub": { "models": {
 			"deepseek-v4.1-flash-economy": { "name": "DeepSeek V4.1 Flash Economy", "release_date": "2026-09-10" }
@@ -183,10 +183,10 @@ func TestEnrichMapsOpenDesignDeepSeekV41FlashEcoTo1214ReleaseDate(t *testing.T) 
 	}})
 	enriched := enricher.Enrich(models.ProviderSyncData{
 		Models: []models.AIModel{
-			{ID: "deepseek-v4.1-flash-eco", Name: "DeepSeek V4.1 Flash Eco"},
+			{ID: "deepseek-v4.1-flash-economy", Name: "DeepSeek V4.1 Flash Eco"},
 		},
 	})
 	if got := enriched.Models[0].ReleaseDate; got == nil || *got != "2026-12-14" {
-		t.Fatalf("deepseek-v4.1-flash-eco ReleaseDate = %v, want 2026-12-14 from models.dev 1214 entry", got)
+		t.Fatalf("deepseek-v4.1-flash-economy ReleaseDate = %v, want 2026-12-14", got)
 	}
 }
