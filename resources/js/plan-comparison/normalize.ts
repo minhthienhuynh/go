@@ -208,6 +208,7 @@ export function normalizePlanComparisonDatabase(
     }
 
     const planDataById = new Map(db.plans.map((plan) => [plan.id, plan]));
+    const providerNameById = new Map(db.providers.map((provider) => [provider.id, provider.name]));
     const availablePlans = orderedPlanMetas(db.plans);
     const resolvedSelection = selection ?? defaultPlanSelection(db.plans);
 
@@ -409,7 +410,16 @@ export function normalizePlanComparisonDatabase(
                 creditRange,
             };
         })
-        .filter((card): card is PlanCard => card != null);
+        .filter((card): card is PlanCard => card != null)
+        .sort((a, b) => {
+            const aPlan = planDataById.get(a.id);
+            const bPlan = planDataById.get(b.id);
+            const aProvider = providerNameById.get(aPlan?.provider_id ?? '') ?? aPlan?.provider_id ?? '';
+            const bProvider = providerNameById.get(bPlan?.provider_id ?? '') ?? bPlan?.provider_id ?? '';
+            const providerOrder = aProvider.localeCompare(bProvider);
+            if (providerOrder !== 0) return providerOrder;
+            return a.price - b.price;
+        });
 
     return {
         planCards,

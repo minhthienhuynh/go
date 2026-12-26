@@ -636,6 +636,88 @@ describe('normalizePlanComparisonDatabase', () => {
         expect(normalized.creditRows.map((r) => r.model.id)).toEqual(['glm-5.2', 'zero-req']);
     });
 
+    it('sorts plan cards by provider name and then monthly price', () => {
+        const db = sampleDatabase();
+        db.providers = [
+            { id: 'vercel', name: 'Vercel' },
+            { id: 'opencode', name: 'OpenCode Go' },
+            { id: 'command-code', name: 'Command Code' },
+            { id: 'openkodo', name: 'OpenKodo' },
+        ];
+        db.plans = [
+            {
+                id: 'vc-pass',
+                provider_id: 'vercel',
+                name: 'Vercel Token Pass',
+                monthly_price_usd: 5,
+                monthly_credit_usd: 100,
+                has_api_access: true,
+                limit_monthly_usd: 100,
+            },
+            {
+                id: 'ok-go',
+                provider_id: 'openkodo',
+                name: 'Go',
+                monthly_price_usd: 9.9,
+                monthly_credit_usd: 120,
+                has_api_access: true,
+                limit_monthly_usd: 120,
+            },
+            {
+                id: 'oc-go-plus',
+                provider_id: 'opencode',
+                name: 'OpenCode Go Plus',
+                monthly_price_usd: 40,
+                monthly_credit_usd: 240,
+                has_api_access: true,
+                limit_monthly_usd: 240,
+            },
+            {
+                id: 'ok-lite',
+                provider_id: 'openkodo',
+                name: 'Lite',
+                monthly_price_usd: 4.99,
+                monthly_credit_usd: 40,
+                has_api_access: true,
+                limit_monthly_usd: 40,
+            },
+            {
+                id: 'cmd-go',
+                provider_id: 'command-code',
+                name: 'Go Plan',
+                monthly_price_usd: 1,
+                monthly_credit_usd: 10,
+                has_api_access: false,
+                limit_monthly_usd: 10,
+            },
+            {
+                id: 'oc-go',
+                provider_id: 'opencode',
+                name: 'OpenCode Go',
+                monthly_price_usd: 10,
+                monthly_credit_usd: 60,
+                has_api_access: true,
+                limit_monthly_usd: 60,
+            },
+        ];
+
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+
+        expect(normalized.planCards.map((card) => card.id)).toEqual([
+            'cmd-go',
+            'oc-go',
+            'oc-go-plus',
+            'ok-lite',
+            'ok-go',
+            'vc-pass',
+        ]);
+    });
+
     it('pairs standard and peak pricing from the same provider and computes 3-plan cards cleanly', () => {
         const db = sampleDatabase();
         db.providers.push({ id: 'command-code', name: 'Command Code' });
