@@ -377,6 +377,28 @@ func TestPagePropsJSONOmitsNilPointersCleanly(t *testing.T) {
 	}
 }
 
+func TestPackageGetExposesMappingGaps(t *testing.T) {
+	client := newApp(t)
+	stub := newUpstreamStub(fixtureV1())
+	modelsBody := `{"models":[
+		{"code":"glm-5","name":"GLM-5","kind":"chat","is_active":true,"provider":"glm","context_window":204800,"max_output":131072,"capabilities":["text","reasoning"],"input_price_micros_per_mtok":1000000,"output_price_micros_per_mtok":3200000,"cached_input_price_micros_per_mtok":200000},
+		{"code":"unmapped-kodo-2026","name":"Unmapped Kodo 2026","kind":"chat","is_active":true,"provider":"x","context_window":1000000,"max_output":65536,"capabilities":["text","reasoning"],"input_price_micros_per_mtok":100000,"output_price_micros_per_mtok":500000,"cached_input_price_micros_per_mtok":10000}
+	]}`
+	plansBody := `{"plans":[{"code":"lite","price_cents":499,"included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000},{"code":"go","price_cents":990,"included_credits_micros":120000000,"credits_per_5h_micros":18000000,"credits_per_week_micros":36000000}],"model_allowances":{"lite":{"glm-5":25000000},"go":{"glm-5":75000000,"unmapped-kodo-2026":10000000}}}`
+	handlers := fixtureV1()
+	handlers[crawl.OpenKodoModelsURL] = stubResponse{status: http.StatusOK, body: modelsBody}
+	handlers[crawl.OpenKodoPlansURL] = stubResponse{status: http.StatusOK, body: plansBody}
+	stub.setHandlers(handlers)
+	httpclienttest.New(client).Respond("*", stub.answer())
+
+	res := client.Get("/plan-comparison").AssertOK().AssertInertia("PlanComparison/Index")
+	props := extractPageProps(t, res)
+	want := models.ModelMapGap{Provider: "openkodo", RawID: "unmapped-kodo-2026"}
+	if len(props.MappingGaps) != 1 || props.MappingGaps[0] != want {
+		t.Fatalf("MappingGaps = %+v, want %+v", props.MappingGaps, want)
+	}
+}
+
 func TestPackageGetRendersInertiaPage(t *testing.T) {
 	client := newApp(t)
 	stub := newUpstreamStub(fixtureV1())

@@ -30,12 +30,13 @@ type pageService interface {
 //   - RefreshURL: endpoint the page POSTs to for an on-demand refresh
 //   - CSRFToken: session token for that POST, empty without a session
 type PageProps struct {
-	Database   models.DatabasePayload `json:"database"`
-	FetchedAt  string                 `json:"fetchedAt"`
-	RolledBack bool                   `json:"rolledBack"`
-	SyncError  *string                `json:"syncError,omitempty"`
-	RefreshURL string                 `json:"refreshUrl"`
-	CSRFToken  string                 `json:"csrfToken,omitempty"`
+	Database    models.DatabasePayload `json:"database"`
+	FetchedAt   string                 `json:"fetchedAt"`
+	RolledBack  bool                   `json:"rolledBack"`
+	SyncError   *string                `json:"syncError,omitempty"`
+	MappingGaps []models.ModelMapGap   `json:"mappingGaps,omitempty"`
+	RefreshURL  string                 `json:"refreshUrl"`
+	CSRFToken   string                 `json:"csrfToken,omitempty"`
 }
 
 // Component returns the Inertia page component name.
@@ -50,12 +51,13 @@ func (p *Package) show(r *web.Request) *web.Response {
 	}
 
 	return inertia.RenderPage(PageProps{
-		Database:   res.Database,
-		FetchedAt:  res.FetchedAt,
-		RolledBack: res.RolledBack,
-		SyncError:  res.SyncError,
-		RefreshURL: p.refreshPath(),
-		CSRFToken:  csrfToken,
+		Database:    res.Database,
+		FetchedAt:   res.FetchedAt,
+		RolledBack:  res.RolledBack,
+		SyncError:   res.SyncError,
+		MappingGaps: res.MappingGaps,
+		RefreshURL:  p.refreshPath(),
+		CSRFToken:   csrfToken,
 	})
 }
 

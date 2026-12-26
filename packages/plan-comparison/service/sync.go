@@ -46,13 +46,25 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 		var (
 			providerErrs []error
 			successCount int
+			gaps         []models.ModelMapGap
+			seenGaps     = make(map[models.ModelMapGap]struct{})
 		)
+		recordGaps := func(items []models.ModelMapGap) {
+			for _, gap := range items {
+				if _, ok := seenGaps[gap]; ok {
+					continue
+				}
+				seenGaps[gap] = struct{}{}
+				gaps = append(gaps, gap)
+			}
+		}
 		for _, src := range s.providers {
 			data, stepErr := src.Build(lockCtx, now)
 			if stepErr != nil {
 				providerErrs = append(providerErrs, fmt.Errorf("%s: %w", src.ID(), stepErr))
 				continue
 			}
+			recordGaps(data.MappingGaps)
 			data = enricher.Enrich(data)
 			if guardErr := guardAgainstCatalogCollapse(lockCtx, s.store, src.ID(), data); guardErr != nil {
 				providerErrs = append(providerErrs, guardErr)
@@ -69,6 +81,7 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 			joinedErr := errors.Join(providerErrs...)
 			var fallbackErr error
 			result, fallbackErr = s.handleCrawlFailure(lockCtx, now, joinedErr)
+			result.MappingGaps = gaps
 			return fallbackErr
 		}
 
@@ -82,6 +95,7 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 			}
 			msg := errors.Join(append(providerErrs, fmt.Errorf("record snapshot: %w", txErr))...).Error()
 			result = buildSyncResult(payload, snap, &msg)
+			result.MappingGaps = gaps
 			return nil
 		}
 
@@ -91,6 +105,7 @@ func (s *Service) syncWithOptions(ctx context.Context, onlyIfEmpty bool) (models
 			syncErr = &msg
 		}
 		result = buildSyncResult(loaded, loadedSnap, syncErr)
+		result.MappingGaps = gaps
 		return nil
 	})
 	if err != nil {
