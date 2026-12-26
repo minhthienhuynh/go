@@ -39,11 +39,8 @@ var openCodePlanKeyToID = map[string]string{
 // deepseek-v4.1-flash-fast keep their own id. These aliases join ids whose
 // spelling differs from the canonical DB model id used by other providers.
 var openCodeModelIDAliases = map[string]string{
-	"deepseek-v4.1-flash":        "deepseek-v4.1-flash-1214",
-	"hy4-flash":                  "hy4.1-flash",
-	"muse-spark-1.2-contributor": "muse-spark-1.2",
-	"muse-spark-1.3-contributor": "muse-spark-1.3",
-	"jev-1.14":                   "jev-1.14.0",
+	"deepseek-v4.1-flash": "deepseek-v4.1-flash-1214",
+	"hy4-flash":           "hy4.1-flash",
 }
 
 type openCodeAPIEnvelope struct {

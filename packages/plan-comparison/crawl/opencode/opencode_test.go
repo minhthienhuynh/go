@@ -405,10 +405,7 @@ func TestParseOpenCodeAPIModelIdentity(t *testing.T) {
 	payload := []byte(`{"object":"list","data":[
 		{"id":"gpt-6-luna-decision","canonical_id":"openai/gpt-6-luna","type":"chat","name":"GPT-6 Luna Decision","go":{"monthly_usage":{"go":111}}},
 		{"id":"deepseek-v4.1-flash","canonical_id":"deepseek/deepseek-v4.1-flash-1017","type":"chat","name":"DeepSeek V4.1 Flash 1214","go":{"monthly_usage":{"go":100,"go-plus":200}}},
-		{"id":"muse-spark-1.2-contributor","canonical_id":"meta/muse-spark-1.2","type":"chat","name":"Muse Spark 1.2 Contributor","go":{"monthly_usage":{"go":30}}},
 		{"id":"gpt-6-luna","canonical_id":"openai/gpt-6-luna","type":"chat","name":"GPT-6 Luna","go":{"monthly_usage":{"go":222}}},
-		{"id":"jev-1.14","canonical_id":"typesafe/jev-1.14.0","type":"chat","name":"Jev 1.14","go":{"monthly_usage":{"go":50}}},
-		{"id":"jev-1.14.0","canonical_id":"typesafe/jev-1.14.0","type":"chat","name":"Jev 1.14.0","go":{"monthly_usage":{"go":75}}},
 		{"id":"plain-model","type":"chat","name":"Plain Model","go":{"monthly_usage":{"go":10}}}
 	]}`)
 
@@ -417,22 +414,20 @@ func TestParseOpenCodeAPIModelIdentity(t *testing.T) {
 		t.Fatalf("ParseOpenCodeAPI: %v", err)
 	}
 
-	if len(res.Models) != 6 {
-		t.Fatalf("len(Models) = %d, want 6: %+v", len(res.Models), res.Models)
+	if len(res.Models) != 4 {
+		t.Fatalf("len(Models) = %d, want 4: %+v", len(res.Models), res.Models)
 	}
 	ids := map[string]bool{}
 	for _, m := range res.Models {
 		ids[m.ID] = true
 	}
-	for _, want := range []string{"deepseek-v4.1-flash-1214", "muse-spark-1.2", "gpt-6-luna-decision", "gpt-6-luna", "jev-1.14.0", "plain-model"} {
+	for _, want := range []string{"deepseek-v4.1-flash-1214", "gpt-6-luna-decision", "gpt-6-luna", "plain-model"} {
 		if !ids[want] {
 			t.Fatalf("missing model %q in %v", want, ids)
 		}
 	}
-	for _, notWant := range []string{"deepseek-v4.1-flash", "muse-spark-1.2-contributor", "jev-1.14"} {
-		if ids[notWant] {
-			t.Fatalf("unexpected model %q present (id alias not applied)", notWant)
-		}
+	if ids["deepseek-v4.1-flash"] {
+		t.Fatalf("unexpected model deepseek-v4.1-flash present (id alias not applied)")
 	}
 	if got := res.MonthlyLimits["gpt-6-luna"]["oc-go"]; got != 222 {
 		t.Fatalf("gpt-6-luna oc-go limit = %v, want 222", got)
@@ -442,12 +437,6 @@ func TestParseOpenCodeAPIModelIdentity(t *testing.T) {
 	}
 	if got := res.MonthlyLimits["deepseek-v4.1-flash-1214"]["oc-go"]; got != 100 {
 		t.Fatalf("deepseek-v4.1-flash-1214 oc-go limit = %v, want 100", got)
-	}
-	if got := res.MonthlyLimits["muse-spark-1.2"]["oc-go"]; got != 30 {
-		t.Fatalf("muse-spark-1.2 oc-go limit = %v, want 30", got)
-	}
-	if got := res.MonthlyLimits["jev-1.14.0"]["oc-go"]; got != 75 {
-		t.Fatalf("jev-1.14.0 oc-go limit = %v, want 75 (exact-id base item wins over alias)", got)
 	}
 }
 

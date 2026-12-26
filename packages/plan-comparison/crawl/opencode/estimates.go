@@ -30,8 +30,6 @@ var openCodeShapes = map[string]requestShape{
 	"minimax-m3.1-flash":         {input: 500, cached: 49400, output: 360},
 	"minimax-m3":                 {input: 510, cached: 56000, output: 190},
 	"minimax-m4":                 {input: 510, cached: 56000, output: 190},
-	"muse-spark-1.3-contributor": {input: 620, cached: 71400, output: 300},
-	"muse-spark-1.2-contributor": {input: 620, cached: 71400, output: 300},
 	"mimo-v2.6-flash":            {input: 830, cached: 71500, output: 295},
 	"mimo-v2.6-pro":              {input: 790, cached: 86000, output: 305},
 	"qwen4-max":                  {input: 420, cached: 66000, output: 200},

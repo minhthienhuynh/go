@@ -294,19 +294,6 @@ describe('opencode profile (Console script shapes)', () => {
                 'commandcode',
             ),
         ).toBe(217000);
-        // muse-spark-1.3 -> muse-spark-1.3-contributor shape (620/71400/300):
-        // cost = 0.0002648; 60/0.0002648 = 226586.09... -> 227000
-        expect(
-            estimateRequests(
-                'opencode',
-                60,
-                { input: 0.1, output: 0.2, cache_read: 0.002 },
-                null,
-                'muse-spark-1.3',
-                undefined,
-                'commandcode',
-            ),
-        ).toBe(227000);
     });
 
     it('resolves hy4.1-flash through the hy4-flash OpenCode shape alias', () => {

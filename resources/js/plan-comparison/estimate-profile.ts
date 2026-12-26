@@ -60,8 +60,6 @@ const OPENCODE_SHAPE_ALIASES: Record<string, string> = {
     'deepseek-v4.1-flash-1017': 'deepseek-v4.1-flash',
     'deepseek-v4.1-flash-1214': 'deepseek-v4.1-flash',
     'hy4.1-flash': 'hy4-flash',
-    'muse-spark-1.2': 'muse-spark-1.2-contributor',
-    'muse-spark-1.3': 'muse-spark-1.3-contributor',
 };
 
 interface OpenCodeShape {
@@ -92,8 +90,6 @@ const OPENCODE_SHAPES: Record<string, OpenCodeShape> = {
     'minimax-m3.1-flash': { input: 500, cached: 49400, output: 360 },
     'minimax-m3': { input: 510, cached: 56000, output: 190 },
     'minimax-m4': { input: 510, cached: 56000, output: 190 },
-    'muse-spark-1.3-contributor': { input: 620, cached: 71400, output: 300 },
-    'muse-spark-1.2-contributor': { input: 620, cached: 71400, output: 300 },
     'mimo-v2.6-flash': { input: 830, cached: 71500, output: 295 },
     'mimo-v2.6-pro': { input: 790, cached: 86000, output: 305 },
     'qwen4-max': { input: 420, cached: 66000, output: 200 },
