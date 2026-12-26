@@ -397,6 +397,110 @@ function openDesignGoDb(): DatabasePayload {
     };
 }
 
+function openKodoGoDb(): DatabasePayload {
+    const models: Array<[string, string, number, number, boolean, number]> = [
+        ['muse-ember-1.1', 'Muse Ember 1.1', 1_048_576, 524_288, true, 20],
+        ['deepseek-v4.1-flash-1017', 'DeepSeek V4.1 Flash 1017', 1_000_000, 393_216, true, 120],
+        ['deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash 1214', 1_000_000, 393_216, true, 120],
+        ['deepseek-v4.1-flash-economy', 'DeepSeek V4.1 Flash Eco', 1_000_000, 393_216, true, 20],
+        ['claude-haiku-5.5', 'Claude Haiku 5.5', 1_000_000, 64_000, true, 25],
+        ['deepseek-v4.1-flash-eco', 'DeepSeek V4.1 Flash Economy 1214', 1_000_000, 393_216, true, 40],
+        ['deepseek-v4-pro', 'DeepSeek V4 Pro 0813', 1_000_000, 131_072, false, 15],
+        ['glm-5.3', 'GLM-5.3', 1_000_000, 131_072, true, 75],
+        ['minimax-m4', 'MiniMax M4', 1_000_000, 131_072, true, 40],
+        ['glm-5.3-flash', 'GLM-5.3 Flash', 1_000_000, 131_072, true, 90],
+        ['hy4-flash', 'Hunyuan 4 Flash', 1_000_000, 131_072, true, 10],
+        ['hy4', 'Hunyuan 4', 1_000_000, 65_536, false, 10],
+        ['hy4.1-flash', 'Hunyuan 4.1 Flash', 1_000_000, 64_000, true, 10],
+        ['gpt-6-luna', 'GPT 6 Luna', 1_050_000, 128_000, true, 25],
+    ];
+    const standardPricing: Array<[string, number, number, number, number | null]> = [
+        ['muse-ember-1.1', 0.056, 0.28, 0.0016, null],
+        ['deepseek-v4.1-flash-1017', 0.15, 0.6, 0.003, null],
+        ['deepseek-v4.1-flash-1214', 0.15, 0.6, 0.003, null],
+        ['deepseek-v4.1-flash-economy', 0.15, 0.6, 0.003, null],
+        ['claude-haiku-5.5', 0.1, 0.5, 0.01, 0.125],
+        ['deepseek-v4.1-flash-eco', 0.12, 0.48, 0.002, null],
+        ['deepseek-v4-pro', 0.66, 1.98, 0.022, null],
+        ['glm-5.3', 1.4, 4.4, 0.26, null],
+        ['minimax-m4', 0.8, 3.1, 0.05, null],
+        ['glm-5.3-flash', 0.15, 0.5, 0.03, null],
+        ['hy4-flash', 0.07, 0.281, 0.003, null],
+        ['hy4', 0.834, 2.501, 0.042, null],
+        ['hy4.1-flash', 0.07, 0.28, 0.003, null],
+        ['gpt-6-luna', 0.1, 0.5, 0.01, 0.125],
+    ];
+    const peakPricing: Array<[string, number, number, number]> = [
+        ['deepseek-v4.1-flash-1017', 0.3, 1.2, 0.006],
+        ['deepseek-v4.1-flash-1214', 0.3, 1.2, 0.006],
+        ['deepseek-v4.1-flash-economy', 0.3, 1.2, 0.006],
+        ['deepseek-v4.1-flash-eco', 0.24, 0.96, 0.005],
+        ['deepseek-v4-pro', 1.32, 3.96, 0.044],
+    ];
+    const peakSchedule = 'Mon–Fri 01:00–04:00 & 06:00–10:00 UTC; CN holidays off-peak';
+    const peakWindows = [
+        { days: [1, 2, 3, 4, 5], start_minute_utc: 60, end_minute_utc: 240 },
+        { days: [1, 2, 3, 4, 5], start_minute_utc: 360, end_minute_utc: 600 },
+    ];
+    return {
+        providers: [{ id: 'openkodo', name: 'OpenKodo' }],
+        plans: [
+            {
+                id: 'ok-go',
+                provider_id: 'openkodo',
+                name: 'Go',
+                monthly_price_usd: 9.9,
+                monthly_credit_usd: 120,
+                has_api_access: true,
+                limit_5h_usd: 18,
+                limit_weekly_usd: 36,
+                limit_monthly_usd: 120,
+                limit_5h_percent: 15,
+                limit_weekly_percent: 30,
+                limit_monthly_percent: 100,
+            },
+        ],
+        models: models.map(([id, name, contextWindow, outputLimit, vision]) => ({
+            id,
+            name,
+            context_window: contextWindow,
+            output_limit: outputLimit,
+            supports_text: true,
+            supports_vision: vision,
+            supports_reasoning: true,
+            intelligence_index: 30,
+            release_date: '2026-10-01',
+        })),
+        pricing: [
+            ...standardPricing.map(([id, input, output, cacheRead, cacheWrite]) => ({
+                provider_id: 'openkodo',
+                model_id: id,
+                tier: 'standard',
+                input,
+                output,
+                cache_read: cacheRead,
+                cache_write: cacheWrite,
+            })),
+            ...peakPricing.map(([id, input, output, cacheRead]) => ({
+                provider_id: 'openkodo',
+                model_id: id,
+                tier: 'peak',
+                peak_schedule: peakSchedule,
+                peak_windows: peakWindows,
+                input,
+                output,
+                cache_read: cacheRead,
+                cache_write: null,
+            })),
+        ],
+        plan_models: models.map(([id, , , , , credit]) => ({
+            plan_id: 'ok-go',
+            model_id: id,
+            monthly_credits_usd: credit,
+        })),
+    };
+}
+
 describe('defaults & formatters', () => {
     it('uses the spec cutoff defaults', () => {
         expect(DEFAULT_OLD_BEFORE).toBe('2026-09-02');
@@ -940,6 +1044,116 @@ describe('estimate profile recompute', () => {
         expect(qwen.funding['ok-lite'].request).toBe(9999);
         const openkodoProfile = fundingOf(profileDb, 'openkodo');
         expect(openkodoProfile.qwen.funding['ok-lite'].request).toBe(9999);
+    });
+});
+
+describe('OpenKodo Go', () => {
+    const openKodoFilters = {
+        hideOldModels: true,
+        oldBefore: DEFAULT_OLD_BEFORE,
+        hideLowIntel: false,
+        intelThreshold: DEFAULT_INTEL_THRESHOLD,
+    };
+
+    it('registers OpenKodo Go plan metadata and color', () => {
+        expect(resolvePlanMeta(openKodoGoDb().plans[0]!)).toEqual({
+            planId: 'ok-go',
+            providerId: 'openkodo',
+            label: 'OpenKodo Go',
+            color: 'var(--pc-plan-ok-go)',
+        });
+    });
+
+    it('shows the OpenKodo Go plan card with 5h/weekly percents and credit range', () => {
+        const normalized = normalizePlanComparisonDatabase(openKodoGoDb(), openKodoFilters);
+        const card = normalized.planCards[0]!;
+        expect(card.limitPercent).toEqual({ '5h': 15, weekly: 30, monthly: 100 });
+        expect(card.creditRange).toEqual({ min: 10, max: 120 });
+        expect(card.modelCount).toBe(14);
+
+        const html = renderToStaticMarkup(
+            createElement(PlanComparisonPlanCards, {
+                planCards: normalized.planCards,
+                selection: {},
+                onToggle: () => {},
+            }),
+        );
+        expect(html).toContain('OpenKodo Go');
+        expect(html).toContain('(Go)');
+        expect(html).toContain('5h 15%');
+        expect(html).toContain('Weekly 30%');
+        expect(html).toContain('$10–$120');
+        expect(html).toContain('14 models');
+    });
+
+    it('keeps OpenKodo Go funded in credit rows with no native request estimates', () => {
+        const db = openKodoGoDb();
+        const normalized = normalizePlanComparisonDatabase(db, openKodoFilters);
+        expect(normalized.creditRows).toHaveLength(14);
+        expect(normalized.dotRows).toEqual([]);
+        expect(normalized.noRequestModelNames).toEqual([
+            'Muse Ember 1.1',
+            'DeepSeek V4.1 Flash 1017',
+            'DeepSeek V4.1 Flash 1214',
+            'DeepSeek V4.1 Flash Eco',
+            'Claude Haiku 5.5',
+            'DeepSeek V4.1 Flash Economy 1214',
+            'DeepSeek V4 Pro 0813',
+            'GLM-5.3',
+            'MiniMax M4',
+            'GLM-5.3 Flash',
+            'Hunyuan 4 Flash',
+            'Hunyuan 4',
+            'Hunyuan 4.1 Flash',
+            'GPT 6 Luna',
+        ]);
+
+        const creditByModel = new Map(db.plan_models.map((pm) => [pm.model_id, pm.monthly_credits_usd]));
+        for (const row of normalized.creditRows) {
+            expect(row.funding['ok-go']).toEqual({
+                credit: creditByModel.get(row.model.id),
+                request: null,
+                boostMultiple: null,
+                baseRequest: null,
+            });
+        }
+        const fundingOf = (modelId: string) =>
+            normalized.creditRows.find((r) => r.model.id === modelId)!.funding['ok-go'];
+        expect(fundingOf('deepseek-v4.1-flash-eco').credit).toBe(40);
+        expect(fundingOf('deepseek-v4.1-flash-1017').credit).toBe(120);
+    });
+
+    it('recomputes the OpenKodo Go plan across profiles without Token Harbor boosts', () => {
+        const profiles = ['opencode', 'commandcode', 'openkodo', 'tokenharbor'] as const;
+        const matrix: Record<string, [number, number, number, number]> = {
+            'muse-ember-1.1': [91500, 111000, 23000, 49407],
+            'deepseek-v4.1-flash-1017': [260000, 308000, 57000, 64935],
+            'deepseek-v4.1-flash-1214': [260000, 308000, 57000, 64935],
+            'deepseek-v4.1-flash-economy': [43000, 51300, 9600, 10822],
+            'claude-haiku-5.5': [29300, 37300, 11000, 32051],
+            'deepseek-v4.1-flash-eco': [116000, 137000, 24000, 27027],
+            'deepseek-v4-pro': [5200, 7410, 1500, 2157],
+            'glm-5.3': [4950, 5070, 1800, 8081],
+            'minimax-m4': [10600, 11300, 2800, 7843],
+            'glm-5.3-flash': [47400, 53100, 20000, 86538],
+            'hy4-flash': [30400, 38100, 9000, 22471],
+            hy4: [2260, 3060, 740, 2219],
+            'hy4.1-flash': [30400, 38200, 9000, 22522],
+            'gpt-6-luna': [35200, 37900, 11000, 32051],
+        };
+
+        for (const [modelId, requests] of Object.entries(matrix)) {
+            profiles.forEach((profile, index) => {
+                const normalized = normalizePlanComparisonDatabase(openKodoGoDb(), openKodoFilters, undefined, profile);
+                const row = normalized.creditRows.find((r) => r.model.id === modelId)!;
+                const request = requests[index]!;
+                expect(row.funding['ok-go']).toMatchObject({
+                    request,
+                    baseRequest: request,
+                    boostMultiple: null,
+                });
+            });
+        }
     });
 });
 
