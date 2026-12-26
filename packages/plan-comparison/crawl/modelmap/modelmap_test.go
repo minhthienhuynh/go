@@ -1,0 +1,59 @@
+package modelmap_test
+
+import (
+	"testing"
+
+	"plancomparison/crawl/modelmap"
+)
+
+func TestCanonicalAndRawRoundTrip(t *testing.T) {
+	cases := []struct{ canonical, provider, raw string }{
+		{"deepseek-v4.1-flash-1214", "opencode", "deepseek-v4.1-flash"},
+		{"hy4.1-flash", "opencode", "hy4-flash"},
+		{"minimax-m4", "openkodo", "MiniMax-M4"},
+		{"hy4.1-flash", "openkodo", "tencent/hy4.1-flash"},
+		{"deepseek-v4-pro", "openkodo", "deepseek-v4-pro-0813"},
+		{"claude-haiku-5-5", "openkodo", "claude-haiku-5-5"},
+		{"deepseek-v4.1-flash-economy", "opendesign", "deepseek-v4.1-flash-eco"},
+		{"deepseek-v4.1-flash-1214", "opendesign", "deepseek-v4-1-flash"},
+		{"hy4.1-flash", "opendesign", "hy4-1-flash"},
+		{"claude-haiku-5-5", "opendesign", "claude-haiku-5-5"},
+		{"kimi-k3.2-flash", "opendesign", "kimi-k3-2-flash"},
+	}
+	for _, c := range cases {
+		if got := modelmap.Canonical(c.provider, c.raw); got != c.canonical {
+			t.Fatalf("Canonical(%q,%q) = %q, want %q", c.provider, c.raw, got, c.canonical)
+		}
+		if got := modelmap.Raw(c.canonical, c.provider); got != c.raw {
+			t.Fatalf("Raw(%q,%q) = %q, want %q", c.canonical, c.provider, got, c.raw)
+		}
+		if !modelmap.IsMapped(c.provider, c.raw) {
+			t.Fatalf("IsMapped(%q,%q) = false, want true", c.provider, c.raw)
+		}
+	}
+}
+
+func TestCanonicalAndRawIdentityForUnmapped(t *testing.T) {
+	if got := modelmap.Canonical("openkodo", "deepseek-v4.1-flash-economy-1214"); got != "deepseek-v4.1-flash-economy-1214" {
+		t.Fatalf("unmapped Canonical = %q", got)
+	}
+	if got := modelmap.Raw("deepseek-v4.1-flash-economy-1214", "openkodo"); got != "deepseek-v4.1-flash-economy-1214" {
+		t.Fatalf("unmapped Raw = %q", got)
+	}
+	if modelmap.IsMapped("vercel", "kimi-k3") {
+		t.Fatal("IsMapped for unmapped raw ID = true")
+	}
+}
+
+func TestAliasesHaveNoReverseCollisions(t *testing.T) {
+	seen := map[string]string{}
+	for canonical, byProvider := range modelmap.Aliases {
+		for provider, raw := range byProvider {
+			key := provider + ":" + raw
+			if prev, ok := seen[key]; ok {
+				t.Fatalf("reverse collision %s: %q and %q", key, prev, canonical)
+			}
+			seen[key] = canonical
+		}
+	}
+}
