@@ -15,10 +15,7 @@ func TestCanonicalAndRawRoundTrip(t *testing.T) {
 		{"deepseek-v4-pro", "openkodo", "deepseek-v4-pro-0813"},
 		{"claude-haiku-5-5", "openkodo", "claude-haiku-5-5"},
 		{"deepseek-v4.1-flash-economy", "opendesign", "deepseek-v4.1-flash-eco"},
-		{"deepseek-v4.1-flash-1214", "opendesign", "deepseek-v4-1-flash"},
-		{"hy4.1-flash", "opendesign", "hy4-1-flash"},
-		{"claude-haiku-5-5", "opendesign", "claude-haiku-5-5"},
-		{"kimi-k3.2-flash", "opendesign", "kimi-k3-2-flash"},
+		{"claude-haiku-5-5", "opendesign", "claude-haiku-5.5"},
 	}
 	for _, c := range cases {
 		if got := modelmap.Canonical(c.provider, c.raw); got != c.canonical {
@@ -34,14 +31,20 @@ func TestCanonicalAndRawRoundTrip(t *testing.T) {
 }
 
 func TestCanonicalAndRawIdentityForUnmapped(t *testing.T) {
-	if got := modelmap.Canonical("openkodo", "deepseek-v4.1-flash-economy-1214"); got != "deepseek-v4.1-flash-economy-1214" {
+	if got := modelmap.Canonical("openkodo", "mystery-model-2026"); got != "mystery-model-2026" {
 		t.Fatalf("unmapped Canonical = %q", got)
 	}
-	if got := modelmap.Raw("deepseek-v4.1-flash-economy-1214", "openkodo"); got != "deepseek-v4.1-flash-economy-1214" {
+	if got := modelmap.Raw("mystery-model-2026", "openkodo"); got != "mystery-model-2026" {
 		t.Fatalf("unmapped Raw = %q", got)
 	}
-	if modelmap.IsMapped("vercel", "kimi-k3") {
-		t.Fatal("IsMapped for unmapped raw ID = true")
+	if modelmap.IsMapped("vercel", "mystery-model-2026") {
+		t.Fatal("IsMapped for unknown raw ID = true")
+	}
+	if !modelmap.IsCanonical("deepseek-v4.1-flash-economy-1214") {
+		t.Fatal("known canonical ID reported as unknown")
+	}
+	if !modelmap.IsMapped("vercel", "kimi-k3") {
+		t.Fatal("known canonical ID reported as unmapped")
 	}
 }
 

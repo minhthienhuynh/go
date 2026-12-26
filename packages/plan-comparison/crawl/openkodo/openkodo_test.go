@@ -115,7 +115,7 @@ func TestBuildOpenKodoProviderDataLiteAndGoModelsAndEstimates(t *testing.T) {
 		{"deepseek-v4.1-flash-1017", "DeepSeek V4.1 Flash 1017", true, 1000000, 393216},
 		{"deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash 1214", true, 1000000, 393216},
 		{"deepseek-v4.1-flash-economy", "DeepSeek V4.1 Flash Eco", true, 1000000, 393216},
-		{"claude-haiku-5.5", "Claude Haiku 5.5", true, 1000000, 64000},
+		{"claude-haiku-5-5", "Claude Haiku 5.5", true, 1000000, 64000},
 		{"deepseek-v4.1-flash-economy-1214", "DeepSeek V4.1 Flash Economy 1214", true, 1000000, 393216},
 		{"deepseek-v4-pro", "DeepSeek V4 Pro 0813", false, 1000000, 131072},
 		{"glm-5.3", "GLM-5.3", true, 1000000, 131072},
@@ -166,7 +166,7 @@ func TestBuildOpenKodoProviderDataLiteAndGoModelsAndEstimates(t *testing.T) {
 		"deepseek-v4.1-flash-1017":         {0.15, 0.6, 0.003, nil},
 		"deepseek-v4.1-flash-1214":         {0.15, 0.6, 0.003, nil},
 		"deepseek-v4.1-flash-economy":      {0.15, 0.6, 0.003, nil},
-		"claude-haiku-5.5":                 {0.1, 0.5, 0.01, floatPtr(0.125)},
+		"claude-haiku-5-5":                 {0.1, 0.5, 0.01, floatPtr(0.125)},
 		"deepseek-v4.1-flash-economy-1214": {0.12, 0.48, 0.002, nil},
 		"deepseek-v4-pro":                  {0.66, 1.98, 0.022, nil},
 		"glm-5.3":                          {1.4, 4.4, 0.26, nil},
@@ -276,7 +276,7 @@ func TestBuildOpenKodoProviderDataLiteAndGoModelsAndEstimates(t *testing.T) {
 		"ok-go|deepseek-v4.1-flash-1017":         {120, 57000, 8600, 17000},
 		"ok-go|deepseek-v4.1-flash-1214":         {120, 57000, 8600, 17000},
 		"ok-go|deepseek-v4.1-flash-economy":      {20, 9600, 8600, 9600},
-		"ok-go|claude-haiku-5.5":                 {25, 11000, 8300, 11000},
+		"ok-go|claude-haiku-5-5":                 {25, 11000, 8300, 11000},
 		"ok-go|deepseek-v4.1-flash-economy-1214": {40, 24000, 11000, 22000},
 		"ok-go|deepseek-v4-pro":                  {15, 1500, 1500, 1500},
 		"ok-go|glm-5.3":                          {75, 1800, 450, 900},
@@ -628,6 +628,31 @@ func TestBuildOpenKodoProviderDataFailClosed(t *testing.T) {
 				t.Fatalf("partial data returned on failure: %+v", data)
 			}
 		})
+	}
+}
+
+func TestBuildOpenKodoProviderDataReportsUnmappedRawIDs(t *testing.T) {
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	modelsJSON := []byte(`{"models":[
+		{"code":"glm-5","name":"GLM-5","kind":"chat","is_active":true,"provider":"glm","context_window":204800,"max_output":131072,"capabilities":["text","reasoning"],"input_price_micros_per_mtok":1000000,"output_price_micros_per_mtok":3200000,"cached_input_price_micros_per_mtok":200000},
+		{"code":"mystery-model-2026","name":"Mystery Model 2026","kind":"chat","is_active":true,"provider":"x","context_window":1000000,"max_output":65536,"capabilities":["text","reasoning"],"input_price_micros_per_mtok":100000,"output_price_micros_per_mtok":500000,"cached_input_price_micros_per_mtok":10000}
+	]}`)
+	plansJSON := []byte(`{"plans":[{"code":"lite","price_cents":499,"included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000},{"code":"go","price_cents":990,"included_credits_micros":120000000,"credits_per_5h_micros":18000000,"credits_per_week_micros":36000000}],"model_allowances":{"lite":{"glm-5":25000000},"go":{"glm-5":75000000,"mystery-model-2026":10000000}}}`)
+	data, err := buildViaSource(modelsJSON, plansJSON, now)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if len(data.MappingGaps) != 1 || data.MappingGaps[0] != (models.ModelMapGap{Provider: "openkodo", RawID: "mystery-model-2026"}) {
+		t.Fatalf("MappingGaps = %+v, want one openkodo:mystery-model-2026", data.MappingGaps)
+	}
+	found := false
+	for _, m := range data.Models {
+		if m.ID == "mystery-model-2026" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("unmapped model must still be emitted: %+v", data.Models)
 	}
 }
 

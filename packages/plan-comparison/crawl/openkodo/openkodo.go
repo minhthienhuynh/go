@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"plancomparison/crawl"
+	"plancomparison/crawl/modelmap"
 	"plancomparison/models"
 )
 
@@ -95,18 +96,7 @@ func okRequestsWe(allowanceMicros, costMicros int64) int64 {
 }
 
 func bareOpenKodoID(code string) string {
-	switch code {
-	case "MiniMax-M4":
-		return "minimax-m4"
-	case "claude-haiku-5-5":
-		return "claude-haiku-5.5"
-	case "deepseek-v4-pro-0813":
-		return "deepseek-v4-pro"
-	case "tencent/hy4.1-flash":
-		return "hy4.1-flash"
-	default:
-		return code
-	}
+	return modelmap.Canonical("openkodo", code)
 }
 
 func okFail(format string, args ...any) error {
@@ -209,6 +199,7 @@ func buildProviderData(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time,
 	var outModels []models.AIModel
 	var pricing []models.ModelPricing
 	var resolved []resolvedModel
+	var gaps []models.ModelMapGap
 	seen := make(map[string]bool, len(required))
 	canonicalOwner := make(map[string]string, len(required))
 
@@ -236,6 +227,9 @@ func buildProviderData(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time,
 		}
 
 		bareID := bareOpenKodoID(m.Code)
+		if !modelmap.IsMapped("openkodo", m.Code) {
+			gaps = append(gaps, models.ModelMapGap{Provider: "openkodo", RawID: m.Code})
+		}
 		if owner, exists := canonicalOwner[bareID]; exists {
 			return models.ProviderSyncData{}, okFail("models %q and %q map to the same canonical ID %q", owner, m.Code, bareID)
 		}
@@ -356,10 +350,11 @@ func buildProviderData(modelsJSON []byte, plansJSON []byte, fetchedAt time.Time,
 	}
 
 	return models.ProviderSyncData{
-		Provider:   provider,
-		Plans:      []models.Plan{litePlan, goPlan},
-		Models:     outModels,
-		Pricing:    pricing,
-		PlanModels: estimates,
+		Provider:    provider,
+		Plans:       []models.Plan{litePlan, goPlan},
+		Models:      outModels,
+		Pricing:     pricing,
+		PlanModels:  estimates,
+		MappingGaps: gaps,
 	}, nil
 }
