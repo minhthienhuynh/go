@@ -24,7 +24,7 @@ func New(f crawl.Fetcher) *Source {
 func (*Source) ID() string          { return models.DefaultOpenKodoProvider().ID }
 func (*Source) Authoritative() bool { return false }
 
-// Build fetches both public API payloads (required) and builds Lite sync data.
+// Build fetches both public API payloads (required) and builds Lite/Go sync data.
 func (s *Source) Build(ctx context.Context, now time.Time) (models.ProviderSyncData, error) {
 	modelsJSON, plansJSON, err := crawl.FetchPair(ctx, s.Fetch, crawl.OpenKodoModelsURL, crawl.OpenKodoPlansURL)
 	if err != nil {
