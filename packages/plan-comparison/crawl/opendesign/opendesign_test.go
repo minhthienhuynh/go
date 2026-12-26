@@ -140,7 +140,7 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 		"kimi-k2.7-code",
 		"hy4-flash",
 		"hy4-preview",
-		"claude-haiku-5.5",
+		"claude-haiku-5-5",
 		"mimo-v2.6-pro",
 		"gpt-6-luna",
 		"minimax-m4",
@@ -209,7 +209,7 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 		"kimi-k2.7-code":               {0.9025, 3.8, 0.1805},
 		"hy4-flash":                    {0.0665, 0.26695, 0.00285},
 		"hy4-preview":                  {0.7923, 2.37595, 0.0399},
-		"claude-haiku-5.5":             {0.095, 0.475, 0.0095},
+		"claude-haiku-5-5":             {0.095, 0.475, 0.0095},
 		"mimo-v2.6-pro":                {0.435, 0.87, 0.0036},
 		"gpt-6-luna":                   {0.095, 0.475, 0.0095},
 		"minimax-m4":                   {0.8, 3.1, 0.05},
@@ -233,7 +233,7 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 		"kimi-k2.7-code":               60,
 		"hy4-flash":                    60,
 		"hy4-preview":                  60,
-		"claude-haiku-5.5":             15,
+		"claude-haiku-5-5":             15,
 		"mimo-v2.6-pro":                15,
 		"gpt-6-luna":                   15,
 		"minimax-m4":                   60,
@@ -267,6 +267,26 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 		if pm.FetchedAt == nil || !pm.FetchedAt.Equal(now) {
 			t.Fatalf("%s fetched_at = %v, want %v", pm.ModelID, pm.FetchedAt, now)
 		}
+	}
+}
+
+func TestBuildOpenDesignProviderDataReportsUnmappedUsageKey(t *testing.T) {
+	usage := openDesignUsageHTML(false)
+	extra := `<div class="dpu-row" role="row" data-usage-model="brand-new-od:regular"><span class="dpu-model"><strong>Brand New OD</strong></span><span class="dpu-number"><span data-usage-value="go">1,000</span></span><span class="dpu-number"><span data-usage-value="go">$10</span></span></div>`
+	usage = strings.Replace(usage, `<div class="dpu-row dpu-head"`, extra+`<div class="dpu-row dpu-head"`, 1)
+	if !strings.Contains(usage, "brand-new-od") {
+		t.Fatal("test fixture: extra usage row was not inserted")
+	}
+	data, err := buildViaSource(usage, openDesignModelsHTML(false), time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	want := models.ModelMapGap{Provider: "opendesign", RawID: "brand-new-od"}
+	if len(data.MappingGaps) != 1 || data.MappingGaps[0] != want {
+		t.Fatalf("MappingGaps = %+v, want %+v", data.MappingGaps, want)
+	}
+	if len(data.Models) != 17 {
+		t.Fatalf("models = %d, want 17 known Go models", len(data.Models))
 	}
 }
 

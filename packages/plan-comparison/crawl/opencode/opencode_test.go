@@ -401,6 +401,23 @@ func TestParseOpenCodeAPICacheWriteObjectMap(t *testing.T) {
 	}
 }
 
+func TestParseOpenCodeAPIReportsUnmappedRawID(t *testing.T) {
+	payload := []byte(`{"object":"list","data":[
+		{"id":"brand-new-model","type":"chat","name":"Brand New Model","go":{"monthly_usage":{"go":30}}}
+	]}`)
+	res, err := opencode.ParseOpenCodeAPI(payload)
+	if err != nil {
+		t.Fatalf("ParseOpenCodeAPI: %v", err)
+	}
+	want := models.ModelMapGap{Provider: "opencode", RawID: "brand-new-model"}
+	if len(res.MappingGaps) != 1 || res.MappingGaps[0] != want {
+		t.Fatalf("MappingGaps = %+v, want %+v", res.MappingGaps, want)
+	}
+	if len(res.Models) != 1 || res.Models[0].ID != "brand-new-model" {
+		t.Fatalf("unmapped model must still be emitted: %+v", res.Models)
+	}
+}
+
 func TestParseOpenCodeAPIModelIdentity(t *testing.T) {
 	payload := []byte(`{"object":"list","data":[
 		{"id":"gpt-6-luna-decision","canonical_id":"openai/gpt-6-luna","type":"chat","name":"GPT-6 Luna Decision","go":{"monthly_usage":{"go":111}}},

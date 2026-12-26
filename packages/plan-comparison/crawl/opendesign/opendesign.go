@@ -11,6 +11,7 @@ import (
 	"golang.org/x/net/html"
 
 	"plancomparison/crawl"
+	"plancomparison/crawl/modelmap"
 	"plancomparison/models"
 )
 
@@ -19,7 +20,7 @@ var goModelOrder = []string{
 	"kimi-k2.7-code",
 	"hy4-flash",
 	"hy4-preview",
-	"claude-haiku-5.5",
+	"claude-haiku-5-5",
 	"mimo-v2.6-pro",
 	"gpt-6-luna",
 	"minimax-m4",
@@ -34,16 +35,12 @@ var goModelOrder = []string{
 	"deepseek-v4.1-flash-economy",
 }
 
-var routerModelIDToCanonical = map[string]string{
-	"deepseek-v4.1-flash-eco": "deepseek-v4.1-flash-economy",
-}
-
 var usageKeyToID = map[string]string{
 	"deepseek-v4-1-flash":     "deepseek-v4.1-flash-1214",
 	"kimi-k3-2-flash":         "kimi-k3.2-flash",
 	"glm-5-3-flash":           "glm-5.3-flash",
 	"hy4-1-flash":             "hy4.1-flash",
-	"claude-haiku-5-5":        "claude-haiku-5.5",
+	"claude-haiku-5-5":        "claude-haiku-5-5",
 	"minimax-m3-1-flash":      "minimax-m3.1-flash",
 	"mimo-v2-6-pro":           "mimo-v2.6-pro",
 	"mimo-v2-6-flash":         "mimo-v2.6-flash",
@@ -69,11 +66,11 @@ func emptyResult() error {
 // catalog into od-go models, pricing rows, and monthly credits. OpenDesign
 // publishes no request estimator, so native request estimates stay nil.
 func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, sourceURL string) (models.ProviderSyncData, error) {
-	usageRows, err := parseUsageRows(usageHTML)
+	usageRows, usageGaps, err := parseUsageRows(usageHTML)
 	if err != nil {
 		return models.ProviderSyncData{}, err
 	}
-	routerRows, err := parseRouterModels(modelsHTML)
+	routerRows, routerGaps, err := parseRouterModels(modelsHTML)
 	if err != nil {
 		return models.ProviderSyncData{}, err
 	}
@@ -93,6 +90,7 @@ func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, source
 	outModels := make([]models.AIModel, 0, len(goModelOrder))
 	pricing := make([]models.ModelPricing, 0, len(goModelOrder))
 	estimates := make([]models.PlanModelEstimate, 0, len(goModelOrder))
+	gaps := append(append([]models.ModelMapGap{}, usageGaps...), routerGaps...)
 
 	for _, id := range goModelOrder {
 		credits, hasUsage := usageRows[id]
@@ -136,25 +134,40 @@ func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, source
 	}
 
 	return models.ProviderSyncData{
-		Provider:   provider,
-		Plans:      []models.Plan{plan},
-		Models:     outModels,
-		Pricing:    pricing,
-		PlanModels: estimates,
+		Provider:    provider,
+		Plans:       []models.Plan{plan},
+		Models:      outModels,
+		Pricing:     pricing,
+		PlanModels:  estimates,
+		MappingGaps: dedupeGaps(gaps),
 	}, nil
 }
 
-func parseUsageRows(usageHTML []byte) (map[string]float64, error) {
+func dedupeGaps(gaps []models.ModelMapGap) []models.ModelMapGap {
+	seen := make(map[models.ModelMapGap]struct{}, len(gaps))
+	out := make([]models.ModelMapGap, 0, len(gaps))
+	for _, gap := range gaps {
+		if _, ok := seen[gap]; ok {
+			continue
+		}
+		seen[gap] = struct{}{}
+		out = append(out, gap)
+	}
+	return out
+}
+
+func parseUsageRows(usageHTML []byte) (map[string]float64, []models.ModelMapGap, error) {
 	doc, err := html.Parse(bytes.NewReader(usageHTML))
 	if err != nil {
-		return nil, emptyResult()
+		return nil, nil, emptyResult()
 	}
 	section := findUsageSection(doc)
 	if section == nil {
-		return nil, emptyResult()
+		return nil, nil, emptyResult()
 	}
 
 	rows := map[string]float64{}
+	var gaps []models.ModelMapGap
 	var rowNodes []*html.Node
 	walk(section, func(n *html.Node) {
 		if n.Type == html.ElementNode && n.Data == "div" && hasClass(n, "dpu-row") {
@@ -184,7 +197,7 @@ func parseUsageRows(usageHTML []byte) (map[string]float64, error) {
 			} else if hasAttr(row, "data-eco-usage-row") {
 				rawKey = "deepseek-v4-1-flash-eco"
 			} else {
-				return nil, emptyResult()
+				return nil, nil, emptyResult()
 			}
 		}
 
@@ -193,10 +206,13 @@ func parseUsageRows(usageHTML []byte) (map[string]float64, error) {
 			modelID = rawKey
 		}
 		if !isGoModel(modelID) {
-			return nil, emptyResult()
+			if !modelmap.IsMapped("opendesign", rawKey) {
+				gaps = append(gaps, models.ModelMapGap{Provider: "opendesign", RawID: rawKey})
+			}
+			continue
 		}
 		if _, dup := rows[modelID]; dup {
-			return nil, emptyResult()
+			return nil, nil, emptyResult()
 		}
 
 		name := ""
@@ -206,7 +222,7 @@ func parseUsageRows(usageHTML []byte) (map[string]float64, error) {
 			}
 		})
 		if name == "" {
-			return nil, emptyResult()
+			return nil, nil, emptyResult()
 		}
 
 		var usdValues []string
@@ -221,28 +237,29 @@ func parseUsageRows(usageHTML []byte) (map[string]float64, error) {
 			}
 		})
 		if len(usdValues) != 1 {
-			return nil, emptyResult()
+			return nil, nil, emptyResult()
 		}
 		credits, err := parsePrice(usdValues[0])
 		if err != nil || credits <= 0 {
-			return nil, emptyResult()
+			return nil, nil, emptyResult()
 		}
 		rows[modelID] = credits
 	}
 
 	if len(rows) != len(goModelOrder) {
-		return nil, emptyResult()
+		return nil, nil, emptyResult()
 	}
-	return rows, nil
+	return rows, gaps, nil
 }
 
-func parseRouterModels(modelsHTML []byte) (map[string]routerModel, error) {
+func parseRouterModels(modelsHTML []byte) (map[string]routerModel, []models.ModelMapGap, error) {
 	doc, err := html.Parse(bytes.NewReader(modelsHTML))
 	if err != nil {
-		return nil, emptyResult()
+		return nil, nil, emptyResult()
 	}
 
 	out := map[string]routerModel{}
+	var gaps []models.ModelMapGap
 	walk(doc, func(n *html.Node) {
 		if n.Type != html.ElementNode {
 			return
@@ -251,11 +268,11 @@ func parseRouterModels(modelsHTML []byte) (map[string]routerModel, error) {
 		if !hasID || rawID == "" {
 			return
 		}
-		id := rawID
-		if canonical, ok := routerModelIDToCanonical[rawID]; ok {
-			id = canonical
-		}
+		id := modelmap.Canonical("opendesign", rawID)
 		if !isGoModel(id) {
+			if !modelmap.IsMapped("opendesign", rawID) {
+				gaps = append(gaps, models.ModelMapGap{Provider: "opendesign", RawID: rawID})
+			}
 			return
 		}
 		typ, _ := attrVal(n, "data-type")
@@ -319,9 +336,9 @@ func parseRouterModels(modelsHTML []byte) (map[string]routerModel, error) {
 	})
 
 	if len(out) != len(goModelOrder) {
-		return nil, emptyResult()
+		return nil, nil, emptyResult()
 	}
-	return out, nil
+	return out, gaps, nil
 }
 
 func findUsageSection(doc *html.Node) *html.Node {

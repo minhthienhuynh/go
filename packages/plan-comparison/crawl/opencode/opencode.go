@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"plancomparison/crawl/modelmap"
 	"plancomparison/models"
 )
 
@@ -28,18 +29,11 @@ type OpenCodeAPIResult struct {
 	MonthlyLimits map[string]map[string]float64
 	BaseRates     map[string]OpenCodeBaseRates
 	GoRequests    map[string]float64
+	MappingGaps   []models.ModelMapGap
 }
 
 var openCodePlanKeyToID = map[string]string{
 	"go": "oc-go",
-}
-
-// OpenCode API ids are model identities; serving variants such as
-// deepseek-v4.1-flash-fast keep their own id. These aliases join ids whose
-// spelling differs from the canonical DB model id used by other providers.
-var openCodeModelIDAliases = map[string]string{
-	"deepseek-v4.1-flash": "deepseek-v4.1-flash-1214",
-	"hy4-flash":           "hy4.1-flash",
 }
 
 type openCodeAPIEnvelope struct {
@@ -197,9 +191,9 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 		if apiID == "" {
 			continue
 		}
-		modelID := openCodeModelIDAliases[apiID]
-		if modelID == "" {
-			modelID = apiID
+		modelID := modelmap.Canonical("opencode", apiID)
+		if !modelmap.IsMapped("opencode", apiID) {
+			res.MappingGaps = append(res.MappingGaps, models.ModelMapGap{Provider: "opencode", RawID: apiID})
 		}
 		next := ocCandidate{item: item, apiID: apiID, planLimits: planLimits}
 		prev, exists := candidates[modelID]

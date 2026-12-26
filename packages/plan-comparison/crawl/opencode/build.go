@@ -83,11 +83,12 @@ func buildProviderData(apiJSON []byte, fetchedAt time.Time, sourceURL string) (m
 	pricing := dedupePricing(apiRes.Pricing, seenModels)
 
 	return models.ProviderSyncData{
-		Provider:   models.DefaultProvider(),
-		Plans:      plans,
-		Models:     modelsRows,
-		Pricing:    pricing,
-		PlanModels: planModels,
+		Provider:    models.DefaultProvider(),
+		Plans:       plans,
+		Models:      modelsRows,
+		Pricing:     pricing,
+		PlanModels:  planModels,
+		MappingGaps: apiRes.MappingGaps,
 	}, nil
 }
 
