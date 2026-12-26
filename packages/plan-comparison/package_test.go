@@ -409,7 +409,7 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	if len(props.Database.Pricing) != 22 {
 		t.Fatalf("unexpected pricing in props: got %d", len(props.Database.Pricing))
 	}
-	if len(props.Database.PlanModels) != 24 || props.Database.PlanModels[0].ModelID != "glm-5" {
+	if len(props.Database.PlanModels) != 23 || props.Database.PlanModels[0].ModelID != "glm-5" {
 		t.Fatalf("unexpected plan_models in props: got %d", len(props.Database.PlanModels))
 	}
 	cmdPM := props.Database.PlanModels[0]
@@ -421,12 +421,6 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 		pm.EstPerWeek == nil || *pm.EstPerWeek != 2060 ||
 		pm.EstPerMonth == nil || *pm.EstPerMonth != 4110 {
 		t.Fatalf("expected oc-go API-derived estimates (822, 2060, 4110), got %+v", pm)
-	}
-	plusPM := props.Database.PlanModels[2]
-	if plusPM.PlanID != "oc-go-plus" || plusPM.EstPer5h == nil || *plusPM.EstPer5h != 3290 ||
-		plusPM.EstPerWeek == nil || *plusPM.EstPerWeek != 8220 ||
-		plusPM.EstPerMonth == nil || *plusPM.EstPerMonth != 16400 {
-		t.Fatalf("expected oc-go-plus API-derived estimates (3290, 8220, 16400), got %+v", plusPM)
 	}
 	var vcPM *models.PlanModelEstimate
 	for i := range props.Database.PlanModels {
@@ -510,7 +504,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if res.SyncError != nil {
 		t.Fatalf("unexpected SyncError: %q", *res.SyncError)
 	}
-	if len(res.Database.Models) != 18 || len(res.Database.PlanModels) != 24 {
+	if len(res.Database.Models) != 18 || len(res.Database.PlanModels) != 23 {
 		t.Fatalf("unexpected sync result: models=%d planModels=%d", len(res.Database.Models), len(res.Database.PlanModels))
 	}
 
@@ -518,7 +512,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Package.LoadPageData via From: %v", err)
 	}
-	if len(loaded.Database.Models) != 18 || len(loaded.Database.PlanModels) != 24 {
+	if len(loaded.Database.Models) != 18 || len(loaded.Database.PlanModels) != 23 {
 		t.Fatalf("unexpected loaded result: models=%d planModels=%d", len(loaded.Database.Models), len(loaded.Database.PlanModels))
 	}
 }
@@ -584,13 +578,6 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 		dsEst.EstPerWeek == nil || *dsEst.EstPerWeek != 108000 ||
 		dsEst.EstPerMonth == nil || *dsEst.EstPerMonth != 216000 {
 		t.Fatalf("expected deepseek oc-go API-derived estimates (43300, 108000, 216000), got %+v", dsEst)
-	}
-	if dsPlusEst, ok := estByKey["oc-go-plus:deepseek-v4.1-flash-1214"]; !ok ||
-		dsPlusEst.MonthlyCreditsUSD != 200 ||
-		dsPlusEst.EstPer5h == nil || *dsPlusEst.EstPer5h != 86700 ||
-		dsPlusEst.EstPerWeek == nil || *dsPlusEst.EstPerWeek != 217000 ||
-		dsPlusEst.EstPerMonth == nil || *dsPlusEst.EstPerMonth != 434000 {
-		t.Fatalf("expected deepseek oc-go-plus API-derived estimates (86700, 217000, 434000), got %+v", dsPlusEst)
 	}
 	if cmdDSEst, ok := estByKey["cmd-go:deepseek-v4.1-flash-1214"]; !ok || cmdDSEst.EstPerMonth == nil || *cmdDSEst.EstPerMonth != 25600 {
 		t.Fatalf("expected deepseek cmd-go estimates, got %+v", cmdDSEst)
@@ -811,7 +798,6 @@ func TestPackageSeederScheduleAndStartupValidation(t *testing.T) {
 	client.AssertDatabaseHas("plan_comparison_providers", db.Values{"id": "opencode"})
 	client.AssertDatabaseHas("plan_comparison_providers", db.Values{"id": "command-code"})
 	client.AssertDatabaseHas("plan_comparison_plans", db.Values{"id": "oc-go"})
-	client.AssertDatabaseHas("plan_comparison_plans", db.Values{"id": "oc-go-plus"})
 	client.AssertDatabaseHas("plan_comparison_plans", db.Values{"id": "cmd-go"})
 
 	client.Command("schedule:list").

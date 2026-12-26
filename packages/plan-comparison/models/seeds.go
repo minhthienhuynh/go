@@ -65,11 +65,6 @@ func DefaultPlan() Plan {
 	return newOpenCodePlan("oc-go", "OpenCode Go", 10, 60)
 }
 
-// DefaultGoPlusPlan returns the canonical OpenCode Go Plus subscription plan row.
-func DefaultGoPlusPlan() Plan {
-	return newOpenCodePlan("oc-go-plus", "OpenCode Go Plus", 40, 240)
-}
-
 // DefaultCommandCodeGoPlan returns the canonical Command Code Go Plan row.
 func DefaultCommandCodeGoPlan() Plan {
 	limit5h := 3.0
@@ -232,7 +227,6 @@ func DefaultOpenDesignGoPlan() Plan {
 func DefaultPlans() []Plan {
 	return []Plan{
 		DefaultPlan(),
-		DefaultGoPlusPlan(),
 		DefaultCommandCodeGoPlan(),
 		DefaultCommandCodeGoatPlan(),
 		DefaultOpenKodoLitePlan(),

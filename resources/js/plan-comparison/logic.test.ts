@@ -692,15 +692,6 @@ describe('normalizePlanComparisonDatabase', () => {
                 limit_monthly_usd: 120,
             },
             {
-                id: 'oc-go-plus',
-                provider_id: 'opencode',
-                name: 'OpenCode Go Plus',
-                monthly_price_usd: 40,
-                monthly_credit_usd: 240,
-                has_api_access: true,
-                limit_monthly_usd: 240,
-            },
-            {
                 id: 'ok-lite',
                 provider_id: 'openkodo',
                 name: 'Lite',
@@ -736,49 +727,26 @@ describe('normalizePlanComparisonDatabase', () => {
             intelThreshold: DEFAULT_INTEL_THRESHOLD,
         });
 
-        expect(normalized.planCards.map((card) => card.id)).toEqual([
-            'cmd-go',
-            'oc-go',
-            'oc-go-plus',
-            'ok-lite',
-            'ok-go',
-            'vc-pass',
-        ]);
+        expect(normalized.planCards.map((card) => card.id)).toEqual(['cmd-go', 'oc-go', 'ok-lite', 'ok-go', 'vc-pass']);
     });
 
-    it('pairs standard and peak pricing from the same provider and computes 3-plan cards cleanly', () => {
+    it('pairs standard and peak pricing from the same provider and computes 2-plan cards cleanly', () => {
         const db = sampleDatabase();
         db.providers.push({ id: 'command-code', name: 'Command Code' });
-        db.plans.push(
-            {
-                id: 'cmd-go',
-                provider_id: 'command-code',
-                name: 'Go Plan',
-                monthly_price_usd: 1,
-                monthly_credit_usd: 10,
-                has_api_access: false,
-                limit_5h_usd: 3,
-                limit_weekly_usd: 6,
-                limit_monthly_usd: 10,
-                limit_5h_percent: 30,
-                limit_weekly_percent: 60,
-                limit_monthly_percent: 100,
-            },
-            {
-                id: 'oc-go-plus',
-                provider_id: 'opencode',
-                name: 'OpenCode Go Plus',
-                monthly_price_usd: 40,
-                monthly_credit_usd: 240,
-                has_api_access: true,
-                limit_5h_usd: 48,
-                limit_weekly_usd: 120,
-                limit_monthly_usd: 240,
-                limit_5h_percent: 20,
-                limit_weekly_percent: 50,
-                limit_monthly_percent: 100,
-            },
-        );
+        db.plans.push({
+            id: 'cmd-go',
+            provider_id: 'command-code',
+            name: 'Go Plan',
+            monthly_price_usd: 1,
+            monthly_credit_usd: 10,
+            has_api_access: false,
+            limit_5h_usd: 3,
+            limit_weekly_usd: 6,
+            limit_monthly_usd: 10,
+            limit_5h_percent: 30,
+            limit_weekly_percent: 60,
+            limit_monthly_percent: 100,
+        });
         // Model 'glm-5.10' only had opencode standard in sampleDatabase; insert command-code standard FIRST + peak
         // so cross-provider naive overwrite would corrupt pairing, plus command-code-only model test on glm-5.2
         db.pricing = [
@@ -825,12 +793,6 @@ describe('normalizePlanComparisonDatabase', () => {
                 monthly_credits_usd: 6,
                 est_per_month: 2400,
             },
-            {
-                plan_id: 'oc-go-plus',
-                model_id: 'glm-5.2',
-                monthly_credits_usd: 40,
-                est_per_month: 2400,
-            },
         );
 
         const normalized = normalizePlanComparisonDatabase(db, {
@@ -839,7 +801,7 @@ describe('normalizePlanComparisonDatabase', () => {
             hideLowIntel: false,
             intelThreshold: DEFAULT_INTEL_THRESHOLD,
         });
-        expect(normalized.planCards).toHaveLength(3);
+        expect(normalized.planCards).toHaveLength(2);
         const cmdCard = normalized.planCards.find((c) => c.id === 'cmd-go');
         expect(cmdCard?.limitPercent).toEqual({ '5h': 30, weekly: 60, monthly: 100 });
         expect(cmdCard?.creditRange).toEqual({ min: 6, max: 10 });
@@ -2083,18 +2045,16 @@ describe('createCreditBarChartDefinition', () => {
 
         const db = sampleDatabase();
         db.plans.push({
-            id: 'oc-go-plus',
-            provider_id: 'opencode',
-            name: 'OpenCode Go Plus',
-            monthly_price_usd: 40,
-            monthly_credit_usd: 240,
+            id: 'ok-go',
+            provider_id: 'openkodo',
+            name: 'Go',
+            monthly_price_usd: 9.9,
+            monthly_credit_usd: 120,
             has_api_access: true,
-            limit_5h_usd: 48,
-            limit_weekly_usd: 120,
-            limit_monthly_usd: 240,
+            limit_monthly_usd: 120,
         });
         db.plan_models.push({
-            plan_id: 'oc-go-plus',
+            plan_id: 'ok-go',
             model_id: 'glm-5.2',
             monthly_credits_usd: 40,
             est_per_month: 600,
@@ -2129,8 +2089,8 @@ describe('createCreditBarChartDefinition', () => {
         expect(collectLabels(reqScene.nodes)).toEqual(['600 req', '600 req', '3K req']);
 
         const goBar = reqScene.points.find((p) => (p.datum as { key?: string }).key === 'glm-5.2:oc-go')!;
-        const plusBar = reqScene.points.find((p) => (p.datum as { key?: string }).key === 'glm-5.2:oc-go-plus')!;
-        expect(Math.abs(plusBar.y - goBar.y)).toBeGreaterThan(2);
+        const otherBar = reqScene.points.find((p) => (p.datum as { key?: string }).key === 'glm-5.2:ok-go')!;
+        expect(Math.abs(otherBar.y - goBar.y)).toBeGreaterThan(2);
 
         type RectNode = Extract<SceneNode, { kind: 'rect' }>;
         const rects: RectNode[] = [];
@@ -2334,25 +2294,20 @@ describe('createRequestDotChartDefinition', () => {
         expect(scene.scales.x.ticks.some((t) => t.value === 1000)).toBe(true);
     });
 
-    it('renders OpenCode Go and OpenCode Go Plus side-by-side with resolved colors', () => {
+    it('renders resolved colors and separate plan lanes for two plans', () => {
         const db = sampleDatabase();
-        const plusPlan = {
-            id: 'oc-go-plus',
-            provider_id: 'opencode',
-            name: 'OpenCode Go Plus',
-            monthly_price_usd: 40,
-            monthly_credit_usd: 240,
+        const secondPlan = {
+            id: 'ok-go',
+            provider_id: 'openkodo',
+            name: 'Go',
+            monthly_price_usd: 9.9,
+            monthly_credit_usd: 120,
             has_api_access: true,
-            limit_5h_usd: 48,
-            limit_weekly_usd: 120,
-            limit_monthly_usd: 240,
-            limit_5h_percent: 20,
-            limit_weekly_percent: 50,
-            limit_monthly_percent: 100,
+            limit_monthly_usd: 120,
         };
-        db.plans.push(plusPlan);
+        db.plans.push(secondPlan);
         db.plan_models.push({
-            plan_id: 'oc-go-plus',
+            plan_id: 'ok-go',
             model_id: 'glm-5.2',
             monthly_credits_usd: 40,
             est_per_5h: 400,
@@ -2360,11 +2315,11 @@ describe('createRequestDotChartDefinition', () => {
             est_per_month: 2000,
         });
 
-        expect(resolvePlanMeta(plusPlan)).toEqual({
-            planId: 'oc-go-plus',
-            providerId: 'opencode',
-            label: 'OpenCode Go Plus',
-            color: 'var(--pc-plan-oc-go-plus)',
+        expect(resolvePlanMeta(secondPlan)).toEqual({
+            planId: 'ok-go',
+            providerId: 'openkodo',
+            label: 'OpenKodo Go',
+            color: 'var(--pc-plan-ok-go)',
         });
 
         const normalized = normalizePlanComparisonDatabase(db, {
@@ -2373,7 +2328,7 @@ describe('createRequestDotChartDefinition', () => {
             hideLowIntel: false,
             intelThreshold: DEFAULT_INTEL_THRESHOLD,
         });
-        expect(normalized.selectedPlans.map((p) => p.planId)).toEqual(['oc-go', 'oc-go-plus']);
+        expect(normalized.selectedPlans.map((p) => p.planId)).toEqual(['oc-go', 'ok-go']);
 
         const barData = buildCreditBarData(normalized.creditRows, normalized.selectedPlans);
         expect(
@@ -2389,10 +2344,10 @@ describe('createRequestDotChartDefinition', () => {
                 credit: 10,
             },
             {
-                key: 'glm-5.2:oc-go-plus',
+                key: 'glm-5.2:ok-go',
                 modelId: 'glm-5.2',
-                planId: 'oc-go-plus',
-                planLabel: 'OpenCode Go Plus',
+                planId: 'ok-go',
+                planLabel: 'OpenKodo Go',
                 credit: 40,
             },
         ]);

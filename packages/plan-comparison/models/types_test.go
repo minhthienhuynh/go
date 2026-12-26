@@ -172,7 +172,7 @@ func TestDefaultOpenKodoSeedRows(t *testing.T) {
 		t.Fatalf("expected openkodo, tokenharbor, vercel then opendesign appended to providers, got %+v", providers)
 	}
 	plans := models.DefaultPlans()
-	if len(plans) != 9 || plans[4].ID != "ok-lite" || plans[5].ID != "ok-go" || plans[6].ID != "th-agent" || plans[7].ID != "vc-pass" || plans[8].ID != "od-go" {
+	if len(plans) != 8 || plans[3].ID != "ok-lite" || plans[4].ID != "ok-go" || plans[5].ID != "th-agent" || plans[6].ID != "vc-pass" || plans[7].ID != "od-go" {
 		t.Fatalf("expected ok-lite, ok-go, th-agent, vc-pass then od-go appended to plans, got %+v", plans)
 	}
 }
@@ -249,7 +249,7 @@ func TestDefaultCommandCodeGoatSeedRows(t *testing.T) {
 	}
 
 	plans := models.DefaultPlans()
-	if len(plans) != 9 || plans[3].ID != "cmd-goat" || plans[4].ID != "ok-lite" || plans[5].ID != "ok-go" || plans[6].ID != "th-agent" || plans[7].ID != "vc-pass" || plans[8].ID != "od-go" {
+	if len(plans) != 8 || plans[2].ID != "cmd-goat" || plans[3].ID != "ok-lite" || plans[4].ID != "ok-go" || plans[5].ID != "th-agent" || plans[6].ID != "vc-pass" || plans[7].ID != "od-go" {
 		t.Fatalf("expected cmd-goat after cmd-go, then ok-lite, ok-go, th-agent, vc-pass, od-go, got %+v", plans)
 	}
 }

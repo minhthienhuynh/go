@@ -12,32 +12,32 @@ var defaultOpenCodeShape = requestShape{input: 800, cached: 65000, output: 250}
 
 // Transcribed from the OpenCode Console landing script; keyed by bare API id.
 var openCodeShapes = map[string]requestShape{
-	"grok-4.7":                   {input: 390, cached: 32500, output: 120},
-	"glm-5.3-flash":              {input: 1000, cached: 55000, output: 200},
-	"glm-5.3":                    {input: 700, cached: 52000, output: 150},
-	"glm-5.4":                    {input: 700, cached: 52000, output: 150},
-	"glm-5.2":                    {input: 700, cached: 52000, output: 150},
-	"gpt-6-luna":                 {input: 1000, cached: 50000, output: 220},
-	"gpt-5.6-luna":               {input: 1000, cached: 50000, output: 220},
-	"claude-haiku-5-5":           {input: 1100, cached: 55000, output: 240},
-	"kimi-k3.1-pro":              {input: 1050, cached: 76500, output: 300},
-	"kimi-k3":                    {input: 1050, cached: 76500, output: 300},
-	"longcat-2.5":                {input: 920, cached: 88900, output: 200},
-	"step-5":                     {input: 1000, cached: 55000, output: 200},
-	"step-5-preview":             {input: 1000, cached: 55000, output: 200},
-	"deepseek-v4.1-flash":        {input: 410, cached: 71300, output: 310},
-	"deepseek-v4-pro":            {input: 750, cached: 82000, output: 290},
-	"minimax-m3.1-flash":         {input: 500, cached: 49400, output: 360},
-	"minimax-m3":                 {input: 510, cached: 56000, output: 190},
-	"minimax-m4":                 {input: 510, cached: 56000, output: 190},
-	"mimo-v2.6-flash":            {input: 830, cached: 71500, output: 295},
-	"mimo-v2.6-pro":              {input: 790, cached: 86000, output: 305},
-	"qwen4-max":                  {input: 420, cached: 66000, output: 200},
-	"qwen3.8-max":                {input: 420, cached: 66000, output: 200},
-	"qwen3.8-flash":              {input: 600, cached: 58000, output: 200},
-	"qwen3.7-plus":               {input: 500, cached: 57000, output: 190},
-	"hy4":                        {input: 830, cached: 71500, output: 295},
-	"hy4-flash":                  {input: 410, cached: 71300, output: 310},
+	"grok-4.7":            {input: 390, cached: 32500, output: 120},
+	"glm-5.3-flash":       {input: 1000, cached: 55000, output: 200},
+	"glm-5.3":             {input: 700, cached: 52000, output: 150},
+	"glm-5.4":             {input: 700, cached: 52000, output: 150},
+	"glm-5.2":             {input: 700, cached: 52000, output: 150},
+	"gpt-6-luna":          {input: 1000, cached: 50000, output: 220},
+	"gpt-5.6-luna":        {input: 1000, cached: 50000, output: 220},
+	"claude-haiku-5-5":    {input: 1100, cached: 55000, output: 240},
+	"kimi-k3.1-pro":       {input: 1050, cached: 76500, output: 300},
+	"kimi-k3":             {input: 1050, cached: 76500, output: 300},
+	"longcat-2.5":         {input: 920, cached: 88900, output: 200},
+	"step-5":              {input: 1000, cached: 55000, output: 200},
+	"step-5-preview":      {input: 1000, cached: 55000, output: 200},
+	"deepseek-v4.1-flash": {input: 410, cached: 71300, output: 310},
+	"deepseek-v4-pro":     {input: 750, cached: 82000, output: 290},
+	"minimax-m3.1-flash":  {input: 500, cached: 49400, output: 360},
+	"minimax-m3":          {input: 510, cached: 56000, output: 190},
+	"minimax-m4":          {input: 510, cached: 56000, output: 190},
+	"mimo-v2.6-flash":     {input: 830, cached: 71500, output: 295},
+	"mimo-v2.6-pro":       {input: 790, cached: 86000, output: 305},
+	"qwen4-max":           {input: 420, cached: 66000, output: 200},
+	"qwen3.8-max":         {input: 420, cached: 66000, output: 200},
+	"qwen3.8-flash":       {input: 600, cached: 58000, output: 200},
+	"qwen3.7-plus":        {input: 500, cached: 57000, output: 190},
+	"hy4":                 {input: 830, cached: 71500, output: 295},
+	"hy4-flash":           {input: 410, cached: 71300, output: 310},
 }
 
 type openCodePlanUsage struct {
@@ -46,8 +46,7 @@ type openCodePlanUsage struct {
 }
 
 var openCodePlanUsages = map[string]openCodePlanUsage{
-	"oc-go":      {fiveHours: 12, paidPeriod: 60},
-	"oc-go-plus": {fiveHours: 48, paidPeriod: 240},
+	"oc-go": {fiveHours: 12, paidPeriod: 60},
 }
 
 func openCodePlanOI(planID string) float64 {

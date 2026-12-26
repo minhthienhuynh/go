@@ -141,9 +141,9 @@ func TestParseOpenCodeAPIPaidOnlyAndMultipliers(t *testing.T) {
 	}
 
 	if res.MonthlyLimits["deepseek-v4.1-flash-1214"]["oc-go"] != 100 ||
-		res.MonthlyLimits["deepseek-v4.1-flash-1214"]["oc-go-plus"] != 400 ||
 		res.MonthlyLimits["glm-5.3"]["oc-go"] != 60 ||
-		len(res.MonthlyLimits["glm-5.3"]) != 1 {
+		len(res.MonthlyLimits["glm-5.3"]) != 1 ||
+		len(res.MonthlyLimits["deepseek-v4.1-flash-1214"]) != 1 {
 		t.Fatalf("unexpected MonthlyLimits: %+v", res.MonthlyLimits)
 	}
 
@@ -569,8 +569,8 @@ func TestParseOpenCodeAPIKeepsFastVariant(t *testing.T) {
 			if got := res.MonthlyLimits["deepseek-v4.1-flash-1214"]["oc-go"]; got != 100 {
 				t.Fatalf("base oc-go limit = %v, want 100", got)
 			}
-			if got := res.MonthlyLimits["deepseek-v4.1-flash-fast"]; got["oc-go"] != 20 || got["oc-go-plus"] != 80 {
-				t.Fatalf("fast limits = %+v, want oc-go 20 and oc-go-plus 80", got)
+			if got := res.MonthlyLimits["deepseek-v4.1-flash-fast"]; got["oc-go"] != 20 || len(got) != 1 {
+				t.Fatalf("fast limits = %+v, want only oc-go 20", got)
 			}
 			if rates := res.BaseRates["deepseek-v4.1-flash-fast"]; rates.APIID != "deepseek-v4.1-flash-fast" || rates.Input != 0.3 || rates.Output != 1.2 {
 				t.Fatalf("fast base rates = %+v, want APIID deepseek-v4.1-flash-fast with 0.3/1.2", rates)

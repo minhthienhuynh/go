@@ -31,8 +31,7 @@ type OpenCodeAPIResult struct {
 }
 
 var openCodePlanKeyToID = map[string]string{
-	"go":      "oc-go",
-	"go-plus": "oc-go-plus",
+	"go": "oc-go",
 }
 
 // OpenCode API ids are model identities; serving variants such as

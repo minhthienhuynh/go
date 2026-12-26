@@ -49,8 +49,8 @@ func TestOpenCodeSourceFetchesOnlyAPI(t *testing.T) {
 		if len(data.Models) != 1 {
 			t.Fatalf("models = %d, want 1", len(data.Models))
 		}
-		if len(data.PlanModels) != 2 {
-			t.Fatalf("plan models = %d, want 2", len(data.PlanModels))
+		if len(data.PlanModels) != 1 {
+			t.Fatalf("plan models = %d, want 1", len(data.PlanModels))
 		}
 		if !reflect.DeepEqual(fetcher.calls, []string{crawl.OpenCodeAPIURL}) {
 			t.Fatalf("fetch calls = %v, want [%s]", fetcher.calls, crawl.OpenCodeAPIURL)
@@ -61,9 +61,6 @@ func TestOpenCodeSourceFetchesOnlyAPI(t *testing.T) {
 		}
 		if p5, wk, mo := estTriple(t, byPlan["oc-go"]); p5 != 3690 || wk != 9220 || mo != 18400 {
 			t.Fatalf("oc-go glm-5.3 = %v/%v/%v, want 3690/9220/18400", p5, wk, mo)
-		}
-		if p5, wk, mo := estTriple(t, byPlan["oc-go-plus"]); p5 != 14800 || wk != 37000 || mo != 74000 {
-			t.Fatalf("oc-go-plus glm-5.3 = %v/%v/%v, want 14800/37000/74000", p5, wk, mo)
 		}
 	})
 
@@ -197,7 +194,7 @@ func TestBuildOpenCodeProviderDataAPIOnly(t *testing.T) {
 	if len(payload.Providers) != 1 || payload.Providers[0].ID != "opencode" {
 		t.Fatalf("unexpected Providers: %+v", payload.Providers)
 	}
-	if len(payload.Plans) != 2 || payload.Plans[0].ID != "oc-go" || payload.Plans[1].ID != "oc-go-plus" {
+	if len(payload.Plans) != 1 || payload.Plans[0].ID != "oc-go" {
 		t.Fatalf("unexpected Plans: %+v", payload.Plans)
 	}
 
@@ -260,8 +257,8 @@ func TestBuildOpenCodeProviderDataAPIOnly(t *testing.T) {
 		}
 	}
 
-	if len(payload.PlanModels) != 5 {
-		t.Fatalf("len(PlanModels) = %d, want 5: %+v", len(payload.PlanModels), payload.PlanModels)
+	if len(payload.PlanModels) != 3 {
+		t.Fatalf("len(PlanModels) = %d, want 3: %+v", len(payload.PlanModels), payload.PlanModels)
 	}
 	pmByKey := make(map[string]models.PlanModelEstimate)
 	for _, pm := range payload.PlanModels {
@@ -280,14 +277,8 @@ func TestBuildOpenCodeProviderDataAPIOnly(t *testing.T) {
 	if pmByKey["oc-go:deepseek-v4.1-flash-1214"].MonthlyCreditsUSD != 100 {
 		t.Fatalf("deepseek oc-go credits = %v, want 100", pmByKey["oc-go:deepseek-v4.1-flash-1214"].MonthlyCreditsUSD)
 	}
-	if p5, wk, mo := estTriple(t, pmByKey["oc-go-plus:deepseek-v4.1-flash-1214"]); p5 != 86700 || wk != 217000 || mo != 434000 {
-		t.Fatalf("deepseek oc-go-plus = %v/%v/%v, want 86700/217000/434000", p5, wk, mo)
-	}
 	if p5, wk, mo := estTriple(t, pmByKey["oc-go:glm-5.3"]); p5 != 3690 || wk != 9220 || mo != 18400 {
 		t.Fatalf("glm oc-go = %v/%v/%v, want 3690/9220/18400", p5, wk, mo)
-	}
-	if p5, wk, mo := estTriple(t, pmByKey["oc-go-plus:glm-5.3"]); p5 != 14800 || wk != 37000 || mo != 74000 {
-		t.Fatalf("glm oc-go-plus = %v/%v/%v, want 14800/37000/74000", p5, wk, mo)
 	}
 
 	partialPM, ok := pmByKey["oc-go:partial-only-go"]
@@ -299,9 +290,6 @@ func TestBuildOpenCodeProviderDataAPIOnly(t *testing.T) {
 	}
 	if p5, wk, mo := estTriple(t, partialPM); p5 != 822 || wk != 2060 || mo != 4110 {
 		t.Fatalf("partial oc-go = %v/%v/%v, want 822/2060/4110", p5, wk, mo)
-	}
-	if _, ok := pmByKey["oc-go-plus:partial-only-go"]; ok {
-		t.Fatalf("unexpected oc-go-plus:partial-only-go row (no go-plus usage in API)")
 	}
 
 	t.Run("returns ErrEmptyCrawlResult when only no-rates models survive", func(t *testing.T) {
@@ -316,8 +304,8 @@ func TestBuildOpenCodeProviderDataAPIOnly(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if len(res.PlanModels) != 2 {
-			t.Fatalf("len(PlanModels) = %d, want 2", len(res.PlanModels))
+		if len(res.PlanModels) != 1 {
+			t.Fatalf("len(PlanModels) = %d, want 1", len(res.PlanModels))
 		}
 		for _, pm := range res.PlanModels {
 			if pm.SourceURL == nil || *pm.SourceURL != "https://custom.example/go" {
@@ -388,20 +376,14 @@ func TestBuildOpenCodeProviderDataKeepsFastVariantEstimates(t *testing.T) {
 	for _, pm := range data.PlanModels {
 		byKey[pm.PlanID+":"+pm.ModelID] = pm
 	}
-	if len(data.PlanModels) != 4 {
-		t.Fatalf("len(PlanModels) = %d, want 4: %+v", len(data.PlanModels), data.PlanModels)
+	if len(data.PlanModels) != 2 {
+		t.Fatalf("len(PlanModels) = %d, want 2: %+v", len(data.PlanModels), data.PlanModels)
 	}
 	if p5, wk, mo := estTriple(t, byKey["oc-go:deepseek-v4.1-flash-fast"]); p5 != 4300 || wk != 10800 || mo != 21500 {
 		t.Fatalf("fast oc-go = %v/%v/%v, want 4300/10800/21500", p5, wk, mo)
 	}
 	if pm := byKey["oc-go:deepseek-v4.1-flash-fast"]; pm.MonthlyCreditsUSD != 20 {
 		t.Fatalf("fast oc-go credits = %v, want 20", pm.MonthlyCreditsUSD)
-	}
-	if p5, wk, mo := estTriple(t, byKey["oc-go-plus:deepseek-v4.1-flash-fast"]); p5 != 17200 || wk != 43000 || mo != 86000 {
-		t.Fatalf("fast oc-go-plus = %v/%v/%v, want 17200/43000/86000", p5, wk, mo)
-	}
-	if pm := byKey["oc-go-plus:deepseek-v4.1-flash-fast"]; pm.MonthlyCreditsUSD != 80 {
-		t.Fatalf("fast oc-go-plus credits = %v, want 80", pm.MonthlyCreditsUSD)
 	}
 }
 
@@ -442,19 +424,13 @@ func TestBuildOpenCodeProviderDataMapsHy4FlashIDToHy41Flash(t *testing.T) {
 	for _, pm := range data.PlanModels {
 		byKey[pm.PlanID+":"+pm.ModelID] = pm
 	}
-	if len(byKey) != 2 {
-		t.Fatalf("plan models = %+v, want 2 estimates on hy4.1-flash", data.PlanModels)
+	if len(byKey) != 1 {
+		t.Fatalf("plan models = %+v, want 1 estimate on hy4.1-flash", data.PlanModels)
 	}
 	if p5, wk, mo := estTriple(t, byKey["oc-go:hy4.1-flash"]); p5 != 60700 || wk != 152000 || mo != 304000 {
 		t.Fatalf("hy4.1-flash oc-go = %v/%v/%v, want 60700/152000/304000 (hy4-flash API shape)", p5, wk, mo)
 	}
 	if pm := byKey["oc-go:hy4.1-flash"]; pm.MonthlyCreditsUSD != 100 {
 		t.Fatalf("oc-go credits = %v, want 100", pm.MonthlyCreditsUSD)
-	}
-	if p5, wk, mo := estTriple(t, byKey["oc-go-plus:hy4.1-flash"]); p5 != 121000 || wk != 302000 || mo != 605000 {
-		t.Fatalf("hy4.1-flash oc-go-plus = %v/%v/%v, want 121000/302000/605000 (hy4-flash API shape)", p5, wk, mo)
-	}
-	if pm := byKey["oc-go-plus:hy4.1-flash"]; pm.MonthlyCreditsUSD != 200 {
-		t.Fatalf("oc-go-plus credits = %v, want 200", pm.MonthlyCreditsUSD)
 	}
 }

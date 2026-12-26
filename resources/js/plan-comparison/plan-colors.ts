@@ -39,11 +39,6 @@ export const PLAN_COMPARISON_PLANS: Omit<PlanComparisonPlanMeta, 'providerId'>[]
         color: 'var(--pc-plan-oc-go)',
     },
     {
-        planId: 'oc-go-plus',
-        label: 'OpenCode Go Plus',
-        color: 'var(--pc-plan-oc-go-plus)',
-    },
-    {
         planId: 'od-go',
         label: 'OpenDesign Go',
         color: 'var(--pc-plan-od-go)',

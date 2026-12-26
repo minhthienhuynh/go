@@ -25,7 +25,7 @@ func buildProviderData(apiJSON []byte, fetchedAt time.Time, sourceURL string) (m
 	}
 	tsCopy := fetchedAt.UTC()
 
-	plans := []models.Plan{models.DefaultPlan(), models.DefaultGoPlusPlan()}
+	plans := []models.Plan{models.DefaultPlan()}
 	modelsRows := make([]models.AIModel, 0, len(apiRes.Models))
 	seenModels := make(map[string]bool, len(apiRes.Models))
 	planModels := make([]models.PlanModelEstimate, 0, len(apiRes.Models)*len(plans))
