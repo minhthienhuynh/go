@@ -290,6 +290,19 @@ func TestBuildOpenDesignProviderDataReportsUnmappedUsageKey(t *testing.T) {
 	}
 }
 
+func TestBuildOpenDesignProviderDataIgnoresUnrelatedRouterModels(t *testing.T) {
+	modelsHTML := openDesignModelsHTML(false)
+	modelsHTML = strings.Replace(modelsHTML, `</body>`,
+		`<article class="model-row" data-id="unrelated-router-model" data-name="Unrelated Router Model" data-type="llm" data-input-mods="text" data-input="0.5" data-cache-price="0.05" data-context="1000000" data-reasoning="1"><div class="model-row-meta"><span class="mono-val"><span class="price-plain">$0.5/M</span> in</span><span class="mono-val"><span class="price-plain">$1/M</span> out</span><span class="mono-val"><span class="price-plain">$0.05/M</span> cache</span></div></article></body>`, 1)
+	data, err := buildViaSource(openDesignUsageHTML(false), modelsHTML, time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if len(data.MappingGaps) != 0 {
+		t.Fatalf("MappingGaps = %+v, want none for router models outside the Go plan", data.MappingGaps)
+	}
+}
+
 func TestOpenDesignSourceFetchSemantics(t *testing.T) {
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	src := opendesign.New(testutil.FakeFetcher{})

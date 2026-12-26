@@ -70,7 +70,7 @@ func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, source
 	if err != nil {
 		return models.ProviderSyncData{}, err
 	}
-	routerRows, routerGaps, err := parseRouterModels(modelsHTML)
+	routerRows, err := parseRouterModels(modelsHTML)
 	if err != nil {
 		return models.ProviderSyncData{}, err
 	}
@@ -90,7 +90,7 @@ func buildProviderData(usageHTML, modelsHTML []byte, fetchedAt time.Time, source
 	outModels := make([]models.AIModel, 0, len(goModelOrder))
 	pricing := make([]models.ModelPricing, 0, len(goModelOrder))
 	estimates := make([]models.PlanModelEstimate, 0, len(goModelOrder))
-	gaps := append(append([]models.ModelMapGap{}, usageGaps...), routerGaps...)
+	gaps := usageGaps
 
 	for _, id := range goModelOrder {
 		credits, hasUsage := usageRows[id]
@@ -252,14 +252,13 @@ func parseUsageRows(usageHTML []byte) (map[string]float64, []models.ModelMapGap,
 	return rows, gaps, nil
 }
 
-func parseRouterModels(modelsHTML []byte) (map[string]routerModel, []models.ModelMapGap, error) {
+func parseRouterModels(modelsHTML []byte) (map[string]routerModel, error) {
 	doc, err := html.Parse(bytes.NewReader(modelsHTML))
 	if err != nil {
-		return nil, nil, emptyResult()
+		return nil, emptyResult()
 	}
 
 	out := map[string]routerModel{}
-	var gaps []models.ModelMapGap
 	walk(doc, func(n *html.Node) {
 		if n.Type != html.ElementNode {
 			return
@@ -270,9 +269,6 @@ func parseRouterModels(modelsHTML []byte) (map[string]routerModel, []models.Mode
 		}
 		id := modelmap.Canonical("opendesign", rawID)
 		if !isGoModel(id) {
-			if !modelmap.IsMapped("opendesign", rawID) {
-				gaps = append(gaps, models.ModelMapGap{Provider: "opendesign", RawID: rawID})
-			}
 			return
 		}
 		typ, _ := attrVal(n, "data-type")
@@ -336,9 +332,9 @@ func parseRouterModels(modelsHTML []byte) (map[string]routerModel, []models.Mode
 	})
 
 	if len(out) != len(goModelOrder) {
-		return nil, nil, emptyResult()
+		return nil, emptyResult()
 	}
-	return out, gaps, nil
+	return out, nil
 }
 
 func findUsageSection(doc *html.Node) *html.Node {

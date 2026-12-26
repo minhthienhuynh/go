@@ -165,6 +165,7 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 		BaseRates:     make(map[string]OpenCodeBaseRates),
 		GoRequests:    make(map[string]float64),
 	}
+	seenGaps := make(map[models.ModelMapGap]struct{})
 
 	type ocCandidate struct {
 		item       openCodeAPIItem
@@ -193,7 +194,11 @@ func ParseOpenCodeAPI(payload []byte) (OpenCodeAPIResult, error) {
 		}
 		modelID := modelmap.Canonical("opencode", apiID)
 		if !modelmap.IsMapped("opencode", apiID) {
-			res.MappingGaps = append(res.MappingGaps, models.ModelMapGap{Provider: "opencode", RawID: apiID})
+			gap := models.ModelMapGap{Provider: "opencode", RawID: apiID}
+			if _, seen := seenGaps[gap]; !seen {
+				seenGaps[gap] = struct{}{}
+				res.MappingGaps = append(res.MappingGaps, gap)
+			}
 		}
 		next := ocCandidate{item: item, apiID: apiID, planLimits: planLimits}
 		prev, exists := candidates[modelID]
