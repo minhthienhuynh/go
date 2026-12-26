@@ -342,6 +342,31 @@ func extractPageProps(t *testing.T, res *webtest.Response) plancomparison.PagePr
 	return envelope.Props
 }
 
+func TestPackageGetExposesModelMap(t *testing.T) {
+	client := newApp(t)
+	stub := newUpstreamStub(fixtureV1())
+	httpclienttest.New(client).Respond("*", stub.answer())
+
+	res := client.Get("/plan-comparison").AssertOK().AssertInertia("PlanComparison/Index")
+	props := extractPageProps(t, res)
+	if len(props.ModelMap) == 0 {
+		t.Fatal("expected non-empty ModelMap in page props")
+	}
+	found := false
+	for _, entry := range props.ModelMap {
+		if entry.CanonicalID == "deepseek-v4.1-flash-1214" {
+			for _, raw := range entry.RawIDs {
+				if raw.Provider == "opencode" && raw.RawID == "deepseek-v4.1-flash" {
+					found = true
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("ModelMap missing opencode deepseek-v4.1-flash -> deepseek-v4.1-flash-1214: %+v", props.ModelMap)
+	}
+}
+
 func TestPagePropsJSONOmitsNilPointersCleanly(t *testing.T) {
 	props := plancomparison.PageProps{
 		Database: models.DatabasePayload{

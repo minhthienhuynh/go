@@ -7,6 +7,18 @@ type ModelMapGap struct {
 	RawID    string `json:"rawId"`
 }
 
+// ModelMapProviderID is one provider's raw ID for a canonical model.
+type ModelMapProviderID struct {
+	Provider string `json:"provider"`
+	RawID    string `json:"rawId"`
+}
+
+// ModelMapEntry is a canonical model ID with all known provider raw-ID aliases.
+type ModelMapEntry struct {
+	CanonicalID string               `json:"canonicalId"`
+	RawIDs      []ModelMapProviderID `json:"rawIds"`
+}
+
 // ProviderSyncData holds a single provider's normalized plans, models, pricing, and estimates.
 type ProviderSyncData struct {
 	Provider    Provider

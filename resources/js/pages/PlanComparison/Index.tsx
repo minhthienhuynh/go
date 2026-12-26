@@ -4,7 +4,7 @@ import { PlanComparisonCreditBarChart } from '@/plan-comparison/components/PlanC
 import { PlanComparisonFilterBar } from '@/plan-comparison/components/PlanComparisonFilterBar';
 import { PlanComparisonPlanCards } from '@/plan-comparison/components/PlanComparisonPlanCards';
 import { PlanComparisonRequestDotChart } from '@/plan-comparison/components/PlanComparisonRequestDotChart';
-import { defaultPlanSelection, normalizePlanComparisonDatabase } from '@/plan-comparison/normalize';
+import { defaultPlanSelection, modelMapRows, normalizePlanComparisonDatabase } from '@/plan-comparison/normalize';
 import type { PlanSelection } from '@/plan-comparison/normalize';
 import { ageText, fetchedLabel, resolveRefreshOutcome } from '@/plan-comparison/refresh';
 import type { ParsedRefreshPayload, RefreshBanner } from '@/plan-comparison/refresh';
@@ -80,6 +80,7 @@ export default function Index(initialProps: PageProps) {
     const [nowMs, setNowMs] = useState<number | null>(null);
     const [theme, setTheme] = useState<ThemeMode>('light');
     const [mappingGapDismissed, setMappingGapDismissed] = useState(false);
+    const [modelMapOpen, setModelMapOpen] = useState(false);
     const [banner, setBanner] = useState<RefreshBanner | null>(() => {
         if (initialProps.syncError) {
             return {
@@ -305,6 +306,13 @@ export default function Index(initialProps: PageProps) {
                         <div className="flex items-center gap-2">
                             <button
                                 type="button"
+                                onClick={() => setModelMapOpen(true)}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                            >
+                                Model map
+                            </button>
+                            <button
+                                type="button"
                                 onClick={handleRefresh}
                                 disabled={refreshing}
                                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
@@ -368,6 +376,78 @@ export default function Index(initialProps: PageProps) {
                             >
                                 Dismiss
                             </button>
+                        </div>
+                    )}
+
+                    {modelMapOpen && (
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="model-map-title"
+                            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+                        >
+                            <div className="flex max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+                                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-zinc-800">
+                                    <div>
+                                        <p
+                                            id="model-map-title"
+                                            className="text-sm font-semibold text-slate-900 dark:text-zinc-50"
+                                        >
+                                            Model map
+                                        </p>
+                                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                                            Canonical ID → provider raw IDs. Edit
+                                            packages/plan-comparison/crawl/modelmap/modelmap.go, then re-sync.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setModelMapOpen(false)}
+                                        className="shrink-0 rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                    >
+                                        Close
+                                    </button>
+                                </div>
+                                <div className="overflow-auto px-4 py-3">
+                                    <table className="w-full text-left text-xs">
+                                        <thead className="text-slate-500 dark:text-zinc-400">
+                                            <tr>
+                                                <th className="py-1 pr-3 font-medium">Canonical ID</th>
+                                                <th className="py-1 pr-3 font-medium">Provider</th>
+                                                <th className="py-1 font-medium">Raw ID</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {modelMapRows(initialProps.modelMap ?? [], syncState.mappingGaps ?? []).map(
+                                                (row) => (
+                                                    <tr
+                                                        key={`${row.canonicalId}:${row.provider}:${row.rawId}`}
+                                                        className={
+                                                            row.isGap
+                                                                ? 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200'
+                                                                : 'text-slate-700 dark:text-zinc-300'
+                                                        }
+                                                    >
+                                                        <td className="py-1 pr-3 font-mono">{row.canonicalId}</td>
+                                                        <td className="py-1 pr-3">{row.provider}</td>
+                                                        <td className="py-1 font-mono">{row.rawId}</td>
+                                                    </tr>
+                                                ),
+                                            )}
+                                        </tbody>
+                                    </table>
+                                    {(syncState.mappingGaps?.length ?? 0) > 0 && (
+                                        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                                            <p className="font-semibold">Current gaps</p>
+                                            <p className="font-mono">
+                                                {(syncState.mappingGaps ?? [])
+                                                    .map((gap) => `${gap.provider}: ${gap.rawId}`)
+                                                    .join(', ')}
+                                            </p>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
                         </div>
                     )}
 

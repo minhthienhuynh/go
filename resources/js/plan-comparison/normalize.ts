@@ -4,7 +4,16 @@ import { PLAN_COMPARISON_PLANS, resolvePlanMeta } from './plan-colors';
 import type { PlanComparisonPlanMeta } from './plan-colors';
 import { rankModels } from './search';
 import type { SortableModelRow } from './sort';
-import type { AIModel, DatabasePayload, ModelPricing, Plan, PlanLimitsPercent, PlanModelEstimate } from './types';
+import type {
+    AIModel,
+    DatabasePayload,
+    ModelMapEntry,
+    ModelMapGap,
+    ModelPricing,
+    Plan,
+    PlanLimitsPercent,
+    PlanModelEstimate,
+} from './types';
 
 export const DEFAULT_OLD_BEFORE = '2026-09-02';
 export const DEFAULT_INTEL_THRESHOLD = 24;
@@ -198,6 +207,29 @@ function uniqueModelLabels(models: AIModel[]): Map<string, string> {
         labels.set(model.id, (counts.get(label) ?? 0) > 1 ? `${label} (${model.id})` : label);
     }
     return labels;
+}
+
+export interface ModelMapRow {
+    canonicalId: string;
+    provider: string;
+    rawId: string;
+    isGap: boolean;
+}
+
+export function modelMapRows(entries: readonly ModelMapEntry[], gaps: readonly ModelMapGap[]): ModelMapRow[] {
+    const gapKeys = new Set(gaps.map((gap) => `${gap.provider}:${gap.rawId}`));
+    const rows: ModelMapRow[] = [];
+    for (const entry of entries) {
+        for (const raw of entry.rawIds) {
+            rows.push({
+                canonicalId: entry.canonicalId,
+                provider: raw.provider,
+                rawId: raw.rawId,
+                isGap: gapKeys.has(`${raw.provider}:${raw.rawId}`),
+            });
+        }
+    }
+    return rows;
 }
 
 function positiveFiniteOrNull(value: number | null | undefined): number | null {

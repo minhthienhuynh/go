@@ -29,6 +29,7 @@ import {
     DEFAULT_INTEL_THRESHOLD,
     DEFAULT_OLD_BEFORE,
     defaultPlanSelection,
+    modelMapRows,
     normalizePlanComparisonDatabase,
 } from './normalize';
 import { fetchedLabel, resolveRefreshOutcome } from './refresh';
@@ -37,7 +38,7 @@ import { SORT_OPTIONS, sortRows } from './sort';
 import { applyThemeToDocument, persistTheme, readStoredTheme, resolveTheme } from './theme';
 import { PlanComparisonFilterBar, VISIBLE_SORT_ITEMS } from './components/PlanComparisonFilterBar';
 import { PlanComparisonPlanCards } from './components/PlanComparisonPlanCards';
-import type { AIModel, DatabasePayload, ModelPricing, SyncResult } from './types';
+import type { AIModel, DatabasePayload, ModelMapEntry, ModelPricing, SyncResult } from './types';
 
 function sampleDatabase(): DatabasePayload {
     return {
@@ -1471,6 +1472,28 @@ describe('fetchedLabel & resolveRefreshOutcome', () => {
             current,
         );
         expect(outcome.nextSyncState?.mappingGaps).toEqual([{ provider: 'openkodo', rawId: 'new-raw-id' }]);
+    });
+
+    it('formats the model map dialog rows with gaps highlighted', () => {
+        const entries: ModelMapEntry[] = [
+            {
+                canonicalId: 'deepseek-v4.1-flash-1214',
+                rawIds: [{ provider: 'opencode', rawId: 'deepseek-v4.1-flash' }],
+            },
+            { canonicalId: 'hy4.1-flash', rawIds: [{ provider: 'openkodo', rawId: 'tencent/hy4.1-flash' }] },
+        ];
+        expect(modelMapRows(entries, [])).toEqual([
+            {
+                canonicalId: 'deepseek-v4.1-flash-1214',
+                provider: 'opencode',
+                rawId: 'deepseek-v4.1-flash',
+                isGap: false,
+            },
+            { canonicalId: 'hy4.1-flash', provider: 'openkodo', rawId: 'tencent/hy4.1-flash', isGap: false },
+        ]);
+        const withGap = modelMapRows(entries, [{ provider: 'openkodo', rawId: 'tencent/hy4.1-flash' }]);
+        expect(withGap[1]?.isGap).toBe(true);
+        expect(withGap[0]?.isGap).toBe(false);
     });
 
     it('sets an error banner on invalid or missing-database 200 OK payloads while preserving existing data', () => {

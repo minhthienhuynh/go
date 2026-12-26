@@ -3,10 +3,12 @@ package plancomparison
 import (
 	"context"
 	"net/http"
+	"sort"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"plancomparison/crawl/modelmap"
 	"plancomparison/models"
 )
 
@@ -35,6 +37,7 @@ type PageProps struct {
 	RolledBack  bool                   `json:"rolledBack"`
 	SyncError   *string                `json:"syncError,omitempty"`
 	MappingGaps []models.ModelMapGap   `json:"mappingGaps,omitempty"`
+	ModelMap    []models.ModelMapEntry `json:"modelMap,omitempty"`
 	RefreshURL  string                 `json:"refreshUrl"`
 	CSRFToken   string                 `json:"csrfToken,omitempty"`
 }
@@ -56,9 +59,33 @@ func (p *Package) show(r *web.Request) *web.Response {
 		RolledBack:  res.RolledBack,
 		SyncError:   res.SyncError,
 		MappingGaps: res.MappingGaps,
+		ModelMap:    modelMapEntries(),
 		RefreshURL:  p.refreshPath(),
 		CSRFToken:   csrfToken,
 	})
+}
+
+func modelMapEntries() []models.ModelMapEntry {
+	canonicals := make([]string, 0, len(modelmap.Aliases))
+	for canonical := range modelmap.Aliases {
+		canonicals = append(canonicals, canonical)
+	}
+	sort.Strings(canonicals)
+	entries := make([]models.ModelMapEntry, 0, len(canonicals))
+	for _, canonical := range canonicals {
+		byProvider := modelmap.Aliases[canonical]
+		providers := make([]string, 0, len(byProvider))
+		for provider := range byProvider {
+			providers = append(providers, provider)
+		}
+		sort.Strings(providers)
+		rawIDs := make([]models.ModelMapProviderID, 0, len(providers))
+		for _, provider := range providers {
+			rawIDs = append(rawIDs, models.ModelMapProviderID{Provider: provider, RawID: byProvider[provider]})
+		}
+		entries = append(entries, models.ModelMapEntry{CanonicalID: canonical, RawIDs: rawIDs})
+	}
+	return entries
 }
 
 func (p *Package) refresh(r *web.Request) *web.Response {

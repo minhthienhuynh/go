@@ -82,6 +82,16 @@ export interface ModelMapGap {
     rawId: string;
 }
 
+export interface ModelMapProviderID {
+    provider: string;
+    rawId: string;
+}
+
+export interface ModelMapEntry {
+    canonicalId: string;
+    rawIds: ModelMapProviderID[];
+}
+
 export interface SyncResult {
     database: DatabasePayload;
     fetchedAt: string;
@@ -91,6 +101,7 @@ export interface SyncResult {
 }
 
 export interface PageProps extends SyncResult {
+    modelMap?: ModelMapEntry[];
     refreshUrl: string;
     csrfToken?: string;
 }
