@@ -186,6 +186,20 @@ function orderedPlanMetas(plans: Plan[]): PlanComparisonPlanMeta[] {
     return sorted.map((plan, idx) => resolvePlanMeta(plan, idx));
 }
 
+function uniqueModelLabels(models: AIModel[]): Map<string, string> {
+    const baseLabels = new Map(models.map((model) => [model.id, model.name.trim() || model.id]));
+    const counts = new Map<string, number>();
+    for (const label of baseLabels.values()) {
+        counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    const labels = new Map<string, string>();
+    for (const model of models) {
+        const label = baseLabels.get(model.id)!;
+        labels.set(model.id, (counts.get(label) ?? 0) > 1 ? `${label} (${model.id})` : label);
+    }
+    return labels;
+}
+
 function positiveFiniteOrNull(value: number | null | undefined): number | null {
     return value != null && Number.isFinite(value) && value > 0 ? value : null;
 }
@@ -346,6 +360,7 @@ export function normalizePlanComparisonDatabase(
     });
 
     const searchedModels = filters.searchQuery ? rankModels(visibleModels, filters.searchQuery) : visibleModels;
+    const modelLabels = uniqueModelLabels(searchedModels);
 
     const enrichedRows: EnrichedModelRow[] = searchedModels.map((model) => {
         const pair = pricingByModel.get(model.id);
@@ -354,7 +369,7 @@ export function normalizePlanComparisonDatabase(
         const parsedRelease = model.release_date ? Date.parse(model.release_date) : Number.NaN;
         return {
             model,
-            label: model.name,
+            label: modelLabels.get(model.id) ?? model.name,
             release: Number.isNaN(parsedRelease) ? null : parsedRelease,
             name: model.name,
             context: model.context_window ?? null,
@@ -371,9 +386,9 @@ export function normalizePlanComparisonDatabase(
     const creditRows = enrichedRows.filter(fundedBySelected);
     const dotRows = creditRows.filter(requestedBySelected);
 
-    const skippedModelNames = enrichedRows.filter((row) => !fundedByAny(row)).map((row) => row.model.name);
+    const skippedModelNames = enrichedRows.filter((row) => !fundedByAny(row)).map((row) => row.label);
 
-    const noRequestModelNames = creditRows.filter((row) => !requestedBySelected(row)).map((row) => row.model.name);
+    const noRequestModelNames = creditRows.filter((row) => !requestedBySelected(row)).map((row) => row.label);
 
     const planStatsById = new Map<
         string,

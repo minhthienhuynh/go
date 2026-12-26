@@ -636,6 +636,34 @@ describe('normalizePlanComparisonDatabase', () => {
         expect(normalized.creditRows.map((r) => r.model.id)).toEqual(['glm-5.2', 'zero-req']);
     });
 
+    it('disambiguates duplicate model names with canonical IDs in chart labels', () => {
+        const db = sampleDatabase();
+        db.models = [
+            { ...db.models[0]!, id: 'deepseek-v4.1-flash-economy', name: 'DeepSeek V4.1 Flash Eco' },
+            { ...db.models[0]!, id: 'deepseek-v4.1-flash-eco', name: 'DeepSeek V4.1 Flash Eco' },
+        ];
+        db.plan_models = [
+            { plan_id: 'oc-go', model_id: 'deepseek-v4.1-flash-economy', monthly_credits_usd: 20 },
+            { plan_id: 'oc-go', model_id: 'deepseek-v4.1-flash-eco', monthly_credits_usd: 40 },
+        ];
+
+        const normalized = normalizePlanComparisonDatabase(db, {
+            hideOldModels: true,
+            oldBefore: DEFAULT_OLD_BEFORE,
+            hideLowIntel: false,
+            intelThreshold: DEFAULT_INTEL_THRESHOLD,
+        });
+
+        const labels = normalized.creditRows.map((row) => row.label);
+        expect(labels).toEqual([
+            'DeepSeek V4.1 Flash Eco (deepseek-v4.1-flash-economy)',
+            'DeepSeek V4.1 Flash Eco (deepseek-v4.1-flash-eco)',
+        ]);
+        expect(new Set(labels).size).toBe(2);
+        expect(normalized.noRequestModelNames).toEqual(labels);
+        expect([...buildLabelMap(normalized.creditRows).values()]).toEqual(labels);
+    });
+
     it('sorts plan cards by provider name and then monthly price', () => {
         const db = sampleDatabase();
         db.providers = [

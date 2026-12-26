@@ -430,7 +430,7 @@ export function buildModelTooltipContent<TDatum extends { planId: string; row: E
     );
 
     return {
-        title: row.model.name,
+        title: row.label,
         rows: [...fundingRows, ...specRows],
         model: row.model,
         pricing,
