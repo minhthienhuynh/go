@@ -166,7 +166,7 @@ func openCodeAPIBody(goUsage, plusUsage float64) string {
 func validMockHandlers() map[string]mockResponse {
 	apiBody := openCodeAPIBody(60, 240)
 	openKodoModelsBody := `{"models":[{"code":"glm-5","name":"GLM-5","kind":"chat","is_active":true,"provider":"glm","context_window":204800,"max_output":131072,"capabilities":["text","reasoning"],"input_price_micros_per_mtok":1000000,"output_price_micros_per_mtok":3200000,"cached_input_price_micros_per_mtok":200000}]}`
-	openKodoPlansBody := `{"plans":[{"code":"lite","price_cents":499,"included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000}],"model_allowances":{"lite":{"glm-5":25000000}}}`
+	openKodoPlansBody := `{"plans":[{"code":"lite","price_cents":499,"included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000},{"code":"go","price_cents":990,"included_credits_micros":120000000,"credits_per_5h_micros":18000000,"credits_per_week_micros":36000000}],"model_allowances":{"lite":{"glm-5":25000000},"go":{"glm-5":75000000}}}`
 	return map[string]mockResponse{
 		crawl.OpenCodeAPIURL:    {status: http.StatusOK, body: apiBody},
 		crawl.CommandCodeGoURL:  {status: http.StatusOK, body: validCommandCodeHTML("zhipuai/glm-5", "GLM-5")},
@@ -226,7 +226,7 @@ func TestLoadPageDataAutoSyncsWhenEmptyAndSkipsWhenPopulated(t *testing.T) {
 	if len(first.Database.Pricing) != 3 {
 		t.Fatalf("unexpected pricing after sync: %+v", first.Database.Pricing)
 	}
-	if len(first.Database.PlanModels) != 4 {
+	if len(first.Database.PlanModels) != 5 {
 		t.Fatalf("unexpected plan_models after sync: %+v", first.Database.PlanModels)
 	}
 	cmdPM := first.Database.PlanModels[0]
@@ -247,6 +247,22 @@ func TestLoadPageDataAutoSyncsWhenEmptyAndSkipsWhenPopulated(t *testing.T) {
 		plusPM.EstPerWeek == nil || *plusPM.EstPerWeek != 8220 ||
 		plusPM.EstPerMonth == nil || *plusPM.EstPerMonth != 16400 {
 		t.Fatalf("expected oc-go-plus API-derived estimates (3290, 8220, 16400), got %+v", plusPM)
+	}
+	okGoPM := first.Database.PlanModels[3]
+	if okGoPM.PlanID != "ok-go" || okGoPM.ModelID != "glm-5" ||
+		okGoPM.MonthlyCreditsUSD != 75 ||
+		okGoPM.EstPer5h == nil || *okGoPM.EstPer5h != 600 ||
+		okGoPM.EstPerWeek == nil || *okGoPM.EstPerWeek != 1200 ||
+		okGoPM.EstPerMonth == nil || *okGoPM.EstPerMonth != 2500 {
+		t.Fatalf("expected ok-go estimates (600, 1200, 2500) and credits 75, got %+v", okGoPM)
+	}
+	okLitePM := first.Database.PlanModels[4]
+	if okLitePM.PlanID != "ok-lite" || okLitePM.ModelID != "glm-5" ||
+		okLitePM.MonthlyCreditsUSD != 25 ||
+		okLitePM.EstPer5h == nil || *okLitePM.EstPer5h != 330 ||
+		okLitePM.EstPerWeek == nil || *okLitePM.EstPerWeek != 670 ||
+		okLitePM.EstPerMonth == nil || *okLitePM.EstPerMonth != 840 {
+		t.Fatalf("expected ok-lite estimates (330, 670, 840) and credits 25, got %+v", okLitePM)
 	}
 	if first.FetchedAt != "2026-12-04T12:00:00Z" {
 		t.Fatalf("FetchedAt = %q, want 2026-12-04T12:00:00Z", first.FetchedAt)
@@ -346,7 +362,7 @@ func TestSyncPreservesExistingDataOnCrawlFailure(t *testing.T) {
 	if fetcher.TotalCalls() != callsAfterFail {
 		t.Fatalf("expected LoadPageData not to trigger HTTP when DB still populated")
 	}
-	if len(loaded.Database.Models) != 1 || len(loaded.Database.PlanModels) != 4 {
+	if len(loaded.Database.Models) != 1 || len(loaded.Database.PlanModels) != 5 {
 		t.Fatalf("expected intact DB rows via LoadPageData, got %+v", loaded.Database)
 	}
 }
@@ -397,7 +413,7 @@ func TestSyncRollsBackToLatestSnapshotWhenEmptyAndCrawlFails(t *testing.T) {
 	if len(res.Database.Models) != 1 || res.Database.Models[0].ID != "glm-5" {
 		t.Fatalf("expected restored model glm-5, got %+v", res.Database.Models)
 	}
-	if len(res.Database.PlanModels) != 4 || res.Database.PlanModels[1].ModelID != "glm-5" {
+	if len(res.Database.PlanModels) != 5 || res.Database.PlanModels[1].ModelID != "glm-5" {
 		t.Fatalf("expected restored plan_model_estimates, got %+v", res.Database.PlanModels)
 	}
 
@@ -405,8 +421,8 @@ func TestSyncRollsBackToLatestSnapshotWhenEmptyAndCrawlFails(t *testing.T) {
 	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM plan_comparison_plan_model_estimates").Scan(&estCount); err != nil {
 		t.Fatalf("count estimates: %v", err)
 	}
-	if estCount != 4 {
-		t.Fatalf("expected 4 estimates restored in database, got %d", estCount)
+	if estCount != 5 {
+		t.Fatalf("expected 5 estimates restored in database, got %d", estCount)
 	}
 }
 
@@ -470,7 +486,7 @@ func TestSyncHandlesBuildFailureWhenEmptyAndSnapshotExists(t *testing.T) {
 	if !res.RolledBack {
 		t.Fatalf("expected RolledBack = true")
 	}
-	if len(res.Database.Models) != 1 || len(res.Database.PlanModels) != 4 {
+	if len(res.Database.Models) != 1 || len(res.Database.PlanModels) != 5 {
 		t.Fatalf("expected restored models and estimates, got %+v", res.Database)
 	}
 }
@@ -520,7 +536,7 @@ func TestLoadPageDataConcurrentColdStartSingleSync(t *testing.T) {
 		if len(results[i].Database.Models) != 1 || results[i].Database.Models[0].ID != "glm-5" {
 			t.Fatalf("worker %d unexpected models: %+v", i, results[i].Database.Models)
 		}
-		if len(results[i].Database.PlanModels) != 4 ||
+		if len(results[i].Database.PlanModels) != 5 ||
 			results[i].Database.PlanModels[1].EstPerMonth == nil ||
 			*results[i].Database.PlanModels[1].EstPerMonth != 4110 ||
 			results[i].Database.PlanModels[2].EstPerMonth == nil ||
@@ -624,25 +640,43 @@ func TestSyncOpenKodoStepResolvesExistingModelAndPartialFailure(t *testing.T) {
 		t.Fatalf("expected SyncError nil on full success, got %q", *res.SyncError)
 	}
 	if len(res.Database.Models) != 1 {
-		t.Fatalf("expected ok-lite to resolve into the existing glm-5 model only, got %+v", res.Database.Models)
+		t.Fatalf("expected OpenKodo plans to resolve into the existing glm-5 model only, got %+v", res.Database.Models)
 	}
-	var okPM *models.PlanModelEstimate
+	var okLitePM, okGoPM *models.PlanModelEstimate
 	for i := range res.Database.PlanModels {
-		if res.Database.PlanModels[i].PlanID == "ok-lite" {
-			okPM = &res.Database.PlanModels[i]
+		switch res.Database.PlanModels[i].PlanID {
+		case "ok-lite":
+			okLitePM = &res.Database.PlanModels[i]
+		case "ok-go":
+			okGoPM = &res.Database.PlanModels[i]
 		}
 	}
-	if okPM == nil || okPM.ModelID != "glm-5" {
+	if okLitePM == nil || okLitePM.ModelID != "glm-5" {
 		t.Fatalf("expected ok-lite estimate for glm-5, got %+v", res.Database.PlanModels)
 	}
-	if okPM.EstPerMonth == nil || *okPM.EstPerMonth != 840 {
-		t.Fatalf("ok-lite EstPerMonth = %v, want 840", okPM.EstPerMonth)
+	if okLitePM.EstPerMonth == nil || *okLitePM.EstPerMonth != 840 {
+		t.Fatalf("ok-lite EstPerMonth = %v, want 840", okLitePM.EstPerMonth)
 	}
-	if okPM.EstPer5h == nil || *okPM.EstPer5h != 330 {
-		t.Fatalf("ok-lite EstPer5h = %v, want 330", okPM.EstPer5h)
+	if okLitePM.EstPer5h == nil || *okLitePM.EstPer5h != 330 {
+		t.Fatalf("ok-lite EstPer5h = %v, want 330", okLitePM.EstPer5h)
 	}
-	if okPM.MonthlyCreditsUSD != 25 {
-		t.Fatalf("ok-lite MonthlyCreditsUSD = %v, want 25", okPM.MonthlyCreditsUSD)
+	if okLitePM.MonthlyCreditsUSD != 25 {
+		t.Fatalf("ok-lite MonthlyCreditsUSD = %v, want 25", okLitePM.MonthlyCreditsUSD)
+	}
+	if okGoPM == nil || okGoPM.ModelID != "glm-5" {
+		t.Fatalf("expected ok-go estimate for glm-5, got %+v", res.Database.PlanModels)
+	}
+	if okGoPM.EstPerMonth == nil || *okGoPM.EstPerMonth != 2500 {
+		t.Fatalf("ok-go EstPerMonth = %v, want 2500", okGoPM.EstPerMonth)
+	}
+	if okGoPM.EstPer5h == nil || *okGoPM.EstPer5h != 600 {
+		t.Fatalf("ok-go EstPer5h = %v, want 600", okGoPM.EstPer5h)
+	}
+	if okGoPM.EstPerWeek == nil || *okGoPM.EstPerWeek != 1200 {
+		t.Fatalf("ok-go EstPerWeek = %v, want 1200", okGoPM.EstPerWeek)
+	}
+	if okGoPM.MonthlyCreditsUSD != 75 {
+		t.Fatalf("ok-go MonthlyCreditsUSD = %v, want 75", okGoPM.MonthlyCreditsUSD)
 	}
 
 	partialHandlers := validMockHandlers()
@@ -660,14 +694,17 @@ func TestSyncOpenKodoStepResolvesExistingModelAndPartialFailure(t *testing.T) {
 	if *res.SyncError == "" || res.RolledBack {
 		t.Fatalf("expected non-rolled-back partial success, got %+v", res)
 	}
-	found := false
+	foundLite, foundGo := false, false
 	for _, pm := range res.Database.PlanModels {
-		if pm.PlanID == "ok-lite" && pm.EstPerMonth != nil && *pm.EstPerMonth == 840 {
-			found = true
+		if pm.PlanID == "ok-lite" && pm.ModelID == "glm-5" && pm.EstPerMonth != nil && *pm.EstPerMonth == 840 {
+			foundLite = true
+		}
+		if pm.PlanID == "ok-go" && pm.ModelID == "glm-5" && pm.EstPerMonth != nil && *pm.EstPerMonth == 2500 {
+			foundGo = true
 		}
 	}
-	if !found {
-		t.Fatalf("expected existing ok-lite estimate preserved, got %+v", res.Database.PlanModels)
+	if !foundLite || !foundGo {
+		t.Fatalf("expected existing ok-lite and ok-go estimates preserved, got %+v", res.Database.PlanModels)
 	}
 }
 
@@ -697,8 +734,8 @@ func TestLoadPageDataAutoSyncUsesHasAnyDefaultPlanEstimates(t *testing.T) {
 	if fetcher.TotalCalls() != callsBefore {
 		t.Fatalf("expected 0 HTTP calls when oc-go/oc-go-plus estimates still exist, got %d new calls", fetcher.TotalCalls()-callsBefore)
 	}
-	if len(res.Database.PlanModels) != 3 {
-		t.Fatalf("expected 3 remaining estimates, got %d", len(res.Database.PlanModels))
+	if len(res.Database.PlanModels) != 4 {
+		t.Fatalf("expected 4 remaining estimates, got %d", len(res.Database.PlanModels))
 	}
 }
 

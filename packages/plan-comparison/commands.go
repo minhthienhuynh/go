@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/schedule"
 )
 
-// SyncCommand synchronizes OpenCode Go/Plus, Command Code Go/GOAT, OpenKodo Lite, and Token Harbor Agent Pass pricing and request estimates from upstream sources.
+// SyncCommand synchronizes OpenCode Go/Plus, Command Code Go/GOAT, OpenKodo Lite/Go, and Token Harbor Agent Pass pricing and request estimates from upstream sources.
 type SyncCommand struct {
 	pkg *Package
 }
@@ -20,7 +20,7 @@ func (*SyncCommand) Name() string {
 
 // Description returns the console command description shown by `laravel list`.
 func (*SyncCommand) Description() string {
-	return "Sync OpenCode Go/Plus, Command Code Go/GOAT, OpenKodo Lite, and Token Harbor Agent Pass model pricing and request estimates"
+	return "Sync OpenCode Go/Plus, Command Code Go/GOAT, OpenKodo Lite/Go, and Token Harbor Agent Pass model pricing and request estimates"
 }
 
 // Run executes the sync workflow and prints a summary to the console.

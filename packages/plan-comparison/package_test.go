@@ -267,7 +267,7 @@ func stubOpenKodoModelsBody() string {
 }
 
 func stubOpenKodoPlansBody() string {
-	return `{"plans":[{"code":"lite","price_cents":499,"included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000}],"model_allowances":{"lite":{"glm-5":25000000}}}`
+	return `{"plans":[{"code":"lite","price_cents":499,"included_credits_micros":40000000,"credits_per_5h_micros":10000000,"credits_per_week_micros":20000000},{"code":"go","price_cents":990,"included_credits_micros":120000000,"credits_per_5h_micros":18000000,"credits_per_week_micros":36000000}],"model_allowances":{"lite":{"glm-5":25000000},"go":{"glm-5":75000000}}}`
 }
 
 func stubTokenHarborPricingBody() string {
@@ -409,7 +409,7 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	if len(props.Database.Pricing) != 22 {
 		t.Fatalf("unexpected pricing in props: got %d", len(props.Database.Pricing))
 	}
-	if len(props.Database.PlanModels) != 23 || props.Database.PlanModels[0].ModelID != "glm-5" {
+	if len(props.Database.PlanModels) != 24 || props.Database.PlanModels[0].ModelID != "glm-5" {
 		t.Fatalf("unexpected plan_models in props: got %d", len(props.Database.PlanModels))
 	}
 	cmdPM := props.Database.PlanModels[0]
@@ -462,6 +462,30 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	if !foundOpenDesign {
 		t.Fatalf("missing od-go deepseek-v4.1-flash-eco estimate")
 	}
+	var okGoPM, okLitePM *models.PlanModelEstimate
+	for i := range props.Database.PlanModels {
+		switch props.Database.PlanModels[i].PlanID + ":" + props.Database.PlanModels[i].ModelID {
+		case "ok-go:glm-5":
+			okGoPM = &props.Database.PlanModels[i]
+		case "ok-lite:glm-5":
+			okLitePM = &props.Database.PlanModels[i]
+		}
+	}
+	if okGoPM == nil ||
+		okGoPM.MonthlyCreditsUSD != 75 ||
+		okGoPM.EstPerMonth == nil || *okGoPM.EstPerMonth != 2500 ||
+		okGoPM.EstPer5h == nil || *okGoPM.EstPer5h != 600 ||
+		okGoPM.EstPerWeek == nil || *okGoPM.EstPerWeek != 1200 ||
+		okGoPM.SourceURL == nil || *okGoPM.SourceURL != crawl.OpenKodoPricingURL {
+		t.Fatalf("unexpected ok-go glm-5 estimate: %+v", okGoPM)
+	}
+	if okLitePM == nil ||
+		okLitePM.MonthlyCreditsUSD != 25 ||
+		okLitePM.EstPerMonth == nil || *okLitePM.EstPerMonth != 840 ||
+		okLitePM.EstPer5h == nil || *okLitePM.EstPer5h != 330 ||
+		okLitePM.EstPerWeek == nil || *okLitePM.EstPerWeek != 670 {
+		t.Fatalf("unexpected ok-lite glm-5 estimate: %+v", okLitePM)
+	}
 	foundOpenDesignPricing := false
 	for _, pr := range props.Database.Pricing {
 		if pr.ProviderID == "opendesign" && pr.ModelID == "deepseek-v4.1-flash-eco" && pr.Input == 0.105 && pr.Output == 0.42 && pr.CacheRead == 0.0021 {
@@ -486,7 +510,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if res.SyncError != nil {
 		t.Fatalf("unexpected SyncError: %q", *res.SyncError)
 	}
-	if len(res.Database.Models) != 18 || len(res.Database.PlanModels) != 23 {
+	if len(res.Database.Models) != 18 || len(res.Database.PlanModels) != 24 {
 		t.Fatalf("unexpected sync result: models=%d planModels=%d", len(res.Database.Models), len(res.Database.PlanModels))
 	}
 
@@ -494,7 +518,7 @@ func TestPackageServiceAccessorsViaFrom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Package.LoadPageData via From: %v", err)
 	}
-	if len(loaded.Database.Models) != 18 || len(loaded.Database.PlanModels) != 23 {
+	if len(loaded.Database.Models) != 18 || len(loaded.Database.PlanModels) != 24 {
 		t.Fatalf("unexpected loaded result: models=%d planModels=%d", len(loaded.Database.Models), len(loaded.Database.PlanModels))
 	}
 }
