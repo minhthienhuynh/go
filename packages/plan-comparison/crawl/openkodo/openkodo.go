@@ -100,8 +100,6 @@ func bareOpenKodoID(code string) string {
 		return "minimax-m4"
 	case "claude-haiku-5-5":
 		return "claude-haiku-5.5"
-	case "deepseek-v4.1-flash-economy-1214":
-		return "deepseek-v4.1-flash-eco"
 	case "deepseek-v4-pro-0813":
 		return "deepseek-v4-pro"
 	case "tencent/hy4.1-flash":

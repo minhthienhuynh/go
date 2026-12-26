@@ -46,7 +46,7 @@ var odFixtureRows = []odFixtureRow{
 	{"deepseek-v4-flash", "DeepSeek V4 Flash", "deepseek-v4-flash", "60", "0.176", "0.528", "0.0056", "1048576", "1", "text", true},
 	{"kimi-k3-2-flash", "Kimi K3.2 Flash", "kimi-k3.2-flash", "80", "0.3", "1.2", "0.006", "1048000", "1", "text", false},
 	{"deepseek-v4-1-flash", "DeepSeek V4.1 Flash 1214", "deepseek-v4.1-flash-1214", "140", "0.06", "0.24", "0.0012", "1048576", "1", "text,image", true},
-	{"deepseek-v4-1-flash-eco", "DeepSeek V4.1 Flash Eco", "deepseek-v4.1-flash-eco", "220", "0.105", "0.42", "0.0021", "1048576", "1", "text,image", true},
+	{"deepseek-v4-1-flash-eco", "DeepSeek V4.1 Flash Eco", "deepseek-v4.1-flash-economy", "220", "0.105", "0.42", "0.0021", "1048576", "1", "text,image", true},
 }
 
 func openDesignUsageHTML(ecoYearEnd bool) string {
@@ -152,7 +152,7 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 		"deepseek-v4-flash",
 		"kimi-k3.2-flash",
 		"deepseek-v4.1-flash-1214",
-		"deepseek-v4.1-flash-eco",
+		"deepseek-v4.1-flash-economy",
 	}
 	if len(data.Models) != len(wantOrder) {
 		t.Fatalf("models = %d, want %d: %+v", len(data.Models), len(wantOrder), data.Models)
@@ -202,7 +202,7 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 	priceChecks := map[string][3]float64{ // input, output, cache
 		"deepseek-v4-pro":              {0.264, 0.792, 0.0088},
 		"deepseek-v4.1-flash-1214":     {0.06, 0.24, 0.0012},
-		"deepseek-v4.1-flash-eco":      {0.105, 0.42, 0.0021},
+		"deepseek-v4.1-flash-economy":  {0.105, 0.42, 0.0021},
 		"kimi-k3.2-flash":              {0.3, 1.2, 0.006},
 		"glm-5.3-flash":                {0.075, 0.25, 0.015},
 		"hy4.1-flash":                  {0.035, 0.1405, 0.0015},
@@ -245,7 +245,7 @@ func TestBuildOpenDesignProviderData(t *testing.T) {
 		"deepseek-v4-flash":            60,
 		"kimi-k3.2-flash":              80,
 		"deepseek-v4.1-flash-1214":     140,
-		"deepseek-v4.1-flash-eco":      220,
+		"deepseek-v4.1-flash-economy":  220,
 	}
 	if len(data.PlanModels) != len(wantCredits) {
 		t.Fatalf("plan models = %d, want %d", len(data.PlanModels), len(wantCredits))

@@ -334,7 +334,7 @@ function openDesignGoDb(): DatabasePayload {
         ['deepseek-v4-flash', 'DeepSeek V4 Flash', 0.176, 0.528, 0.0056],
         ['kimi-k3.2-flash', 'Kimi K3.2 Flash', 0.3, 1.2, 0.006],
         ['deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash 1214', 0.06, 0.24, 0.0012],
-        ['deepseek-v4.1-flash-eco', 'DeepSeek V4.1 Flash Eco', 0.105, 0.42, 0.0021],
+        ['deepseek-v4.1-flash-economy', 'DeepSeek V4.1 Flash Eco', 0.105, 0.42, 0.0021],
     ];
     const credits: Record<string, number> = {
         'deepseek-v4-pro': 60,
@@ -352,7 +352,7 @@ function openDesignGoDb(): DatabasePayload {
         'deepseek-v4-flash': 60,
         'kimi-k3.2-flash': 80,
         'deepseek-v4.1-flash-1214': 140,
-        'deepseek-v4.1-flash-eco': 220,
+        'deepseek-v4.1-flash-economy': 220,
     };
     return {
         providers: [{ id: 'opendesign', name: 'OpenDesign' }],
@@ -404,7 +404,7 @@ function openKodoGoDb(): DatabasePayload {
         ['deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash 1214', 1_000_000, 393_216, true, 120],
         ['deepseek-v4.1-flash-economy', 'DeepSeek V4.1 Flash Eco', 1_000_000, 393_216, true, 20],
         ['claude-haiku-5.5', 'Claude Haiku 5.5', 1_000_000, 64_000, true, 25],
-        ['deepseek-v4.1-flash-eco', 'DeepSeek V4.1 Flash Eco 1214', 1_000_000, 393_216, true, 40],
+        ['deepseek-v4.1-flash-economy-1214', 'DeepSeek V4.1 Flash Eco 1214', 1_000_000, 393_216, true, 40],
         ['deepseek-v4-pro', 'DeepSeek V4 Pro 0813', 1_000_000, 131_072, false, 15],
         ['glm-5.3', 'GLM-5.3', 1_000_000, 131_072, true, 75],
         ['minimax-m4', 'MiniMax M4', 1_000_000, 131_072, true, 40],
@@ -420,7 +420,7 @@ function openKodoGoDb(): DatabasePayload {
         ['deepseek-v4.1-flash-1214', 0.15, 0.6, 0.003, null],
         ['deepseek-v4.1-flash-economy', 0.15, 0.6, 0.003, null],
         ['claude-haiku-5.5', 0.1, 0.5, 0.01, 0.125],
-        ['deepseek-v4.1-flash-eco', 0.12, 0.48, 0.002, null],
+        ['deepseek-v4.1-flash-economy-1214', 0.12, 0.48, 0.002, null],
         ['deepseek-v4-pro', 0.66, 1.98, 0.022, null],
         ['glm-5.3', 1.4, 4.4, 0.26, null],
         ['minimax-m4', 0.8, 3.1, 0.05, null],
@@ -434,7 +434,7 @@ function openKodoGoDb(): DatabasePayload {
         ['deepseek-v4.1-flash-1017', 0.3, 1.2, 0.006],
         ['deepseek-v4.1-flash-1214', 0.3, 1.2, 0.006],
         ['deepseek-v4.1-flash-economy', 0.3, 1.2, 0.006],
-        ['deepseek-v4.1-flash-eco', 0.24, 0.96, 0.005],
+        ['deepseek-v4.1-flash-economy-1214', 0.24, 0.96, 0.005],
         ['deepseek-v4-pro', 1.32, 3.96, 0.044],
     ];
     const peakSchedule = 'Mon–Fri 01:00–04:00 & 06:00–10:00 UTC; CN holidays off-peak';
@@ -1229,7 +1229,7 @@ describe('OpenKodo Go', () => {
         }
         const fundingOf = (modelId: string) =>
             normalized.creditRows.find((r) => r.model.id === modelId)!.funding['ok-go'];
-        expect(fundingOf('deepseek-v4.1-flash-eco').credit).toBe(40);
+        expect(fundingOf('deepseek-v4.1-flash-economy-1214').credit).toBe(40);
         expect(fundingOf('deepseek-v4.1-flash-1017').credit).toBe(120);
     });
 
@@ -1241,7 +1241,7 @@ describe('OpenKodo Go', () => {
             'deepseek-v4.1-flash-1214': [260000, 308000, 57000, 64935],
             'deepseek-v4.1-flash-economy': [43000, 51300, 9600, 10822],
             'claude-haiku-5.5': [29300, 37300, 11000, 32051],
-            'deepseek-v4.1-flash-eco': [116000, 137000, 24000, 27027],
+            'deepseek-v4.1-flash-economy-1214': [116000, 137000, 24000, 27027],
             'deepseek-v4-pro': [5200, 7410, 1500, 2157],
             'glm-5.3': [4950, 5070, 1800, 8081],
             'minimax-m4': [10600, 11300, 2800, 7843],
@@ -3213,7 +3213,7 @@ describe('OpenDesign Go', () => {
                 baseRequest: null,
             });
         }
-        const eco = normalized.creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-eco')!;
+        const eco = normalized.creditRows.find((r) => r.model.id === 'deepseek-v4.1-flash-economy')!;
         expect(eco.funding['od-go']!.credit).toBe(220);
     });
 
@@ -3223,7 +3223,7 @@ describe('OpenDesign Go', () => {
             ['deepseek-v4-pro', 52000, 74100, 15000, 43153],
             ['glm-5.3-flash', 63000, 70800, 26000, 115384],
             ['deepseek-v4.1-flash-1214', 760000, 897000, 160000, 378787],
-            ['deepseek-v4.1-flash-eco', 675000, 806000, 150000, 340136],
+            ['deepseek-v4.1-flash-economy', 675000, 806000, 150000, 340136],
         ];
         const profiles = ['opencode', 'commandcode', 'openkodo', 'tokenharbor'] as const;
         for (const [modelId, ...requests] of expected) {

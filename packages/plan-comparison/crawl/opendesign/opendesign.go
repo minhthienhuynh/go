@@ -31,7 +31,12 @@ var goModelOrder = []string{
 	"deepseek-v4-flash",
 	"kimi-k3.2-flash",
 	"deepseek-v4.1-flash-1214",
-	"deepseek-v4.1-flash-eco",
+	"deepseek-v4.1-flash-economy",
+}
+
+var routerModelIDToCanonical = map[string]string{
+	"deepseek-v4.1-flash-eco":      "deepseek-v4.1-flash-economy",
+	"deepseek-v4.1-flash-eco-1214": "deepseek-v4.1-flash-economy-1214",
 }
 
 var usageKeyToID = map[string]string{
@@ -44,7 +49,7 @@ var usageKeyToID = map[string]string{
 	"mimo-v2-6-pro":           "mimo-v2.6-pro",
 	"mimo-v2-6-flash":         "mimo-v2.6-flash",
 	"kimi-k2-7-code":          "kimi-k2.7-code",
-	"deepseek-v4-1-flash-eco": "deepseek-v4.1-flash-eco",
+	"deepseek-v4-1-flash-eco": "deepseek-v4.1-flash-economy",
 }
 
 type routerModel struct {
@@ -243,8 +248,15 @@ func parseRouterModels(modelsHTML []byte) (map[string]routerModel, error) {
 		if n.Type != html.ElementNode {
 			return
 		}
-		id, hasID := attrVal(n, "data-id")
-		if !hasID || id == "" || !isGoModel(id) {
+		rawID, hasID := attrVal(n, "data-id")
+		if !hasID || rawID == "" {
+			return
+		}
+		id := rawID
+		if canonical, ok := routerModelIDToCanonical[rawID]; ok {
+			id = canonical
+		}
+		if !isGoModel(id) {
 			return
 		}
 		typ, _ := attrVal(n, "data-type")

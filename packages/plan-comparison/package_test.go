@@ -449,7 +449,7 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	}
 	foundOpenDesign := false
 	for _, pm := range props.Database.PlanModels {
-		if pm.PlanID == "od-go" && pm.ModelID == "deepseek-v4.1-flash-eco" {
+		if pm.PlanID == "od-go" && pm.ModelID == "deepseek-v4.1-flash-economy" {
 			if pm.MonthlyCreditsUSD != 220 || pm.EstPerMonth != nil || pm.EstPer5h != nil || pm.EstPerWeek != nil || pm.BoostMultiple != nil || pm.BaseEstPerMonth != nil {
 				t.Fatalf("unexpected od-go eco estimate: %+v", pm)
 			}
@@ -460,7 +460,7 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 		}
 	}
 	if !foundOpenDesign {
-		t.Fatalf("missing od-go deepseek-v4.1-flash-eco estimate")
+		t.Fatalf("missing od-go deepseek-v4.1-flash-economy estimate")
 	}
 	var okGoPM, okLitePM *models.PlanModelEstimate
 	for i := range props.Database.PlanModels {
@@ -488,7 +488,7 @@ func TestPackageGetRendersInertiaPage(t *testing.T) {
 	}
 	foundOpenDesignPricing := false
 	for _, pr := range props.Database.Pricing {
-		if pr.ProviderID == "opendesign" && pr.ModelID == "deepseek-v4.1-flash-eco" && pr.Input == 0.105 && pr.Output == 0.42 && pr.CacheRead == 0.0021 {
+		if pr.ProviderID == "opendesign" && pr.ModelID == "deepseek-v4.1-flash-economy" && pr.Input == 0.105 && pr.Output == 0.42 && pr.CacheRead == 0.0021 {
 			foundOpenDesignPricing = true
 		}
 	}
@@ -595,11 +595,11 @@ func TestPackageRefreshUpdatesDBEnforcesThrottleAndRollsBack(t *testing.T) {
 	if cmdDSEst, ok := estByKey["cmd-go:deepseek-v4.1-flash-1214"]; !ok || cmdDSEst.EstPerMonth == nil || *cmdDSEst.EstPerMonth != 25600 {
 		t.Fatalf("expected deepseek cmd-go estimates, got %+v", cmdDSEst)
 	}
-	if odEco, ok := estByKey["od-go:deepseek-v4.1-flash-eco"]; !ok ||
+	if odEco, ok := estByKey["od-go:deepseek-v4.1-flash-economy"]; !ok ||
 		odEco.MonthlyCreditsUSD != 225 || odEco.EstPerMonth != nil || odEco.EstPer5h != nil || odEco.EstPerWeek != nil {
 		t.Fatalf("expected refreshed od-go eco credit 225 with nil native estimates, got %+v", odEco)
 	}
-	if odEcoPricing, ok := pricingByKey["opendesign:deepseek-v4.1-flash-eco"]; !ok || odEcoPricing.Input != 0.11 {
+	if odEcoPricing, ok := pricingByKey["opendesign:deepseek-v4.1-flash-economy"]; !ok || odEcoPricing.Input != 0.11 {
 		t.Fatalf("expected refreshed opendesign eco input pricing 0.11, got %+v", odEcoPricing)
 	}
 
