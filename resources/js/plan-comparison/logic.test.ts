@@ -1453,6 +1453,26 @@ describe('fetchedLabel & resolveRefreshOutcome', () => {
         expect(fetchedLabel('not-a-date')).toBe('not-a-date');
     });
 
+    it('carries mapping gaps through refresh outcome', () => {
+        const current: SyncResult = {
+            database: { providers: [], plans: [], models: [], pricing: [], plan_models: [] },
+            fetchedAt: '',
+            rolledBack: false,
+        };
+        const outcome = resolveRefreshOutcome(
+            200,
+            true,
+            null,
+            {
+                database: current.database,
+                fetchedAt: '2026-12-26T00:00:00Z',
+                mappingGaps: [{ provider: 'openkodo', rawId: 'new-raw-id' }],
+            },
+            current,
+        );
+        expect(outcome.nextSyncState?.mappingGaps).toEqual([{ provider: 'openkodo', rawId: 'new-raw-id' }]);
+    });
+
     it('sets an error banner on invalid or missing-database 200 OK payloads while preserving existing data', () => {
         const current: SyncResult = {
             database: sampleDatabase(),

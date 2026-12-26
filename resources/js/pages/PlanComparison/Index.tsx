@@ -74,10 +74,12 @@ export default function Index(initialProps: PageProps) {
         fetchedAt: initialProps.fetchedAt,
         rolledBack: initialProps.rolledBack,
         syncError: initialProps.syncError,
+        mappingGaps: initialProps.mappingGaps,
     });
     const [refreshing, setRefreshing] = useState(false);
     const [nowMs, setNowMs] = useState<number | null>(null);
     const [theme, setTheme] = useState<ThemeMode>('light');
+    const [mappingGapDismissed, setMappingGapDismissed] = useState(false);
     const [banner, setBanner] = useState<RefreshBanner | null>(() => {
         if (initialProps.syncError) {
             return {
@@ -92,6 +94,11 @@ export default function Index(initialProps: PageProps) {
     useEffect(() => {
         setNowMs(Date.now());
     }, [syncState.fetchedAt]);
+
+    const mappingGapKey = `${syncState.fetchedAt}:${(syncState.mappingGaps ?? []).map((gap) => `${gap.provider}:${gap.rawId}`).join(',')}`;
+    useEffect(() => {
+        setMappingGapDismissed(false);
+    }, [mappingGapKey]);
 
     useEffect(() => {
         const initial = resolveTheme(readStoredTheme(), detectSystemDark());
@@ -316,6 +323,30 @@ export default function Index(initialProps: PageProps) {
                             </button>
                         </div>
                     </header>
+
+                    {mappingGapDismissed === false && (syncState.mappingGaps?.length ?? 0) > 0 && (
+                        <div
+                            role="alert"
+                            className="flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+                        >
+                            <div className="space-y-0.5">
+                                <p className="font-semibold">Unmapped model IDs</p>
+                                <p className="text-xs opacity-90">
+                                    {(syncState.mappingGaps ?? [])
+                                        .map((gap) => `${gap.provider}: ${gap.rawId}`)
+                                        .join(', ')}
+                                    . Update packages/plan-comparison/crawl/modelmap/modelmap.go manually, then re-sync.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setMappingGapDismissed(true)}
+                                className="shrink-0 rounded px-2 py-0.5 text-xs font-medium opacity-75 hover:opacity-100"
+                            >
+                                Dismiss
+                            </button>
+                        </div>
+                    )}
 
                     {banner && (
                         <div

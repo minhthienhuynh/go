@@ -77,11 +77,17 @@ export interface DatabasePayload {
     plan_models: PlanModelEstimate[];
 }
 
+export interface ModelMapGap {
+    provider: string;
+    rawId: string;
+}
+
 export interface SyncResult {
     database: DatabasePayload;
     fetchedAt: string;
     rolledBack: boolean;
     syncError?: string | null;
+    mappingGaps?: ModelMapGap[];
 }
 
 export interface PageProps extends SyncResult {

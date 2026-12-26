@@ -76,6 +76,7 @@ export function resolveRefreshOutcome(
                       fetchedAt: parsed.fetchedAt ?? current.fetchedAt,
                       rolledBack: Boolean(parsed.rolledBack),
                       syncError: parsed.syncError ?? null,
+                      mappingGaps: parsed.mappingGaps ?? current.mappingGaps,
                   }
                 : undefined;
         return {
@@ -107,6 +108,7 @@ export function resolveRefreshOutcome(
         fetchedAt: parsed.fetchedAt ?? current.fetchedAt,
         rolledBack: Boolean(parsed.rolledBack),
         syncError: parsed.syncError ?? null,
+        mappingGaps: parsed.mappingGaps ?? current.mappingGaps,
     };
 
     return {
