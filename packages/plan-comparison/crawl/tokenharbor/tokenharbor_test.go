@@ -138,12 +138,12 @@ func TestTokenHarborBuildAgentPass(t *testing.T) {
 	if _, ok := pricingByKey["deepseek-v4.1-flash-1017:peak"]; ok {
 		t.Fatal("1017 listIn must not be emitted as a time-of-day peak row")
 	}
-	// 1017 wallet prices from the catalog (costs 0.001848 vs raw 0.000924
-	// only scale the site's request estimator; prices stay published).
-	if p := pricingByKey["deepseek-v4.1-flash-1017:standard"]; !approxEqual(p.Input, .15) || !approxEqual(p.Output, .60) || !approxEqual(p.CacheRead, .003) {
+	// 1017 has listIn/listOut > priceIn/priceOut and no promo, so Agent Pass
+	// usage scales to 2x (0.30/1.20/0.006 std, 0.15/0.60/0.003 off-peak).
+	if p := pricingByKey["deepseek-v4.1-flash-1017:standard"]; !approxEqual(p.Input, .30) || !approxEqual(p.Output, 1.20) || !approxEqual(p.CacheRead, .006) {
 		t.Fatalf("1017 std = %+v", p)
 	}
-	if p := pricingByKey["deepseek-v4.1-flash-1017:off_peak"]; !approxEqual(p.Input, .075) || !approxEqual(p.Output, .30) || !approxEqual(p.CacheRead, .0015) {
+	if p := pricingByKey["deepseek-v4.1-flash-1017:off_peak"]; !approxEqual(p.Input, .15) || !approxEqual(p.Output, .60) || !approxEqual(p.CacheRead, .003) {
 		t.Fatalf("1017 offpeak = %+v", p)
 	}
 	// 1214: promo cost .000924 == raw -> scale 1

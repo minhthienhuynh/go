@@ -180,6 +180,10 @@ func estimatorCost(input, output, cacheRead, cacheWrite float64) float64 {
 	return (2000*uncached + 8000*cacheRead + 1000*output) / 1e6
 }
 
+func roundMicros(v float64) float64 {
+	return math.Round(v*1e6) / 1e6
+}
+
 func effectivePricingScale(rawInput, rawOutput, rawCacheRead, rawCacheWrite, effectiveCost float64) float64 {
 	rawCost := estimatorCost(rawInput, rawOutput, rawCacheRead, rawCacheWrite)
 	if rawCost <= 0 || effectiveCost <= 0 {
@@ -339,19 +343,28 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 			if row.OffPeak != nil {
 				windows = peakWindowsFromHours(row.OffPeak.Hours)
 			}
-			// Pricing rows stay at the catalog's published token rates so
-			// tooltips match the model page; the effective-cost scale lives in
-			// the site estimator and is used only for request estimates.
+			// When the catalog lists a higher standard rate (listIn/listOut)
+			// above the pay-as-you-go price, Agent Pass usage charges the
+			// estimator's effective cost scale (e.g. DeepSeek V4.1 Flash 1017
+			// charges Pass usage $0.30/$1.20/$0.006 vs $0.15/$0.60/$0.003 API).
+			effectiveCost := baseCost
+			if promoActive {
+				effectiveCost = promo.Cost
+			}
+			scale := 1.0
+			if (row.ListIn != nil && *row.ListIn > row.PriceIn) || (row.ListOut != nil && *row.ListOut > row.PriceOut) {
+				scale = effectivePricingScale(row.PriceIn, row.PriceOut, cacheRead, cacheWriteVal, effectiveCost)
+			}
 			stdRow := models.ModelPricing{
 				ProviderID: provider.ID,
 				ModelID:    modelID,
 				Tier:       models.TierStandard,
-				Input:      row.PriceIn,
-				Output:     row.PriceOut,
-				CacheRead:  cacheRead,
+				Input:      roundMicros(row.PriceIn * scale),
+				Output:     roundMicros(row.PriceOut * scale),
+				CacheRead:  roundMicros(cacheRead * scale),
 			}
 			if hasCacheWrite {
-				cw := cacheWriteVal
+				cw := roundMicros(cacheWriteVal * scale)
 				stdRow.CacheWrite = &cw
 			}
 			if len(windows) > 0 {
@@ -371,12 +384,12 @@ func buildProviderData(pricingHTML []byte, modelsHTML []byte, fetchedAt time.Tim
 					ProviderID: provider.ID,
 					ModelID:    modelID,
 					Tier:       models.TierOffPeak,
-					Input:      row.OffPeak.PriceIn,
-					Output:     row.OffPeak.PriceOut,
-					CacheRead:  offCache,
+					Input:      roundMicros(row.OffPeak.PriceIn * scale),
+					Output:     roundMicros(row.OffPeak.PriceOut * scale),
+					CacheRead:  roundMicros(offCache * scale),
 				}
 				if hasCacheWrite {
-					cw := cacheWriteVal
+					cw := roundMicros(cacheWriteVal * scale)
 					offRow.CacheWrite = &cw
 				}
 				if w := strings.TrimSpace(row.OffPeak.Window); w != "" {
