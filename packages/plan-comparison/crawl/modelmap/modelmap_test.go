@@ -24,21 +24,15 @@ func TestCanonicalAndRawRoundTrip(t *testing.T) {
 		if got := modelmap.Canonical(c.provider, c.raw); got != c.canonical {
 			t.Fatalf("Canonical(%q,%q) = %q, want %q", c.provider, c.raw, got, c.canonical)
 		}
-		if got := modelmap.Raw(c.canonical, c.provider); got != c.raw {
-			t.Fatalf("Raw(%q,%q) = %q, want %q", c.canonical, c.provider, got, c.raw)
-		}
 		if !modelmap.IsMapped(c.provider, c.raw) {
 			t.Fatalf("IsMapped(%q,%q) = false, want true", c.provider, c.raw)
 		}
 	}
 }
 
-func TestCanonicalAndRawIdentityForUnmapped(t *testing.T) {
+func TestCanonicalIdentityForUnmapped(t *testing.T) {
 	if got := modelmap.Canonical("openkodo", "mystery-model-2026"); got != "mystery-model-2026" {
 		t.Fatalf("unmapped Canonical = %q", got)
-	}
-	if got := modelmap.Raw("mystery-model-2026", "openkodo"); got != "mystery-model-2026" {
-		t.Fatalf("unmapped Raw = %q", got)
 	}
 	if modelmap.IsMapped("vercel", "mystery-model-2026") {
 		t.Fatal("IsMapped for unknown raw ID = true")

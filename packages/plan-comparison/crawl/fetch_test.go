@@ -10,21 +10,6 @@ import (
 	"plancomparison/models"
 )
 
-type fakeFetcher struct {
-	bodies map[string][]byte
-	err    error
-}
-
-func (f *fakeFetcher) Get(_ context.Context, url string) ([]byte, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
-	if body, ok := f.bodies[url]; ok {
-		return body, nil
-	}
-	return []byte(`{}`), nil
-}
-
 func TestNewEnricherDegradesOnFetchFailure(t *testing.T) {
 	enricher := crawl.NewEnricher(context.Background(), &testutil.FakeFetcher{Err: errors.New("upstream down")})
 

@@ -150,15 +150,6 @@ func Canonical(provider, rawID string) string {
 	return rawID
 }
 
-// Raw returns the provider's raw ID for a canonical model ID, or canonicalID
-// when no explicit alias exists.
-func Raw(canonicalID, provider string) string {
-	if raw, ok := Aliases[canonicalID][provider]; ok {
-		return raw
-	}
-	return canonicalID
-}
-
 // IsCanonical reports whether id is a known canonical model ID.
 func IsCanonical(id string) bool {
 	_, ok := CanonicalIDs[id]

@@ -38,18 +38,6 @@ func TestRound3(t *testing.T) {
 	}
 }
 
-type fakeFetcher struct {
-	bodies map[string][]byte
-	errs   map[string]error
-}
-
-func (f fakeFetcher) Get(_ context.Context, url string) ([]byte, error) {
-	if err := f.errs[url]; err != nil {
-		return nil, err
-	}
-	return f.bodies[url], nil
-}
-
 func TestCommandCodeSourceFetchSemantics(t *testing.T) {
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 	flight := `5:["$","$L10",null,{"models":[` +

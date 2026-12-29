@@ -612,18 +612,6 @@ func mustJSONQuote(t *testing.T, s string) string {
 	return string(b)
 }
 
-type fakeFetcher struct {
-	bodies map[string][]byte
-	errs   map[string]error
-}
-
-func (f fakeFetcher) Get(_ context.Context, url string) ([]byte, error) {
-	if err := f.errs[url]; err != nil {
-		return nil, err
-	}
-	return f.bodies[url], nil
-}
-
 func TestBuildOpenCodeAndCommandCodeProviderData(t *testing.T) {
 	fetchedAt := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 
