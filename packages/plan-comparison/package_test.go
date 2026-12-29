@@ -847,11 +847,11 @@ func TestPackageRegisterIsIdempotentAndRunsSyncCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("laravel.Migrations: %v", err)
 	}
-	if len(migs) != 8 {
-		t.Fatalf("len(Migrations) = %d, want 8", len(migs))
+	if len(migs) != 1 {
+		t.Fatalf("len(Migrations) = %d, want 1", len(migs))
 	}
-	if migs[len(migs)-1].Name != "2026_12_27_000008_drop_openkodo_go_plan" {
-		t.Fatalf("last registered migration = %q, want 2026_12_27_000008_drop_openkodo_go_plan", migs[len(migs)-1].Name)
+	if migs[len(migs)-1].Name != "2026_12_29_000001_create_plan_comparison_tables" {
+		t.Fatalf("last registered migration = %q, want 2026_12_29_000001_create_plan_comparison_tables", migs[len(migs)-1].Name)
 	}
 
 	t.Run("isolated config across shared package registrations", func(t *testing.T) {
